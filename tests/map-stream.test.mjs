@@ -255,6 +255,138 @@ test("progressive building groups preserve streamed elevation and dispose distan
   view.advertMaterial.dispose();
 });
 
+test("source models use their triangles, not extrusions of their streaming rectangles", () => {
+  const model = { positions: [0, 7, 0, 0, 13, 0, 10, 7, 0], indices: [0, 1, 2] };
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    data: {}, scene: new THREE.Scene(), cityMaterial: new THREE.MeshBasicMaterial(),
+    landmarkMaterial: new THREE.MeshBasicMaterial(),
+  });
+  const task = view.cityGeometry([
+    { kind: "building", model_replaced: true, points: [[0, 0], [40, 0], [40, 40]] },
+    { kind: "building", points: [[0, 0], [40, 0], [40, 40]],
+      building: { model, base: 7, height: 6, min_height: 0 } },
+  ]);
+  let next;
+  do { next = task.next(); } while (!next.done);
+  assert.equal(next.value.length, 1);
+  const geometry = next.value[0].geometry;
+  assert.equal(geometry.getAttribute("position").count, 3);
+  assert.deepEqual([...geometry.getAttribute("position").array], model.positions);
+  assert([...geometry.getAttribute("normal").array].every(Number.isFinite));
+  assert.equal(geometry.getAttribute("uv").count, 3);
+  geometry.dispose();
+  view.cityMaterial.dispose();
+  view.landmarkMaterial.dispose();
+});
+
+test("the official podium supports the roundabout while source geometry clears ground roads and the park", () => {
+  const data = JSON.parse(readFileSync(new URL("../data/district.json", import.meta.url)));
+  data.elevation = JSON.parse(readFileSync(new URL("../data/elevation.json", import.meta.url)));
+  const packageData = JSON.parse(readFileSync(new URL("../data/building-models.json", import.meta.url)));
+  const meshes = packageData.features.map(feature => {
+    const { positions, indices } = feature.building.model;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    mesh.updateMatrixWorld();
+    mesh.name = feature.building.model_id;
+    return mesh;
+  });
+  try {
+    const podium = meshes.find(mesh => mesh.name.endsWith("R0_721"));
+    for (const edge of data.edges.filter(edge => edge.way === 114389325)) {
+      const a = data.nodes[edge.a], b = data.nodes[edge.b];
+      for (let t = 0; t <= 1; t += .05) {
+        const point = { x: a[0] + t * (b[0] - a[0]), y: a[1] + t * (b[1] - a[1]) };
+        const height = surfacePose({ nodes: data.nodes, elevation: data.elevation }, edge, point, 0).height;
+        const hits = new THREE.Raycaster(new THREE.Vector3(point.x, height + 3, point.y),
+          new THREE.Vector3(0, -1, 0), 0, 4).intersectObject(podium);
+        assert(hits.length, `missing source surface below ${edge.id}`);
+      }
+    }
+    const platform = meshes.find(mesh => mesh.name.endsWith("R0_742"));
+    for (const feature of packageData.features.filter(f =>
+      ["R0_739", "R0_740", "R0_741", "R0_758", "R0_759"].some(id => f.building.model_id.endsWith(id)))) {
+      const point = feature.points.reduce((sum, p) => [sum[0] + p[0] / 4, sum[1] + p[1] / 4], [0, 0]);
+      const base = feature.building.tower_base ?? feature.building.base;
+      const hits = new THREE.Raycaster(new THREE.Vector3(point[0], base + .1, point[1]),
+        new THREE.Vector3(0, -1, 0), 0, .2).intersectObject(platform);
+      assert(hits.length, `${feature.building.model_id} must retain its filled platform at the tower base`);
+      assert(Math.abs(hits[0].point.y - base) < .02);
+    }
+    const tower = meshes.find(mesh => mesh.name.endsWith("R0_751"));
+    const foundation = new THREE.Raycaster(new THREE.Vector3(-780, 15.5, -312.7867),
+      new THREE.Vector3(1, 0, 0), 0, 70).intersectObject(tower);
+    assert(foundation.length, "the unsupported Central Park tower base must have a filled foundation");
+    const ray = new THREE.Raycaster(new THREE.Vector3(-680, 30, -120), new THREE.Vector3(0, -1, 0), 0, 30);
+    assert.equal(ray.intersectObjects(meshes).length, 0, "source geometry must not duplicate the elevated park");
+    const widths = JSON.parse(readFileSync(new URL("../data/road-widths.json", import.meta.url))).values;
+    let checked = 0;
+    for (const edge of data.edges.filter(edge => Number(edge.layer) === 0 && ["", "no", "0"].includes(edge.bridge))) {
+      const a = data.nodes[edge.a], b = data.nodes[edge.b];
+      const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2;
+      if (x < -872 || x > -577 || y < -412 || y > -73) continue;
+      const key = [edge.way, ...[edge.a, edge.b].sort()].join(":");
+      const height = surfacePose({ nodes: data.nodes, elevation: data.elevation }, edge, { x, y }, 0).height;
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      for (const offset of [-.45, 0, .45]) {
+        const distance = widths[key].width * offset;
+        ray.ray.origin.set(x - (b[1] - a[1]) / length * distance,
+          height + 5.1, y + (b[0] - a[0]) / length * distance);
+        ray.far = 4.9;
+        assert.equal(ray.intersectObjects(meshes).length, 0, `source geometry blocks ground road ${edge.id}`);
+      }
+      checked++;
+    }
+    assert(checked > 10);
+  } finally {
+    for (const mesh of meshes) { mesh.geometry.dispose(); mesh.material.dispose(); }
+  }
+});
+
+test("invalid streamed source geometry surfaces an error before entering the chunk cache", async () => {
+  for (const model of [null, { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 3] },
+    { positions: [NaN, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] }]) {
+    const data = fixture(["0:0"]), errors = [];
+    const stream = new VisualStream(data, {
+      fetcher: async () => ({ ok: true, json: async () => {
+        const chunk = await response("0:0").json();
+        chunk.backdrop[0].building = { model };
+        return chunk;
+      } }), onError: error => errors.push(error.message),
+    });
+    stream.interest("player", [1, 1, 2, 2]);
+    await tick();
+    assert.equal(stream.cache.size, 0);
+    assert.equal(errors.length, 1);
+    stream.dispose();
+  }
+});
+
+test("ordinary building foundations follow lowered road terrain without filling mapped stilt clearance", () => {
+  const edge = { id: "road", a: "a", b: "b", kind: "service", layer: "0", tunnel: "no", bridge: "no" };
+  for (const minHeight of [0, 3]) {
+    const view = Object.assign(Object.create(Map3DView.prototype), {
+      data: { driving: { widths: { service: 4 } } }, nodes: { a: [-100, -6], b: [100, -6] },
+      elevation: { buildings: [], node_heights: { a: 5, b: 5 },
+        terrain: { origin: [-20, -20], spacing: 40, width: 2, height: 2, values: [8, 8, 8, 8] } },
+      groundMap: { roadIndex: { query: () => [edge] } }, scene: new THREE.Scene(),
+      cityMaterial: new THREE.MeshBasicMaterial(), landmarkMaterial: new THREE.MeshBasicMaterial(),
+      advertMaterial: new THREE.MeshBasicMaterial(),
+    });
+    const task = view.cityGeometry([{ kind: "building", points: [[0, 0], [10, 0], [10, 10], [0, 10]],
+      building: { base: 8, height: 10, min_height: minHeight } }]);
+    let next;
+    do { next = task.next(); } while (!next.done);
+    const mesh = next.value.find(m => m.name === "building-block");
+    assert(Math.abs(mesh.geometry.boundingBox.min.y - (minHeight ? 11.05 : 4.88)) < .001);
+    assert(Math.abs(mesh.geometry.boundingBox.max.y - 18.05) < .001);
+    next.value.forEach(m => m.geometry.dispose());
+    [view.cityMaterial, view.landmarkMaterial, view.advertMaterial].forEach(m => m.dispose());
+  }
+});
+
 test("elevated buildings and parks leave clearance below their surfaces", () => {
   const edge = { id: "road", a: "a", b: "b", kind: "service", layer: "0", tunnel: "building_passage" };
   const view = Object.assign(Object.create(Map3DView.prototype), {
@@ -772,6 +904,7 @@ test("3D road surfaces and tunnel shells blocking the taxi become transparent", 
       taxi: new THREE.Object3D(), buildings: [], roadLabel: {}, updateStreamedCity() {},
       updateGroundDetail() {}, updateSkids() {}, drawScene() {},
     });
+
     view.scene.fog = { near: 0, far: 0 };
     view.lens.position.set(-43.2, 20, 0);
     const plane = (height, left, right) => [
@@ -812,6 +945,250 @@ test("3D road surfaces and tunnel shells blocking the taxi become transparent", 
     assert.equal(elevatedDeck.material.opacity, .12, "flyover also fades outside a tunnel");
     assert.equal(road.material.opacity, 1, "the current road remains opaque outside a tunnel");
   } finally {
+    globalThis.document = previousDocument;
+    globalThis.innerWidth = previousWidth; globalThis.innerHeight = previousHeight;
+  }
+});
+
+for (const legacy of [false, true]) {
+  test(`the orange Park Avenue podium stays opaque at the observed upper-road camera pose${legacy ? " with legacy data" : ""}`, () => {
+    const feature = JSON.parse(readFileSync(new URL("../data/building-models.json", import.meta.url)))
+      .features.find(feature => feature.building.model_id.endsWith("R0_721"));
+    if (legacy) delete feature.building.visual_type;
+    const opaque = new THREE.MeshBasicMaterial({ vertexColors: true });
+    const faded = opaque.clone();
+    faded.transparent = true; faded.opacity = .12; faded.depthWrite = false;
+    const view = Object.assign(Object.create(Map3DView.prototype), {
+      lens: new THREE.PerspectiveCamera(), scene: new THREE.Scene(), resources: [],
+      sceneSize: new THREE.Vector2(1385, 677), data: { backdrop: [feature] },
+      cityMaterial: opaque, taxi: new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.3, 2.61)),
+    });
+    view.taxi.geometry.translate(0, .7, 0);
+    view.taxi.position.set(-645.3991798178698, 17.807404070146713, -223.33471643375583);
+    view.lens.position.set(-616.9272379666367, 52.963654070146774, -178.94707362789538);
+    view.lens.quaternion.set(-.27248486726988347, .2697377669472266, .07988068484900185, .920115541863788);
+    view.lens.projectionMatrix.fromArray([1.0983794154138977, 0, 0, 0, 0, 2.2460367739042155, 0, 0,
+      0, -.08000000000000006, -1.0001200072004321, -1, 0, 0, -.6000360021601296, 0]);
+    view.configureBuildingFade(opaque, faded);
+    const task = view.cityGeometry([feature]);
+    let next;
+    do { next = task.next(); } while (!next.done);
+    view.buildings = next.value;
+    const mesh = view.buildings[0];
+    try {
+      view.updateBuildingFades(view.taxi.position);
+      assert.equal(view.cameraTaxiRay(view.taxi.position).intersectObject(mesh, false).length, 0);
+      assert.equal(mesh.userData.cityFadeRanges[0].feature.faded, false,
+        "the actual orange podium must not fade when its geometry does not block the upper taxi");
+      assert.equal(mesh.material, opaque, "preserve the orange podium's original building material");
+      assert.equal(mesh.userData.cityPlatform, false, "do not turn the podium into grey paving");
+      view.taxi.position.y = 7;
+      view.updateBuildingFades(view.taxi.position);
+      assert.equal(mesh.userData.cityFadeRanges[0].feature.faded, true,
+        "the same podium must still fade when it covers a lower-level taxi");
+    } finally {
+      mesh.geometry.dispose();
+      view.taxi.geometry.dispose();
+      for (const resource of view.resources) resource.dispose();
+    }
+  });
+}
+
+test("open platforms stay opaque above the deck and fade only when blocking a taxi below", () => {
+  const opaque = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const faded = opaque.clone();
+  faded.transparent = true; faded.opacity = .12; faded.depthWrite = false;
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    lens: new THREE.PerspectiveCamera(50, 1, .1, 100), scene: new THREE.Scene(),
+    sceneSize: new THREE.Vector2(1280, 720), resources: [], data: { backdrop: [] },
+    platformMaterial: opaque, taxi: new THREE.Mesh(new THREE.BoxGeometry(2, 1.2, 4)),
+  });
+  view.taxi.geometry.translate(0, .7, 0);
+  view.configureBuildingFade(opaque, faded);
+  const features = [0, 25].map(x => {
+    const geometry = new THREE.BoxGeometry(20, 1, 20);
+    geometry.translate(x, 6.5, 0);
+    const feature = { kind: "building", points: [[x-10, -10], [x+10, -10], [x+10, 10], [x-10, 10]],
+      building: { visual_type: "platform", base: 6, height: 1, model: {
+        positions: [...geometry.getAttribute("position").array], indices: [...geometry.index.array],
+      } } };
+    geometry.dispose();
+    return feature;
+  });
+  const task = view.cityGeometry(features);
+  let next;
+  do { next = task.next(); } while (!next.done);
+  view.buildings = next.value;
+  const mesh = view.buildings[0], [platform, neighbour] = mesh.userData.cityFadeRanges;
+  const update = (taxiHeight, cameraHeight, cameraZ, taxiX = 0) => {
+    view.taxi.position.set(taxiX, taxiHeight, 0);
+    view.lens.position.set(taxiX, cameraHeight, cameraZ);
+    view.lens.lookAt(taxiX, taxiHeight + .7, 0);
+    view.updateBuildingFades(view.taxi.position);
+  };
+  try {
+    update(7.1, 17, 25);
+    assert.equal(platform.feature.faded, false, "driving on top must keep the platform opaque");
+    update(7.1, 5, 25);
+    assert.equal(platform.feature.faded, false, "a low camera must not fade the deck supporting the taxi");
+    update(6.9, 17, 25, -11.2);
+    assert.equal(platform.feature.faded, false, "slightly higher pavement beside the taxi must not fade");
+    update(0, 15, 25);
+    assert.equal(platform.feature.faded, true, "a platform between the camera and lower taxi must fade");
+    assert.equal(neighbour.feature.faded, false, "another platform in the same batch must remain opaque");
+    update(0, 3, 6);
+    assert.equal(platform.feature.faded, false, "a camera beneath the deck already sees the taxi unobstructed");
+    update(7.1, 17, 25);
+    assert.equal(platform.feature.faded, false, "returning to the upper level restores opacity");
+    view.overview = true;
+    update(0, 15, 25);
+    assert.equal(platform.feature.faded, false, "overview keeps the full platform visible");
+  } finally {
+    mesh.geometry.dispose();
+    view.taxi.geometry.dispose();
+    for (const resource of view.resources) resource.dispose();
+  }
+});
+
+test("whole-building fading uses the 2x taxi region without fading unrelated batch members", () => {
+  const previousDocument = globalThis.document;
+  const previousWidth = globalThis.innerWidth, previousHeight = globalThis.innerHeight;
+  globalThis.document = { timeline: { currentTime: 1000 } };
+  globalThis.innerWidth = 1280; globalThis.innerHeight = 720;
+  const materials = [];
+  try {
+    const opaque = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const faded = opaque.clone();
+    faded.transparent = true; faded.opacity = .12;
+    materials.push(opaque, faded);
+    const view = Object.assign(Object.create(Map3DView.prototype), {
+      camera: { x: 0, y: 0 }, cameraSmoothness: 0, chaseDistanceScale: 1, zoom: 1.65,
+      data: { mapLabels: [] }, edges: new Map([["road", { id: "road", a: "a", b: "b", tunnel: "no" }]]),
+      nodes: { a: [-100, 0], b: [100, 0] }, elevation: {},
+      scene: new THREE.Scene(), lens: new THREE.PerspectiveCamera(), structures: [],
+      cameraReady: false, cameraHeading: 0, cameraRotationSpeed: .9, orbitYaw: 0,
+      orbitPitch: Math.atan2(.6, .9), lastRender: 900, frameTimes: [],
+      ground: { material: {} }, terrainTiles: [], boundaryOutline: { children: [] }, directionLines: {},
+      taxi: new THREE.Object3D(), buildings: [], roadLabel: {},
+      cityMaterial: opaque, fadedCityMaterial: faded, resources: [], sceneSize: new THREE.Vector2(1280, 720),
+      updateStreamedCity() {}, updateGroundDetail() {}, updateSkids() {}, drawScene() {},
+    });
+    view.taxi.add(new THREE.Mesh(new THREE.BoxGeometry(2, 1, 4)));
+    view.configureBuildingFade(opaque, faded);
+    view.scene.fog = {};
+    const positions = [];
+    for (const z of [-12, 12]) {
+      positions.push(-35, 0, z, -15, 0, z, -15, 30, z,
+        -35, 0, z, -15, 30, z, -35, 30, z);
+    }
+    positions.push(-50, 0, -30, 10, 0, -30, 10, 0, 30,
+      -50, 0, -30, 10, 0, 30, -50, 0, 30);
+    const wall = new THREE.BoxGeometry(1, 40, 10);
+    wall.translate(-18, 15, 0);
+    const task = view.cityGeometry([
+      { kind: "building", points: [[-50, -30], [10, -30], [10, 30], [-50, 30]],
+        building: { base: 0, height: 30, model: { positions, indices: Array.from({ length: positions.length / 3 }, (_, i) => i) } } },
+      { kind: "building", points: [[-19, -5], [-17, -5], [-17, 5], [-19, 5]],
+        building: { base: -5, height: 40, model: {
+          positions: [...wall.getAttribute("position").array], indices: [...wall.index.array],
+        } } },
+    ]);
+    wall.dispose();
+    let next;
+    do { next = task.next(); } while (!next.done);
+    view.buildings = next.value;
+    const clear = view.buildings[0];
+    const blocker = new THREE.Mesh(new THREE.BoxGeometry(1, 40, 10), opaque);
+    blocker.geometry.translate(-18, 15, 0);
+    blocker.geometry.computeBoundingSphere();
+    view.addBuildingFadeOverlay(blocker);
+    view.buildings.push(blocker);
+    const advert = new THREE.Mesh(blocker.geometry.clone(), opaque);
+    view.advertMaterial = opaque;
+    advert.userData.cityAdvertisement = true;
+    advert.userData.cityFadeRanges = [{ ...blocker.userData.cityFadeRanges[0] }];
+    view.buildings.push(advert);
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(20, .1, 20), opaque);
+    floor.geometry.translate(0, -.05, 0);
+    floor.geometry.computeBoundingSphere();
+    view.buildings.push(floor);
+    view.render({ x: 0, y: 0, heading: 0, edge: "road" }, null, "en", null);
+    assert.equal(clear.material.opacity, 1, "a platform below the taxi and walls beside its sightline must stay opaque");
+    assert.equal(clear.userData.cityFadeRanges[0].feature.faded, false, "empty sightline space must not fade a whole building");
+    assert.equal(clear.userData.cityFadeRanges[1].feature.faded, true, "the actual blocker in this batch must fade entirely");
+    assert([...blocker.geometry.getAttribute("buildingFade").array].every(value => value === 1),
+      "every vertex of a selected building must fade, not just the local cutout");
+    assert.ok(view.buildingFadeUniforms, "selection must use a screen-space taxi region, not a centre ray");
+    assert.equal(floor.material, opaque, "a podium surface below the taxi must not be masked");
+    assert.equal(floor.userData.buildingFadeOverlay.visible, false);
+    for (const [width, height, zoom, heading, quality] of [
+      [1280, 720, 1.65, 0, 1], [390, 844, .8, .7, .5], [1920, 1080, 3, 1.4, .75],
+    ]) {
+      globalThis.innerWidth = width; globalThis.innerHeight = height;
+      view.zoom = zoom;
+      view.sceneSize.set(width * quality, height * quality);
+      view.render({ x: 0, y: 0, heading, edge: "road" }, null, "en", null);
+      const vertices = view.taxi.children[0].geometry.getAttribute("position");
+      const projected = Array.from({ length: vertices.count }, (_, i) =>
+        new THREE.Vector3().fromBufferAttribute(vertices, i)
+          .applyMatrix4(view.taxi.children[0].matrixWorld).project(view.lens));
+      const widthOnScreen = (Math.max(...projected.map(p => p.x)) - Math.min(...projected.map(p => p.x))) * width / 2;
+      const heightOnScreen = (Math.max(...projected.map(p => p.y)) - Math.min(...projected.map(p => p.y))) * height / 2;
+      const window = view.buildingFadeUniforms.buildingFadeWindow.value;
+      assert.ok(Math.abs(window.z * width - 2 * widthOnScreen) < 1e-8, "cutout width is twice the projected taxi width");
+      assert.ok(Math.abs(window.w * height - 2 * heightOnScreen) < 1e-8, "cutout height is twice the projected taxi height");
+    }
+    blocker.geometry.translate(100, 0, 0);
+    blocker.geometry.computeBoundingSphere();
+    view.render({ x: 0, y: 0, heading: 0, edge: "road" }, null, "en", null);
+    const fadeAmount = () => blocker.geometry.getAttribute("buildingFade").getX(0);
+    assert.equal(fadeAmount(), 1, "leaving the selection starts restoration without an opacity jump");
+    globalThis.document.timeline.currentTime = 1100;
+    view.render({ x: 0, y: 0, heading: 0, edge: "road" }, null, "en", null);
+    assert.equal(fadeAmount(), .5, "restoration is halfway complete after 100 ms");
+    assert.equal(advert.geometry.getAttribute("buildingFade").getX(0), .5,
+      "attached advertisements must restore with their parent building");
+    globalThis.document.timeline.currentTime = 1199;
+    view.render({ x: 0, y: 0, heading: 0, edge: "road" }, null, "en", null);
+    assert(Math.abs(fadeAmount() - .005) < 1e-6, "restoration must not finish before 200 ms");
+    globalThis.document.timeline.currentTime = 1200;
+    view.render({ x: 0, y: 0, heading: 0, edge: "road" }, null, "en", null);
+    assert.equal(fadeAmount(), 0, "restoration finishes at exactly 200 ms");
+    assert.equal(blocker.material, opaque, "geometry beyond the taxi must not fade");
+    view.cameraReady = false;
+    view.zoom = 1.65;
+    blocker.geometry.translate(-100, 0, 0);
+    blocker.geometry.computeBoundingSphere();
+    view.render({ x: 0, y: 0, heading: 0, edge: "road" }, null, "en", null);
+    assert.equal(fadeAmount(), 1, "a new blocking event fades immediately");
+    blocker.geometry.translate(100, 0, 0);
+    blocker.geometry.computeBoundingSphere();
+    globalThis.document.timeline.currentTime = 1210;
+    view.render({ x: 0, y: 0, heading: 0, edge: "road" }, null, "en", null);
+    globalThis.document.timeline.currentTime = 1310;
+    view.render({ x: 0, y: 0, heading: 0, edge: "road" }, null, "en", null);
+    assert.equal(fadeAmount(), .5);
+    blocker.geometry.translate(-100, 0, 0);
+    blocker.geometry.computeBoundingSphere();
+    view.render({ x: 0, y: 0, heading: 0, edge: "road" }, null, "en", null);
+    assert.equal(fadeAmount(), 1, "re-entering during restoration returns immediately to faded opacity");
+    view.reducedMotion = true;
+    blocker.geometry.translate(100, 0, 0);
+    blocker.geometry.computeBoundingSphere();
+    view.render({ x: 0, y: 0, heading: 0, edge: "road" }, null, "en", null);
+    assert.equal(fadeAmount(), 0, "reduced motion skips the restoration animation");
+    view.overview = true;
+    view.data.bounds = [-100, -100, 100, 100];
+    view.render({ x: 0, y: 0, heading: 0, edge: "road" }, null, "en", null);
+    for (const building of view.buildings) {
+      assert.equal(building.material, opaque, "overview restores the full opaque surface");
+      assert.equal(building.userData.buildingFadeOverlay.visible, false);
+    }
+    for (const mesh of view.buildings) mesh.geometry.dispose();
+    view.taxi.children[0].geometry.dispose();
+    for (const resource of view.resources) resource.dispose();
+  } finally {
+    for (const material of materials) material.dispose();
     globalThis.document = previousDocument;
     globalThis.innerWidth = previousWidth; globalThis.innerHeight = previousHeight;
   }

@@ -71,11 +71,47 @@ class PlaceTests(unittest.TestCase):
         )
         self.assertTrue(all(len(label["polygon"]) == 5 for label in result["map_labels"]))
 
+    def test_map_labels_group_address_housenames_without_losing_blocks(self):
+        source = {"elements": [
+            {"type": "node", "id": 1, "lat": 22.314, "lon": 114.1695},
+            {"type": "node", "id": 2, "lat": 22.314, "lon": 114.16955},
+            {"type": "node", "id": 3, "lat": 22.31395, "lon": 114.16955},
+            {"type": "node", "id": 4, "lat": 22.31395, "lon": 114.1695},
+            {"type": "node", "id": 5, "lat": 22.314, "lon": 114.1698},
+            {"type": "node", "id": 6, "lat": 22.314, "lon": 114.16985},
+            {"type": "node", "id": 7, "lat": 22.31395, "lon": 114.16985},
+            {"type": "node", "id": 8, "lat": 22.31395, "lon": 114.1698},
+            {"type": "node", "id": 9, "lat": 22.314, "lon": 114.1697,
+             "tags": {"tourism": "museum", "name": "Museum"}},
+            {"type": "way", "id": 10, "nodes": [1, 2, 3, 4, 1],
+             "tags": {"building": "apartments", "name:en": "Tower 1", "name:zh": "第一座",
+                      "addr:housename:en": "Central Park", "addr:housename:zh": "帝柏海灣"}},
+            {"type": "way", "id": 11, "nodes": [5, 6, 7, 8, 5],
+             "tags": {"building": "apartments", "name:en": "Tower 2", "name:zh": "第二座",
+                      "addr:housename:en": "Central Park", "addr:housename:zh": "帝柏海灣"}},
+        ]}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            (path / "source.json").write_text(json.dumps(source), encoding="utf-8")
+            (path / "map.json").write_text(json.dumps({"version": "test", "bounds": [-50, -50, 50, 50]}))
+            build(path / "source.json", path / "map.json", path / "places.json")
+            labels = json.loads((path / "places.json").read_text(encoding="utf-8"))["map_labels"]
+        estates = [label for label in labels if label["kind"] == "estate"]
+        blocks = {(label["kind"], label["name"]) for label in labels}
+        self.assertEqual([(label["name"], label["zh"]) for label in estates],
+                         [("Central Park", "帝柏海灣")])
+        self.assertNotIn("polygon", estates[0])
+        self.assertTrue({("block", "Tower 1"), ("block", "Tower 2")} <= blocks)
+
     def test_packaged_places_are_reproducible(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "places.json"
             build(ROOT / "data/source.osm.json", ROOT / "data/district.json", output)
             self.assertEqual(output.read_bytes(), (ROOT / "data/places.json").read_bytes())
+            labels = json.loads(output.read_text(encoding="utf-8"))["map_labels"]
+        estate_names = [label["name"] for label in labels if label["kind"] == "estate"]
+        for name in ("Central Park", "Park Avenue"):
+            self.assertEqual(estate_names.count(name), 1)
 
     def test_extracts_popularity_taxi_stands_and_explicit_parking_entrances(self):
         source = {"elements": [

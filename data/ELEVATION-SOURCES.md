@@ -44,6 +44,126 @@ indemnity. Data are supplied as-is; the API also has a shared-bandwidth fair-use
 policy. Government copyright and these terms remain applicable to the clipped
 Government data; they are **not relicensed as ODbL or MIT**.
 
+## Park Avenue / Central Park building reference
+
+`building-models.json` is a separate bounded offline reference from the official
+WGS84 building tileset, covering the selected neighbourhood
+(22.3153, 114.1615) to (22.3178, 114.1635). `tools/prepare_building_models.py`
+walks actual tile/node transforms and highest-detail intersecting leaves.
+It inspects infrastructure too, but the missing roundabout podium is present
+in the **building** model, not the nearby infrastructure tile.
+The package records source URLs, byte counts, SHA-256 hashes and input hashes.
+It currently contains 15 untextured models, including podiums and nine towers;
+12 matched OSM extrusions are suppressed only in 3D. Unmatched source models
+supplement missing structures. OSM footprint matching is estimated, not an
+authoritative building identity lookup.
+
+The roundabout centre is a real hole in the source podium. The alignment uses
+source surfaces at mapped road-ring vertices instead (approximately 20.7 m
+source height). Podium heights are compressed between source ground and deck
+to the existing game ground/deck estimates. R0_721 is reconstructed as a filled
+solid from the source outer contours, retaining the roundabout's centre hole.
+Its top follows every intersecting elevated road, including interior branches
+and ramps, rather than fitting the ring alone. Road-owned regions use flat ends
+matching the rendered carriageway and a 1 mm seam allowance; square extensions
+would incorrectly carry one segment's endpoint height into the next segment.
+The support top is road height + 6 cm beneath the road's + 8 cm render offset.
+Off-road regions blend nearby road heights, and shared-edge refinement closes
+height cracks between surface triangles.
+These fits use `RoadMap`'s runtime-corrected profiles, which can differ from raw
+`elevation.json` after tunnel-clearance correction. Tower dimensions above the
+source deck are retained. This is visual fitting, **not a verified datum
+conversion or surveyed road/support height**.
+Ground-road clearance prisms cut source geometry offline; the existing elevated
+park footprint also excludes source podiums, but does not slice off tower wings.
+Olympian Park retains its approved slab/supports.
+Source towers at least 30 m high receive estimated foundations derived from
+their actual lower-wall cross-sections, not rectangular streaming bounds.
+Existing near-base support, mapped roads and elevated parks are excluded.
+The foundations extend down to road-conformed terrain without moving original
+tower vertices; `tower_base` records the original floor above the new model base.
+These are visual support estimates, not surveyed basements or wall architecture.
+Other source low-rise models retain their existing geometry.
+Ordinary ground-level OSM building bottoms use the same road-lowered ground rule
+as terrain rendering, avoiding hovering walls while retaining their rooftops.
+Mapped positive minimum heights and elevated/stilt buildings remain open.
+No source geometry changes road nodes, heights, connections, collision rules
+or driving physics; standalone unmapped walls elsewhere are still not invented.
+
+Runtime loading is local, rejects stale input hashes and invalid geometry, and
+uses existing visual chunk streaming and building batches. Model arrays are
+absent from the startup core. Limits are 2 MB / 20,000 triangles retained,
+512 m per model footprint, and 160 resource reads / 32 MB during preparation.
+No textures or mesh colliders
+are imported. The 2D map retains the original OSM footprints.
+Government attribution and terms above apply to these derived models too.
+
+The retained package is 532,876 bytes / 19,138 triangles, below both runtime
+limits. The isolated 180-frame route comparison checks p95 frame intervals
+against the proposed 10% budget in desktop and phone-emulated Chromium.
+With the structural-support revision, baseline/reference p95 frame intervals
+were 16.8/16.8 ms in both desktop and phone emulation. Render p95 was
+11.4/14.0 ms on desktop and 16.9/12.9 ms in phone emulation. Sampled road/support
+separation was 1.87-2.70 cm. Five sampled lowest platform-road joints also
+remained above the actual rendered terrain.
+This is a bounded rendering sample, not physical-phone or all-hardware certification.
+
+Building, podium and elevated-park fading selects individual features using a
+screen-space ellipse twice the taxi's projected width and height, including
+when turning, zooming or reducing scene resolution. Actual triangles must
+intersect that ellipse above the taxi's base and before its farthest extent.
+The entire selected feature then fades, including parts outside the ellipse;
+unrelated features in the same render batch keep full opacity and depth writing.
+Opaque and faded passes share geometry with complementary per-feature masks.
+Blocking features become transparent immediately. When selection ends, their
+opacity restores linearly over 200 ms, independently of frame rate. Attached
+advertisements share their parent's transition; elevated parks and both kinds
+of open platform use the same restoration timing. Re-entering the selection
+immediately cancels restoration, while overview, culled features and reduced
+motion restore opacity without animation. Fully restored features return to
+the opaque depth-writing pass.
+Tight bounds only prune candidates, not decide transparency.
+Road fading retains its existing finite camera-to-taxi triangle intersections.
+
+Park Avenue model R0_742 becomes a grey open paved platform rather than a roof.
+The filled solid follows the source outer contours, excluding mapped road
+footprints at every non-tunnel level and the approved elevated parks. A bounded
+estimated apron bridges the approximately 5.75 m source-footprint gap to
+ground-level Hoi Ting Road, avoiding neighbouring low-rise models. The surface
+smoothly fits existing ground-road heights with an 8 cm render offset.
+Protected tower pads retain the five Park Avenue tower floors at 16.37 m;
+Central Park's platform and the approved park slab are unchanged. The ground
+transition uses smooth distance-based blending between tower pads and roads.
+This grading and apron are visual estimates, not surveyed ramps or a newly
+drivable plaza. The platform uses an untextured paving material. Unlike buildings,
+it does not use the expanded 2x screen selection region: it fades only when
+actual platform triangles above the taxi's base intersect the finite
+camera-to-taxi sightline. Surfaces at or below the taxi's base remain opaque
+even when the camera is low.
+Driving on top does not select it for fading; leaving an obstruction restores
+opacity over 200 ms. A camera already beneath the platform does not trigger
+fading when its view is clear. Individual platforms in the same
+batch retain independent fade state. This uses current 3D positions, not road
+layer tags alone. Heights, road exclusions and driving physics are unchanged.
+The orange R0_721 roundabout/interior-road support is separately marked as an
+open `podium`, preserving its existing source-facade treatment while using this
+same conditional fading rule. It is batched separately from ordinary buildings.
+The client also recognizes its stable source ID in older packages so active
+shifts do not need a server restart merely to get the corrected fading policy.
+Other roof faces sample a neutral texel in the artistic
+facade atlas rather than its dark base strip. Colors are illustrative, not
+official surface materials.
+
+The retained OSM extract contains 24 `leisure=park` features and one mapped
+rooftop garden. Parks are rendered as green areas; the garden's `building=roof`
+geometry currently follows the canopy path, not vegetation rendering.
+The extract has no `natural`-tagged features, and the download query does not
+request individual trees, shrubs or grass/forest landcover. This does not mean
+those features are absent from OSM itself. The official 3D API documents building
+and infrastructure layers, not a separate vegetation layer, and this importer
+deliberately discards imagery. No trees or planting layouts are inferred from a
+plain roof or residential land-use polygon.
+
 ## OSM sources and estimates
 
 © OpenStreetMap contributors, ODbL-1.0, retained bounded `source.osm.json`.
@@ -109,7 +229,8 @@ slab, its footprint cuts an opening in the slab. Ground-road footprints and
 roads on lower mapped layers cut openings through buildings;
 low, positively layered podiums overlapping an elevated park are opened beneath
 the park. Elevated road decks do not automatically acquire support walls or
-pillars; standalone walls and bridge supports are not imported as features.
+pillars outside the local building-reference coverage; standalone OSM walls
+and bridge supports are not imported as features.
 These openings and supports are visual estimates, not evidence of
 surveyed structure. No new road ramps or pedestrian links between layers are
 invented.
@@ -126,8 +247,9 @@ falling below the minimum drivable width; they remain explicitly recorded in
 ## Rollout and validation
 
 The district-wide estimated preview is enabled with the existing **3D** switch.
-Only the source-confirmed pilot is official-model-derived; expanding surveyed
-road/building/tunnel coverage is not claimed complete. 2D presentation/settings
+The interchange pilot and the bounded Park Avenue building reference are
+official-model-derived; district-wide surveyed road/building/tunnel coverage
+is not claimed complete. 2D presentation/settings
 remain unchanged; the desired slope driving and server limits are shared.
 No freeze-fix stage or discarded blocker/collider code is reinstated.
 

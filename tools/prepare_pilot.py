@@ -21,10 +21,16 @@ def accessor(gltf, binary, index):
     view = gltf["bufferViews"][spec["bufferView"]]
     if spec.get("sparse") or spec.get("normalized"):
         raise ValueError("Unsupported accessor")
+    if view.get("buffer", 0) != 0:
+        raise ValueError("External accessor buffers are unsupported")
     count = {"SCALAR": 1, "VEC3": 3}[spec["type"]]
     fmt = "<" + {5123: "H", 5125: "I", 5126: "f"}[spec["componentType"]] * count
     offset = view.get("byteOffset", 0) + spec.get("byteOffset", 0)
     stride = view.get("byteStride", struct.calcsize(fmt))
+    end = offset + max(0, spec["count"] - 1) * stride + struct.calcsize(fmt)
+    if (spec["count"] <= 0 or stride < struct.calcsize(fmt) or offset < 0
+            or end > len(binary) or end > view.get("byteOffset", 0) + view["byteLength"]):
+        raise ValueError("Accessor exceeds buffer length")
     return [struct.unpack_from(fmt, binary, offset + i * stride) for i in range(spec["count"])]
 
 

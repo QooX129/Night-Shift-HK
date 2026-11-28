@@ -6,8 +6,13 @@ test("transport locations render as 2D icons and Hong Kong-style street models",
   await page.goto("/");
   await page.locator("#welcome").evaluate(dialog => dialog.close());
   const result = await page.evaluate(async () => {
+<<<<<<< Updated upstream
     const { MapView } = await import("/map.mjs?v=subroad-area-labels-1");
     const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
+=======
+    const { MapView } = await import("/map.mjs?v=official-buildings-1");
+    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
+>>>>>>> Stashed changes
     const { SpatialGrid, pointBounds } = await import("/spatial-grid.mjs");
     const THREE = await import("/vendor/three/three.module.min.js");
     const features = [
@@ -191,7 +196,11 @@ test("transport locations render as 2D icons and Hong Kong-style street models",
 test("taxi, bus and MTR side sign faces align with the road direction", async ({ page }) => {
   await page.goto("/");
   const facing = await page.evaluate(async () => {
+<<<<<<< Updated upstream
     const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
+=======
+    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
+>>>>>>> Stashed changes
     const { SpatialGrid, pointBounds } = await import("/spatial-grid.mjs");
     const THREE = await import("/vendor/three/three.module.min.js");
     return [
@@ -234,7 +243,11 @@ test("taxi, bus and MTR side sign faces align with the road direction", async ({
 test("overlapping road joints match the road surface without visible patches", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
+<<<<<<< Updated upstream
     const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
+=======
+    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
+>>>>>>> Stashed changes
     const THREE = await import("/vendor/three/three.module.min.js");
     const data = {
       bounds: [-50, -20, 50, 20], nodes: { a: [-40, 0], b: [0, 0], c: [40, 0] },
@@ -293,7 +306,11 @@ test("overlapping road joints match the road surface without visible patches", a
 test("street details extend beyond Nathan Road and stop at junction openings", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
+<<<<<<< Updated upstream
     const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
+=======
+    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
+>>>>>>> Stashed changes
     const data = {
       bounds: [-20, -40, 100, 50],
       nodes: { a: [0, 0], b: [40, 0], c: [40, 30], d: [40, -30] },
@@ -383,7 +400,11 @@ test("street details extend beyond Nathan Road and stop at junction openings", a
 test("the verified Nathan Road and Argyle Street junction has a yellow box", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
+<<<<<<< Updated upstream
     const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
+=======
+    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
+>>>>>>> Stashed changes
     const { project } = await import("/physics.mjs?v=tunnel-clearance-1");
     const data = await (await fetch("/api/map?stream=true")).json();
     const center = data.nodes["1151084860"];
@@ -433,7 +454,11 @@ test("the verified Nathan Road and Argyle Street junction has a yellow box", asy
 test("Hong Kong street details follow nearby buildings and ground-level Nathan Road junctions", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
+<<<<<<< Updated upstream
     const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
+=======
+    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
+>>>>>>> Stashed changes
     const data = {
       bounds: [-20, -20, 220, 140],
       nodes: { a: [0, 0], b: [40, 0], c: [40, 20], d: [-1, 0] },
@@ -502,8 +527,13 @@ test("Hong Kong street details follow nearby buildings and ground-level Nathan R
 test("parallel carriageways retain a visible metric gap in 2D and elevated 3D", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
+<<<<<<< Updated upstream
     const { MapView } = await import("/map.mjs?v=parabolic-steering-1");
     const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
+=======
+    const { MapView } = await import("/map.mjs?v=official-buildings-1");
+    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
+>>>>>>> Stashed changes
     const { RoadNetwork } = await import("/physics.mjs?v=parabolic-steering-1");
     const data = {
       bounds: [-10, -20, 110, 30], backdrop: [
@@ -642,7 +672,11 @@ test("real Ferry and Ching Ping widths agree across renderer, browser and server
   await page.locator("#start").click();
   const result = await page.evaluate(async () => {
     const data = await (await fetch("/api/map")).json();
+<<<<<<< Updated upstream
     const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
+=======
+    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
+>>>>>>> Stashed changes
     const { RoadNetwork, project } = await import("/physics.mjs?v=parabolic-steering-1");
     const roads = new RoadNetwork(data);
     const side = roads.edges.get("485635353:2:6505945379"), main = roads.edges.get("1067815827:9:13108528146");
@@ -707,7 +741,11 @@ test("Waterloo and Ferry junction clips internal walls at the reported overlap",
   await page.locator("#welcome").evaluate(dialog => dialog.close());
   const result = await page.evaluate(async () => {
     const data = await (await fetch("/api/map")).json();
+<<<<<<< Updated upstream
     const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
+=======
+    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
+>>>>>>> Stashed changes
     const { project } = await import("/physics.mjs?v=parabolic-steering-1");
     const { surfacePose, isGroundRoad } = await import("/elevation.mjs?v=tunnel-clearance-1");
     const { roadWidth } = await import("/road-width.mjs");

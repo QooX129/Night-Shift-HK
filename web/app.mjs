@@ -1,10 +1,10 @@
 import { stepCar, RoadNetwork } from "./physics.mjs?v=steering-grip-1";
-import { MapView } from "./map.mjs?v=subroad-area-labels-1";
+import { MapView } from "./map.mjs?v=official-buildings-1";
 import { en, zh } from "./i18n.mjs?v=access-warning-1";
 import { describeTraits, describeCharges } from "./citizens.mjs?v=passenger-extras-2";
 import { JunctionInput, junctionDirection, junctionShortcuts } from "./junction-input.mjs?v=junction-hud-1";
 import { SETTINGS_CATEGORIES, loadSettings, normalizeSettings, resetSettingsCategory, saveSettings } from "./settings.mjs?v=chase-distance-4";
-import { visualStream, VISUAL_STREAM_RADIUS } from "./map-stream.mjs?v=roof-canopies-1";
+import { visualStream, VISUAL_STREAM_RADIUS } from "./map-stream.mjs?v=official-buildings-1";
 import { interpolateCar } from "./visual-motion.mjs";
 import { routeDistance } from "./route-distance.mjs";
 import { upcomingRoute } from "./route-guide.mjs";
@@ -728,7 +728,7 @@ async function toggleView() {
   await new Promise(resolve => requestAnimationFrame(resolve));
   try {
     if (!map3d) {
-      const { Map3DView } = await import("./map3d.mjs?v=intro-camera-2");
+      const { Map3DView } = await import("./map3d.mjs?v=official-buildings-8");
       map3d = new Map3DView($("map-3d"), mapData, stops);
       $("road-notices").prepend(map3d.roadLabel);
       map3d.applyPreferences(preferences);
@@ -873,6 +873,7 @@ window.addEventListener("pointerup", event => {
 });
 window.addEventListener("pointercancel", () => { phoneSwipe = null; });
 $("door").addEventListener("click", () => perform(async () => {
+  if (state.boarding || state.phase === "onboard") return;
   const wasPaused = paused; paused = true; await flush();
   const citizen = state.citizens?.find(item => item.ready);
   if (!citizen) throw new Error(t("stopFirst"));

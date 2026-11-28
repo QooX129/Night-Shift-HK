@@ -55,6 +55,8 @@ open the map or zoom.
   boards automatically. Street hails appear in normal 3D driving view; stop
   alongside and use the door. Stop at the yellow destination marker and drop
   off the passenger. One phone pickup can wait while another passenger is aboard.
+  Passenger names, roles and bilingual dialogue are generated from local
+  components and templates; their identity stays consistent during the trip.
 - The meter uses an arcade adaptation of Hong Kong urban taxi fares. Phone
   booking, large luggage and animals add extras; tunnel fees are not simulated.
   Fares and pickup locations are not suitable for real-world use.
@@ -96,6 +98,39 @@ and the in-game [data licence page](web/data-license.html) for provenance,
 attribution and limitations. OpenStreetMap data and government data have
 separate terms.
 
+Around Park Avenue / Central Park, a bounded offline Lands Department building
+reference replaces 12 OSM extrusions with 15 source-derived models, including
+the missing podium beside the elevated roundabout. Shapes are official-model
+derived; visual height fitting and road-clearance cuts are estimates. Road
+heights, connections and driving physics are unchanged. Olympian Park keeps its
+existing raised slab/supports, and the 2D map keeps its OSM footprints.
+The untextured package is capped at 2 MB / 20,000 triangles and streams through
+the existing visual chunks, with no government requests during play.
+Actual building triangles intersecting an ellipse twice the taxi's on-screen
+width and height select the whole individual building for fading; unrelated
+buildings in the same render batch stay opaque. Blocking features fade out
+immediately and return to full opacity over 0.2 seconds after the obstruction
+ends. This also applies to elevated parks, platforms, podiums and attached ads;
+re-entering the selection cancels restoration immediately. Overview and reduced
+motion restore opacity without animation. Park Avenue's grey platform is a
+filled, untextured open paved area, not a building roof. It
+stays opaque when driving on top; it fades only when actual geometry blocks
+the camera's finite sightline to a taxi below, not merely the 2x selection area.
+The orange roundabout/interior-road podium follows this same fading rule while
+retaining its original facade and surface materials; it is not an ordinary
+building roof.
+Its estimated surface
+grades toward ground-level Hoi Ting Road, with a bounded apron bridging the
+source-footprint gap and all mapped road footprints excluded. The roundabout
+support follows all adjacent elevated roads, including interior branches and
+ramps, using their runtime-corrected heights and flat road ends. Estimated
+foundations extend source towers from their actual lower-wall contours without
+moving the towers. Ordinary building bottoms also follow the road-lowered
+terrain; mapped raised/stilt clearances remain open. Central Park's platform
+and the original tower positions remain unchanged; no new drivable connections
+are added. Mapped
+parks remain green; individual trees/planting are not included in the current extract.
+
 ### Rebuild the data
 
 These are preparation commands, not necessary for normal play. Install
@@ -106,13 +141,20 @@ Commands below assume the environment is active.
 python -m pip install -r requirements-map.txt
 python -X utf8 tools/prepare_map.py
 python -X utf8 tools/prepare_elevation.py
+python -X utf8 -m tools.prepare_building_models
 ```
 
 `prepare_map.py` rebuilds the district graph, road widths and places from the
 existing `data/source.osm.json`. Use `python -X utf8 tools/prepare_map.py --download`
 to replace that extract with a fresh bounded download. `prepare_elevation.py`
 reuses the retained district DTM; add `--refresh` to download new DTM samples.
-Rebuild elevation after changing the map. The following optional commands refresh
+Rebuild elevation after changing the map, then rebuild the building reference
+after changes to the district, elevation or road widths. Stale references cause
+an explicit startup error rather than silently rendering misaligned structures.
+The reference importer downloads only intersecting highest-detail tiles for the
+fixed neighbourhood and caches them in `.map-cache/landsd`; it inspects building
+and infrastructure data but retains only building models for this pilot.
+The following optional commands refresh
 the official pilot or the separate transport snapshot, both using network access:
 
 ```sh

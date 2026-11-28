@@ -6,12 +6,18 @@ test("the map renders estate, car park, hotel and close-up block labels", async 
   const { map_labels: packagedLabels } = await (await page.request.get("/api/places")).json();
   for (const [kind, name] of [
     ["estate", "Sorrento"], ["carpark", "Olympian City 2 Car Park"],
+    ["estate", "Central Park"], ["estate", "Park Avenue"],
     ["hotel", "Prudential Hotel"], ["block", "Tower 1"],
   ]) {
     expect(packagedLabels.some(label => label.kind === kind && label.name === name)).toBe(true);
   }
+  for (const [name, zh] of [["Central Park", "帝柏海灣"], ["Park Avenue", "柏景灣"]]) {
+    const estate = packagedLabels.filter(label => label.kind === "estate" && label.name === name);
+    expect(estate).toHaveLength(1);
+    expect(estate[0].zh).toBe(zh);
+  }
   const result = await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=subroad-area-labels-1");
+    const { MapView } = await import("/map.mjs?v=official-buildings-1");
     const labels = [
       { kind: "estate", name: "Sorrento", zh: "擎天半島", point: [0, 0] },
       { kind: "carpark", name: "Car Park", zh: "停車場", point: [100, 0] },

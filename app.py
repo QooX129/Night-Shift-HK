@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from game import Game, MovementBoundaryError, RuleError
 from roads import DRIVING, RoadMap
 from map_streaming import VisualMap
+from building_models import apply_building_models
 
 ROOT = Path(__file__).resolve().parent
 mimetypes.add_type("text/javascript", ".mjs")
@@ -23,6 +24,7 @@ transport = json.loads((ROOT / "data" / "transport.json").read_text(encoding="ut
 if transport["origin"] != roads.document["origin"]:
     raise ValueError("Transport data uses a different map origin; rebuild tools/prepare_transport.py")
 roads.document["transport"] = transport["features"]
+apply_building_models(roads.document, ROOT / "data")
 game = Game(roads)
 game_lock = RLock()
 visual_map = VisualMap(roads.document)
@@ -141,6 +143,11 @@ def stops() -> list[dict]:
 @app.get("/api/elevation")
 def elevation_source() -> FileResponse:
     return FileResponse(ROOT / "data/elevation.json", media_type="application/json", filename="elevation.json")
+
+
+@app.get("/api/building-models")
+def building_model_source() -> FileResponse:
+    return FileResponse(ROOT / "data/building-models.json", media_type="application/json", filename="building-models.json")
 
 
 @app.post("/api/sessions")

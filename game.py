@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from roads import DRIVING, Edge, Point, RoadMap, project
 from pedestrians import Sidewalks, advance_walk, path_pose
+from passenger_profiles import generate_passenger
 
 CITIZEN_RADIUS = 220
 CITIZEN_LIMIT = 15
@@ -124,7 +125,7 @@ class Order:
     id: str
     pickup: str
     destination: str
-    passenger: int
+    passenger: dict[str, str]
     fare: float
     expires: float
     source: str = "phone"
@@ -147,7 +148,7 @@ class Citizen:
     stop: str
     fraction: float
     direction: int
-    passenger: int
+    passenger: dict[str, str]
     expires: float
     hailing: bool
     approached: bool = False
@@ -182,7 +183,7 @@ class Session:
     destination: str = ""
     pickup_point: Point | None = None
     destination_point: Point | None = None
-    passenger: int = 0
+    passenger: dict[str, str] = field(init=False)
     fare: float = 0
     extra_fare: int = 0
     traits: PassengerTraits = field(default_factory=PassengerTraits)
@@ -214,39 +215,8 @@ class Session:
     last_boundary_log: float = -math.inf
     boundary_logs_suppressed: int = 0
 
-
-PASSENGERS = [
-    {
-        "name": "Auntie Lam",
-        "zh": "林太",
-        "role": "Market regular",
-        "role_zh": "街市熟客",
-        "pickup": "Morning! I have vegetables in the bag. Easy on the corners, please.",
-        "pickup_zh": "早晨！袋菜唔好整爛呀，轉彎慢慢嚟。",
-        "arrival": "Right here is lovely. Time to get dinner started!",
-        "arrival_zh": "呢度落就得喇，返去煮飯先！",
-    },
-    {
-        "name": "Jason",
-        "zh": "阿俊",
-        "role": "Late for rehearsal",
-        "role_zh": "趕去夾 band",
-        "pickup": "Thanks for stopping! My band is already waiting.",
-        "pickup_zh": "唔該晒！班 band 友等緊我呀。",
-        "arrival": "Made it! That guitar solo won't play itself.",
-        "arrival_zh": "到喇！個結他 solo 等緊我呀。",
-    },
-    {
-        "name": "Mei",
-        "zh": "阿美",
-        "role": "Neighbourhood photographer",
-        "role_zh": "社區攝影師",
-        "pickup": "I love these streets. There's a different story on every corner.",
-        "pickup_zh": "我好鍾意呢區，每個街角都有故事。",
-        "arrival": "Perfect light today. Thank you for the ride!",
-        "arrival_zh": "今日啲光好靚，多謝你車我過嚟！",
-    },
-]
+    def __post_init__(self) -> None:
+        self.passenger = generate_passenger(self.rng)
 
 
 class Game:
@@ -644,7 +614,7 @@ class Game:
                     uuid4().hex,
                     origin.id,
                     destination.id,
-                    session.rng.randrange(len(PASSENGERS)),
+                    generate_passenger(session.rng),
                     urban_meter(
                         max(0, distance - METER_BASE_DISTANCE)
                         / METER_INCREMENT_DISTANCE
@@ -713,7 +683,7 @@ class Game:
                 key,
                 0.5,
                 session.rng.choice([-1, 1]),
-                session.rng.randrange(len(PASSENGERS)),
+                generate_passenger(session.rng),
                 session.elapsed + session.rng.uniform(80, 150),
                 False,
                 path=path,
@@ -1375,7 +1345,7 @@ class Game:
                 "destination": order.destination,
                 "pickup_point": order.pickup_point,
                 "destination_point": order.destination_point,
-                "passenger": PASSENGERS[order.passenger],
+                "passenger": order.passenger.copy(),
                 "fare": order.fare,
                 "extra_fare": order.extra_fare,
                 "traits": order.traits.data(),
@@ -1441,7 +1411,7 @@ class Game:
                 if session.phase == "pickup" and session.order
                 else None
             ),
-            "passenger": PASSENGERS[session.passenger],
+            "passenger": session.passenger.copy(),
             "dialogue": session.dialogue,
             "route": session.route,
             "no_route": no_route,
@@ -1471,7 +1441,7 @@ class Game:
                     "edge": self.stops[c.stop].edge,
                     "hailing": c.hailing,
                     "passenger": {
-                        key: PASSENGERS[c.passenger][key]
+                        key: c.passenger[key]
                         for key in ("name", "zh", "role", "role_zh")
                     },
                     "traits": c.traits.data(),

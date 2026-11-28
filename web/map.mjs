@@ -4,7 +4,7 @@ import { staticCollisionLines, COLLISION_LINE_WIDTH } from "./collision-lines.mj
 import { roadWidth } from "./road-width.mjs";
 import { roadMarkingRanges } from "./road-markings.mjs";
 import { WORLD_SCALE } from "./world-scale.mjs";
-import { visualStream } from "./map-stream.mjs?v=roof-canopies-1";
+import { visualStream } from "./map-stream.mjs?v=official-buildings-1";
 import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
 import { roadLayer, isElevatedRoad, isTunnelRoad } from "./elevation.mjs?v=tunnel-clearance-1";
 
@@ -168,6 +168,7 @@ export class MapView {
     const shapes = this.shapeIndex.query(bounds);
     const overview = (this.overviewIndex?.query(bounds) ?? []).filter(shape => !this.loadedShapeIds.has(shape.id));
     for (const shape of [...overview, ...shapes]) {
+      if (shape.model_reference) continue;
       if (this.suppressElevatedParks && shape.kind === "park" && Number(shape.layer) > 0) continue;
       c.beginPath();
       shape.points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));

@@ -23,6 +23,8 @@ class VisualMap:
             ]}
             if "layer" in shape:
                 overview_shape["layer"] = shape["layer"]
+            if shape.get("model_reference"):
+                overview_shape["model_reference"] = True
             overview.append(overview_shape)
             item = {**shape, "id": index}
             if index in metadata:

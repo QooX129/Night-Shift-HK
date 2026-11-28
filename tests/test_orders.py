@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app import app, game as api_game
 from game import CITIZEN_HAIL_COOLDOWN, CITIZEN_RADIUS, Citizen, Game, NoReachableTrip, PassengerTraits, RuleError, Stop, urban_meter
+from passenger_profiles import generate_passenger
 from pedestrians import segment_distance
 from roads import RoadMap, project
 
@@ -58,7 +59,8 @@ class OrderTests(unittest.TestCase):
 
     def citizen(self, hailing=True):
         self.at_stop("depot")
-        citizen = Citizen("street-rider", "depot", 0.5, 1, 0, self.session.elapsed + 100, hailing)
+        citizen = Citizen("street-rider", "depot", 0.5, 1,
+                          generate_passenger(self.session.rng), self.session.elapsed + 100, hailing)
         self.session.citizens = [citizen]
         self.session.paused = False
         return citizen
@@ -89,7 +91,7 @@ class OrderTests(unittest.TestCase):
                 self.assertNotIn(self.game.roads.edges[stop.edge].way, self.game.roads.no_stopping_ways)
             pickups.add(order.pickup)
             destinations.add(order.destination)
-            passengers.add(order.passenger)
+            passengers.add(order.passenger["name"])
             fares.add(order.fare)
         self.assertGreater(len(pickups), 1)
         self.assertGreater(len(destinations), 1)
@@ -277,6 +279,17 @@ class OrderTests(unittest.TestCase):
             self.assertEqual(PassengerTraits.generate(rng), PassengerTraits(2, "handbag", "bird", True))
         self.assertTrue(any(t.animal == "dog" for t in samples))
         self.assertTrue(any(t.animal == "cat" for t in samples))
+
+    def test_generated_passengers_are_bilingual_varied_and_seeded(self):
+        rng = random.Random(91)
+        passengers = [generate_passenger(rng) for _ in range(500)]
+        fields = {"name", "zh", "role", "role_zh", "pickup", "pickup_zh", "arrival", "arrival_zh"}
+        self.assertTrue(all(set(passenger) == fields and all(passenger.values()) for passenger in passengers))
+        for field, minimum in (("name", 100), ("zh", 100), ("role", 12),
+                               ("pickup", 12), ("arrival", 12)):
+            self.assertGreaterEqual(len({passenger[field] for passenger in passengers}), minimum)
+        rng = random.Random(91)
+        self.assertEqual(passengers, [generate_passenger(rng) for _ in range(500)])
 
     def test_stationary_waiting_accumulates_across_updates(self):
         self.phone_pickup()
@@ -570,10 +583,14 @@ class OrderTests(unittest.TestCase):
 
     def test_one_pending_order_during_trip_then_promoted_after_dropoff(self):
         self.phone_pickup()
+        active_passenger = self.session.order.passenger.copy()
         self.game.offer(self.session)
         pending = self.session.offers[-1]
+        pending_passenger = pending.passenger.copy()
         self.cmd("accept", order=pending.id)
         self.assertEqual(self.session.phase, "onboard")
+        self.assertEqual(self.game.snapshot(self.session)["passenger"], active_passenger)
+        self.assertEqual(self.game.snapshot(self.session)["accepted_orders"][0]["passenger"], pending_passenger)
         self.assertEqual([o.id for o in self.session.queue], [pending.id])
         self.game.offer(self.session)
         with self.assertRaisesRegex(RuleError, "pending"):
@@ -583,6 +600,7 @@ class OrderTests(unittest.TestCase):
         self.cmd("next")
         self.assertEqual(self.session.order.id, pending.id)
         self.assertEqual(self.session.phase, "pickup")
+        self.assertEqual(self.game.snapshot(self.session)["passenger"], pending_passenger)
         self.assertEqual(self.session.queue, [])
 
     def test_pending_order_cancels_but_onboard_passenger_never_times_out(self):
@@ -610,7 +628,11 @@ class OrderTests(unittest.TestCase):
 
     def test_street_boarding_hides_destination_then_reveals_it_and_is_idempotent(self):
         citizen = self.citizen()
+        passenger = citizen.passenger.copy()
+        visible_passenger = self.game.snapshot(self.session)["citizens"][0]["passenger"]
+        self.assertEqual(visible_passenger, {key: passenger[key] for key in ("name", "zh", "role", "role_zh")})
         response = self.cmd("door", citizen=citizen.id)
+        self.assertEqual(response["passenger"], passenger)
         self.assertEqual(response["phase"], "boarding")
         self.assertEqual(response["destination"], "")
         self.assertIsNone(response["destination_point"])
@@ -626,6 +648,7 @@ class OrderTests(unittest.TestCase):
         self.advance(0.1)
         state = self.game.snapshot(self.session)
         self.assertEqual(state["phase"], "onboard")
+        self.assertEqual(state["passenger"], passenger)
         self.assertTrue(state["destination"])
         self.assertEqual(state["destination_point"], self.session.order.destination_point)
         self.assertIsNone(state["boarding"])
@@ -644,9 +667,12 @@ class OrderTests(unittest.TestCase):
     def test_street_pickup_holds_phone_order_and_original_deadline(self):
         self.cmd("accept")
         phone = self.session.order
+        phone_passenger = phone.passenger.copy()
         deadline = phone.deadline
         citizen = self.citizen()
-        self.cmd("door", citizen=citizen.id)
+        state = self.cmd("door", citizen=citizen.id)
+        self.assertEqual(state["passenger"], citizen.passenger)
+        self.assertEqual(state["accepted_orders"][0]["passenger"], phone_passenger)
         self.assertEqual(self.session.queue, [phone])
         self.assertEqual(phone.deadline, deadline)
         self.advance(2)
@@ -654,6 +680,7 @@ class OrderTests(unittest.TestCase):
         self.cmd("service")
         self.cmd("next")
         self.assertIs(self.session.order, phone)
+        self.assertEqual(self.game.snapshot(self.session)["passenger"], phone_passenger)
         self.assertEqual(phone.deadline, deadline)
 
     def test_door_requires_hailing_stopped_same_road_and_empty_taxi(self):

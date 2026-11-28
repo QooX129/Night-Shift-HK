@@ -121,6 +121,7 @@ def build(source_path: Path, map_path: Path, output_path: Path) -> None:
             place["parking_entrances"] = [list(point) for point in place["parking_entrances"]]
 
     map_labels = []
+    estate_groups = {}
     for element in elements.values():
         tags = element.get("tags", {})
         kind = (
@@ -134,6 +135,11 @@ def build(source_path: Path, map_path: Path, output_path: Path) -> None:
         if not kind:
             continue
         point = feature_point(element)
+        if point and element["type"] == "way" and tags.get("building") in {"apartments", "residential"}:
+            estate_name = tags.get("addr:housename:en") or tags.get("addr:housename")
+            estate_zh = tags.get("addr:housename:zh") or tags.get("addr:housename") or estate_name
+            if estate_name:
+                estate_groups.setdefault((estate_name, estate_zh), []).append((element["id"], point))
         name = tags.get("name:en") or tags.get("name")
         zh = tags.get("name:zh") or tags.get("name")
         if point and name and zh:
@@ -148,6 +154,18 @@ def build(source_path: Path, map_path: Path, output_path: Path) -> None:
                         xy(nodes[node_id]["lat"], nodes[node_id]["lon"]) for node_id in node_ids
                     ]
             map_labels.append(label)
+
+    existing_estates = {label["name"] for label in map_labels if label["kind"] == "estate"}
+    for (name, zh), members in sorted(estate_groups.items()):
+        if name in existing_estates:
+            continue
+        map_labels.append({
+            "id": f"osm-estate-way-{min(member[0] for member in members)}",
+            "name": name, "zh": zh,
+            "point": [sum(point[i] for _, point in members) / len(members) for i in range(2)],
+            "kind": "estate",
+        })
+        existing_estates.add(name)
 
     taxi_stands = []
     no_stopping_ways = []

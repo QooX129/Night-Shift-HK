@@ -1,5 +1,5 @@
 import * as THREE from "./vendor/three/three.module.min.js";
-import { MapView, TRANSPORT_STYLES, roadAreaLabel } from "./map.mjs?v=subroad-area-labels-1";
+import { MapView, TRANSPORT_STYLES, roadAreaLabel } from "./map.mjs?v=official-buildings-1";
 import { doorSide, peopleOnMap, drawHailBubble, HAIL_BUBBLE } from "./citizens.mjs?v=passenger-extras-2";
 import { en, zh } from "./i18n.mjs?v=passenger-extras-1";
 import polygonClipping from "./vendor/polygon-clipping/polygon-clipping.mjs";
@@ -12,7 +12,7 @@ import { roadMarkingRanges } from "./road-markings.mjs";
 import { WORLD_SCALE } from "./world-scale.mjs";
 import { mergeStraightSegments, straightJoin } from "./straight-lines.mjs";
 import { project } from "./physics.mjs?v=tunnel-clearance-1";
-import { visualStream } from "./map-stream.mjs?v=roof-canopies-1";
+import { visualStream } from "./map-stream.mjs?v=official-buildings-1";
 import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
 
 const CHASE_PITCH = Math.atan2(.6, .9);
@@ -205,7 +205,7 @@ export class Map3DView {
       this.boundaryScene.add(this.overlays);
       this.overlayKey = null;
       this.buildMarkers();
-      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=subroad-area-labels-1", import.meta.url), { type: "module" });
+      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=official-buildings-8", import.meta.url), { type: "module" });
       this.curbWorkerPending = Boolean(this.roadBuildTask);
       this.detailWorker.postMessage({ type: "init", map: this.data,
         edges: this.elevation ? this.groundMap.unique.filter(isSurfaceRoad)
@@ -335,15 +335,8 @@ export class Map3DView {
       }
       for (let i = 0; i < positions.count; i++) {
         const x = positions.getX(i) + (left + right) / 2, y = positions.getZ(i) + (top + bottom) / 2;
-        let z = terrainHeight(this.elevation, x, y);
-        for (const edge of cells.get(`${Math.floor(x / 40)}:${Math.floor(y / 40)}`) || []) {
-          const a = this.nodes[edge.a], b = this.nodes[edge.b];
-          const dx = b[0] - a[0], dy = b[1] - a[1];
-          const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)));
-          if (Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy) < roadWidth(this.data.driving, edge) / 2 + 12)
-            z = Math.min(z, surfacePose(this, edge, { x, y }, 0).height - .12);
-        }
-        positions.setY(i, z);
+        positions.setY(i, this.groundSurfaceHeight(x, y,
+          cells.get(`${Math.floor(x / 40)}:${Math.floor(y / 40)}`) || []));
       }
       geometry.computeVertexNormals();
     }
@@ -1690,6 +1683,195 @@ export class Map3DView {
     geometry.rotateX(-Math.PI / 2);
     return geometry;
   }
+  configureBuildingFade(material, faded) {
+    this.buildingFadeUniforms ??= {
+      buildingFadeWindow: { value: new THREE.Vector4(0, 0, 1, 1) },
+      buildingFadeSize: { value: this.sceneSize },
+      buildingFadeLimits: { value: new THREE.Vector2() },
+    };
+    this.buildingFadeMaterials ??= new Map();
+    const masked = material.clone();
+    for (const [target, transparent] of [[masked, false], [faded, true]]) {
+      target.onBeforeCompile = shader => {
+        shader.vertexShader = shader.vertexShader
+          .replace("#include <common>", "#include <common>\nattribute float buildingFade;\nvarying float vBuildingFade;")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBuildingFade = buildingFade;");
+        shader.fragmentShader = shader.fragmentShader
+          .replace("#include <common>", "#include <common>\nvarying float vBuildingFade;")
+          .replace("#include <opaque_fragment>", `
+            if (vBuildingFade ${transparent ? "<=" : ">"} 0.0) discard;
+            ${transparent ? "diffuseColor.a *= mix(1.0, opacity, vBuildingFade) / opacity;" : ""}
+            #include <opaque_fragment>`);
+      };
+      target.customProgramCacheKey = () => `whole-building-fade-smooth-${transparent ? "faded" : "solid"}`;
+    }
+    faded.forceSinglePass = true;
+    this.buildingFadeMaterials.set(material, { masked, faded });
+    this.resources.push(material, masked, faded);
+  }
+  addBuildingFadeOverlay(mesh) {
+    const fade = this.buildingFadeMaterials?.get(mesh.material);
+    if (!fade) return;
+    const geometry = mesh.geometry, position = geometry.getAttribute("position");
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    geometry.setAttribute("buildingFade", new THREE.BufferAttribute(new Float32Array(position.count), 1)
+      .setUsage(THREE.DynamicDrawUsage));
+    mesh.userData.cityFadeRanges ??= [{ start: 0, count: position.count,
+      bounds: geometry.boundingBox, feature: { faded: false } }];
+    const overlay = new THREE.Mesh(mesh.geometry, fade.faded);
+    overlay.name = "building-fade-overlay";
+    overlay.visible = false;
+    mesh.add(overlay);
+    mesh.userData.buildingFadeOverlay = overlay;
+  }
+  updateBuildingFadeWindow() {
+    if (!this.buildingFadeUniforms || this.overview) return;
+    this.lens.updateMatrixWorld();
+    this.taxi.updateWorldMatrix(true, true);
+    const bounds = new THREE.Box2(), point = new THREE.Vector3();
+    let far = 0;
+    // Project each part's local bounds, avoiding an inflated world-axis box when the taxi turns.
+    this.taxi.traverseVisible(part => {
+      if (!part.geometry) return;
+      if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
+      const box = part.geometry.boundingBox;
+      for (let corner = 0; corner < 8; corner++) {
+        point.set(corner & 1 ? box.max.x : box.min.x, corner & 2 ? box.max.y : box.min.y,
+          corner & 4 ? box.max.z : box.min.z).applyMatrix4(part.matrixWorld);
+        far = Math.max(far, -point.clone().applyMatrix4(this.lens.matrixWorldInverse).z);
+        point.project(this.lens);
+        bounds.expandByPoint(new THREE.Vector2(point.x, point.y));
+      }
+    });
+    if (bounds.isEmpty() || bounds.max.x <= bounds.min.x || bounds.max.y <= bounds.min.y)
+      throw new Error("Cannot size building fade region: taxi has no visible projected geometry");
+    const window = this.buildingFadeUniforms.buildingFadeWindow.value;
+    window.set((bounds.min.x + bounds.max.x) / 2, (bounds.min.y + bounds.max.y) / 2,
+      bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y);
+    this.buildingFadeUniforms.buildingFadeLimits.value.set(this.taxi.position.y + .05, far);
+    const crop = new THREE.Matrix4().set(
+      1 / window.z, 0, 0, -window.x / window.z,
+      0, 1 / window.w, 0, -window.y / window.w,
+      0, 0, 1, 0, 0, 0, 0, 1,
+    );
+    this.buildingFadeFrustum ??= new THREE.Frustum();
+    this.buildingFadeFrustum.setFromProjectionMatrix(
+      crop.multiply(this.lens.projectionMatrix).multiply(this.lens.matrixWorldInverse));
+    const back = new THREE.Vector3().setFromMatrixColumn(this.lens.matrixWorld, 2).normalize();
+    this.buildingFadePlanes = [...this.buildingFadeFrustum.planes,
+      new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.buildingFadeUniforms.buildingFadeLimits.value.x),
+      new THREE.Plane(back, far - back.dot(this.lens.position))];
+  }
+  buildingIntersectsFadeWindow(mesh, range) {
+    const position = mesh.geometry.getAttribute("position"), index = mesh.geometry.index;
+    const window = this.buildingFadeUniforms.buildingFadeWindow.value;
+    const start = index ? 0 : range.start, end = index ? index.count : range.start + range.count;
+    for (let i = start; i < end; i += 3) {
+      let polygon = [0, 1, 2].map(j => new THREE.Vector3()
+        .fromBufferAttribute(position, index ? index.getX(i + j) : i + j).applyMatrix4(mesh.matrixWorld));
+      const normal = polygon[1].clone().sub(polygon[0]).cross(polygon[2].clone().sub(polygon[0]));
+      const front = normal.dot(this.lens.position.clone().sub(polygon[0]));
+      if (mesh.material.side === THREE.FrontSide && front <= 0
+          || mesh.material.side === THREE.BackSide && front >= 0) continue;
+      for (const plane of this.buildingFadePlanes) {
+        const clipped = [];
+        for (let j = 0; j < polygon.length; j++) {
+          const a = polygon[j], b = polygon[(j + 1) % polygon.length];
+          const da = plane.distanceToPoint(a), db = plane.distanceToPoint(b);
+          if (da >= 0) clipped.push(a);
+          if ((da >= 0) !== (db >= 0)) clipped.push(a.clone().lerp(b, da / (da - db)));
+        }
+        polygon = clipped;
+        if (!polygon.length) break;
+      }
+      if (!polygon.length) continue;
+      const points = polygon.map(p => {
+        p.project(this.lens);
+        return new THREE.Vector2((p.x - window.x) / window.z, (p.y - window.y) / window.w);
+      });
+      let inside = false;
+      for (let j = 0; j < points.length; j++) {
+        const a = points[j], b = points[(j + 1) % points.length], ab = b.clone().sub(a);
+        const t = THREE.MathUtils.clamp(-a.dot(ab) / Math.max(ab.lengthSq(), 1e-12), 0, 1);
+        if (a.clone().addScaledVector(ab, t).lengthSq() <= 1) return true;
+        if ((a.y > 0) !== (b.y > 0) && a.x + (b.x - a.x) * -a.y / (b.y - a.y) > 0)
+          inside = !inside;
+      }
+      if (inside) return true;
+    }
+    return false;
+  }
+  cameraTaxiRay(position) {
+    if (this.overview) return null;
+    const direction = position.clone().add(new THREE.Vector3(0, 1, 0)).sub(this.lens.position);
+    return new THREE.Raycaster(this.lens.position, direction.clone().normalize(), 0, direction.length());
+  }
+  updateBuildingFades(position, raycaster = this.cameraTaxiRay(position), now = performance.now()) {
+    this.updateBuildingFadeWindow();
+    this.buildingFadeBox ??= new THREE.Box3();
+    this.buildingFadeViewBox ??= new THREE.Box3();
+    for (const building of this.buildings) {
+      const sphere = building.geometry.boundingSphere;
+      building.visible = this.overview || sphere.center.distanceTo(position) < 220 + sphere.radius;
+      if (building.userData.cityCanopy && building.name !== "elevated-park") continue;
+      const platform = building.userData.cityPlatform || building.userData.cityPodium;
+      const material = building.userData.cityPlatform ? this.platformMaterial
+        : building.name === "elevated-park" ? this.parkMaterial
+        : building.userData.cityAdvertisement ? this.advertMaterial
+          : building.userData.cityLandmark ? this.landmarkMaterial : this.cityMaterial;
+      const fade = this.buildingFadeMaterials?.get(material);
+      if (!building.userData.buildingFadeOverlay && fade) {
+        building.material = material;
+        this.addBuildingFadeOverlay(building);
+      }
+      let active = false, changed = false;
+      if (fade) {
+        building.updateWorldMatrix(true, false);
+        const platformHits = platform && building.visible && raycaster
+          ? raycaster.intersectObject(building, false) : [];
+        const attribute = building.geometry.getAttribute("buildingFade");
+        for (const range of building.userData.cityFadeRanges) {
+          let selected = false;
+          if (building.visible && !this.overview) {
+            if (platform) selected = platformHits.some(hit =>
+              hit.point.y > position.y + .05
+              && hit.face.a >= range.start && hit.face.a < range.start + range.count);
+            else if (building.userData.cityAdvertisement) selected = range.feature.faded;
+            else {
+              const box = this.buildingFadeBox.copy(range.bounds).applyMatrix4(building.matrixWorld);
+              const limits = this.buildingFadeUniforms.buildingFadeLimits.value;
+              selected = box.max.y > limits.x && this.buildingFadeFrustum.intersectsBox(box)
+                && -this.buildingFadeViewBox.copy(box).applyMatrix4(this.lens.matrixWorldInverse).max.z < limits.y
+                && this.buildingIntersectsFadeWindow(building, range);
+            }
+          }
+          if (!building.userData.cityAdvertisement) {
+            const feature = range.feature;
+            if (selected) {
+              feature.fadeAmount = 1;
+              feature.fadeRestoreStart = undefined;
+            } else {
+              if (feature.faded) feature.fadeRestoreStart = now;
+              feature.fadeAmount = this.overview || !building.visible || this.reducedMotion
+                || feature.fadeRestoreStart === undefined ? 0
+                : Math.fround(THREE.MathUtils.clamp(1 - (now - feature.fadeRestoreStart) / 200, 0, 1));
+              if (feature.fadeAmount === 0) feature.fadeRestoreStart = undefined;
+            }
+            feature.faded = selected;
+          }
+          const fadeAmount = range.feature.fadeAmount ?? Number(selected);
+          if (attribute.getX(range.start) !== fadeAmount) {
+            attribute.array.fill(fadeAmount, range.start, range.start + range.count);
+            changed = true;
+          }
+          active ||= fadeAmount > 0;
+        }
+        if (changed) attribute.needsUpdate = true;
+      }
+      building.material = active ? fade.masked : material;
+      if (building.userData.buildingFadeOverlay) building.userData.buildingFadeOverlay.visible = active;
+    }
+  }
   buildCity() {
     const facade = document.createElement("canvas");
     facade.width = 64; facade.height = 64;
@@ -1705,6 +1887,8 @@ export class Map3DView {
     }
     paint.fillStyle = "#a9a18a"; paint.fillRect(0, 49, 64, 4);
     paint.fillStyle = "#37464a"; paint.fillRect(0, 59, 64, 5);
+    // Reserve a neutral roof texel instead of multiplying roof colors by the dark facade base.
+    paint.fillStyle = "#ffffff"; paint.fillRect(0, 0, 4, 4);
     const texture = new THREE.CanvasTexture(facade);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
     texture.colorSpace = THREE.SRGBColorSpace;
@@ -1774,8 +1958,18 @@ export class Map3DView {
       opacity: .48, side: THREE.DoubleSide, forceSinglePass: true });
     this.roofPostMaterial = new THREE.MeshBasicMaterial({ color: "#647679" });
     this.parkMaterial = new THREE.MeshStandardMaterial({ color: "#355f48", roughness: 1, side: THREE.DoubleSide });
+    this.platformMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
+    this.fadedPlatformMaterial = this.platformMaterial.clone();
+    this.fadedPlatformMaterial.transparent = true;
+    this.fadedPlatformMaterial.opacity = .12;
+    this.fadedPlatformMaterial.depthWrite = false;
     this.fadedParkMaterial = new THREE.MeshStandardMaterial({ color: "#355f48", roughness: 1,
       side: THREE.DoubleSide, transparent: true, opacity: .18, depthWrite: false });
+    this.buildingFadeMaterials = new Map();
+    for (const [opaque, faded] of [[this.cityMaterial, this.fadedCityMaterial],
+      [this.landmarkMaterial, this.fadedLandmarkMaterial], [this.advertMaterial, this.fadedAdvertMaterial],
+      [this.parkMaterial, this.fadedParkMaterial],
+      [this.platformMaterial, this.fadedPlatformMaterial]]) this.configureBuildingFade(opaque, faded);
     this.resources.push(this.roofMaterial, this.roofPostMaterial, this.parkMaterial, this.fadedParkMaterial);
     this.buildingCount = 0;
     this.buildings = [];
@@ -1788,7 +1982,17 @@ export class Map3DView {
     let next = task.next();
     while (!next.done) next = task.next();
     this.buildings = next.value;
-    this.buildingCount = this.data.backdrop.filter(shape => shape.kind === "building" && shape.points.length >= 3).length;
+    this.buildingCount = this.data.backdrop.filter(shape =>
+      shape.kind === "building" && !shape.model_replaced && shape.points.length >= 3).length;
+  }
+  groundSurfaceHeight(x, y, edges) {
+    let height = terrainHeight(this.elevation, x, y);
+    for (const edge of edges) {
+      if (isSurfaceRoad(edge) && project({ x, y }, this.nodes[edge.a], this.nodes[edge.b]).distance
+          < roadWidth(this.data.driving, edge) / 2 + 12)
+        height = Math.min(height, surfacePose(this, edge, { x, y }, 0).height - .12);
+    }
+    return height;
   }
   buildCanopy(points, cover, posts) {
     const ring = points[0][0] === points.at(-1)[0] && points[0][1] === points.at(-1)[1]
@@ -1893,6 +2097,7 @@ export class Map3DView {
       return parkBottoms.get(park);
     };
     for (const [index, footprint] of footprints.entries()) {
+      if (footprint.model_replaced) continue;
       if (footprint.points.length < 3) continue;
       if (footprint.kind === "roof") {
         this.buildCanopy(footprint.points, cover, posts);
@@ -1923,6 +2128,7 @@ export class Map3DView {
         const geometry = new THREE.ExtrudeGeometry(shapes, { depth: .8, bevelEnabled: false });
         geometry.rotateX(-Math.PI / 2);
         geometry.translate(0, bottom, 0);
+        geometry.computeBoundingBox();
         geometry.computeBoundingSphere();
         const mesh = new THREE.Mesh(geometry, this.parkMaterial);
         mesh.name = "elevated-park";
@@ -1962,16 +2168,54 @@ export class Map3DView {
       const cx = points.reduce((sum, p) => sum + p[0], 0) / points.length;
       const cy = points.reduce((sum, p) => sum + p[1], 0) / points.length;
       const metadata = footprint.building ?? buildingMetadata.get(footprint.id ?? index);
+      if (metadata?.visual_type !== undefined && !["building", "platform", "podium"].includes(metadata.visual_type))
+        throw new Error("Invalid building visual type");
       const landmark = [65259283, 102411832].includes(metadata?.osm_way);
-      const key = `${Math.floor(cx / 60)}:${Math.floor(cy / 60)}:${landmark}`;
-      if (!tiles.has(key)) tiles.set(key, { landmark, positions: [], normals: [], colors: [], uvs: [], adverts: [], advertUvs: [] });
+      const platform = metadata?.visual_type === "platform";
+      // Older packages can remain in an active shift until the server restarts.
+      const podium = metadata?.visual_type === "podium" || metadata?.visual_type === undefined
+        && metadata?.model_id === "F_Tile_+4_2_0+R0_721";
+      if ((platform || podium) && !metadata.model) throw new Error("Open platform requires prepared source geometry");
+      const key = `${Math.floor(cx / 60)}:${Math.floor(cy / 60)}:${landmark}:${platform}:${podium}`;
+      if (!tiles.has(key)) tiles.set(key, { landmark, platform, podium, features: [],
+        positions: [], normals: [], colors: [], uvs: [], adverts: [], advertUvs: [] });
       const tile = tiles.get(key);
-      const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, -y)));
+      tile.features.push({ start: tile.positions.length / 3, advertStart: tile.adverts.length / 3, faded: false });
       const seed = Math.abs(Math.round(cx * 13 + cy * 7));
       const height = metadata?.height ?? WORLD_SCALE.fallbackBuildingHeight;
       const minHeight = metadata?.min_height ?? 0;
       if (minHeight >= height) throw new Error(`Building ${metadata?.osm_way ?? footprint.id} has invalid height metadata`);
       const base = metadata?.base ?? 0;
+      const tint = BUILDING_TINTS[metadata?.building_type] ?? BUILDING_TINTS[metadata?.building_use];
+      const color = platform ? new THREE.Color("#8b978c") : landmark ? new THREE.Color("#81a4ac") : tint
+        ? new THREE.Color(tint).offsetHSL(0, 0, (seed % 5 - 2) * .012)
+        : new THREE.Color().setHSL(0.10 + seed % 8 / 100, 0.10, 0.54 + seed % 8 / 100);
+      const appendGeometry = (geometry, offset, facadeBase) => {
+        const position = geometry.getAttribute("position"), normal = geometry.getAttribute("normal");
+        for (let i = 0; i < position.count; i++) {
+          tile.positions.push(position.getX(i), position.getY(i) + offset, position.getZ(i));
+          tile.normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+          const shade = normal.getY(i) > 0.5 ? (platform ? 1 : 0.7)
+            : 0.7 + 0.3 * Math.max(0, -normal.getX(i) * 0.5 - normal.getZ(i) * 0.8);
+          tile.colors.push(color.r * shade, color.g * shade, color.b * shade);
+          tile.uvs.push(normal.getY(i) > 0.5 ? 0.03
+            : (Math.abs(normal.getX(i)) > 0.5 ? position.getZ(i) : position.getX(i)) / WORLD_SCALE.facadeBayWidth,
+          normal.getY(i) > 0.5 ? 0.97 : (position.getY(i) - facadeBase) / WORLD_SCALE.floorHeight);
+        }
+        geometry.dispose();
+      };
+      if (metadata?.model) {
+        const indexed = new THREE.BufferGeometry();
+        indexed.setAttribute("position", new THREE.Float32BufferAttribute(metadata.model.positions, 3));
+        indexed.setIndex(metadata.model.indices);
+        const geometry = indexed.toNonIndexed();
+        indexed.dispose();
+        geometry.computeVertexNormals();
+        appendGeometry(geometry, 0, base);
+        yield;
+        continue;
+      }
+      const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, -y)));
       const openings = [];
       let openingTop = minHeight;
       // shortcut: openings use sampled road heights and estimated clearance until surveyed geometry is available.
@@ -2006,27 +2250,20 @@ export class Map3DView {
         }
       }
       if (height > openingTop) parts.push({ shape, bottom: openingTop, depth: height - openingTop });
-      const buildingType = metadata?.building_type;
-      const buildingUse = metadata?.building_use;
-      const tint = BUILDING_TINTS[buildingType] ?? BUILDING_TINTS[buildingUse];
-      const color = landmark ? new THREE.Color("#81a4ac") : tint
-        ? new THREE.Color(tint).offsetHSL(0, 0, (seed % 5 - 2) * .012)
-        : new THREE.Color().setHSL(0.10 + seed % 8 / 100, 0.10, 0.54 + seed % 8 / 100);
       for (const part of parts) {
         const geometry = new THREE.ExtrudeGeometry(part.shape, { depth: part.depth, bevelEnabled: false, steps: 1 });
         geometry.rotateX(-Math.PI / 2);
-        const position = geometry.getAttribute("position"), normal = geometry.getAttribute("normal");
-        for (let i = 0; i < position.count; i++) {
-          tile.positions.push(position.getX(i), position.getY(i) + base + part.bottom + 0.05, position.getZ(i));
-          tile.normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
-          const shade = normal.getY(i) > 0.5 ? 0.7
-            : 0.7 + 0.3 * Math.max(0, -normal.getX(i) * 0.5 - normal.getZ(i) * 0.8);
-          tile.colors.push(color.r * shade, color.g * shade, color.b * shade);
-          tile.uvs.push(normal.getY(i) > 0.5 ? 0.03
-            : (Math.abs(normal.getX(i)) > 0.5 ? position.getZ(i) : position.getX(i)) / WORLD_SCALE.facadeBayWidth,
-          normal.getY(i) > 0.5 ? 0.03 : (position.getY(i) + part.bottom - minHeight) / WORLD_SCALE.floorHeight);
+        if (this.elevation?.terrain && part.bottom === 0 && Number(metadata?.building_layer ?? 0) <= 0) {
+          const position = geometry.getAttribute("position");
+          for (let i = 0; i < position.count; i++) {
+            if (Math.abs(position.getY(i)) > 1e-5) continue;
+            const x = position.getX(i), y = position.getZ(i);
+            const edges = this.groundMap.roadIndex.query([x - 20, y - 20, x + 20, y + 20]);
+            position.setY(i, Math.min(0, this.groundSurfaceHeight(x, y, edges) - base - .05));
+          }
+          geometry.computeVertexNormals();
         }
-        geometry.dispose();
+        appendGeometry(geometry, base + part.bottom + .05, minHeight - part.bottom);
       }
       if ((seed % 3 === 0 || metadata?.osm_way === 102411832) && height - openingTop >= 7) {
         let best = null;
@@ -2092,20 +2329,36 @@ export class Map3DView {
       geometry.setAttribute("normal", new THREE.Float32BufferAttribute(tile.normals, 3));
       geometry.setAttribute("color", new THREE.Float32BufferAttribute(tile.colors, 3));
       geometry.setAttribute("uv", new THREE.Float32BufferAttribute(tile.uvs, 2));
+      geometry.computeBoundingBox();
       geometry.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geometry, tile.landmark ? this.landmarkMaterial : this.cityMaterial);
-      mesh.name = "building-block";
+      const ranges = (geometry, adverts) => tile.features.flatMap((feature, i) => {
+        const start = adverts ? feature.advertStart : feature.start;
+        const next = tile.features[i + 1];
+        const end = next ? (adverts ? next.advertStart : next.start) : geometry.getAttribute("position").count;
+        if (end === start) return [];
+        const bounds = new THREE.Box3(), point = new THREE.Vector3();
+        for (let j = start; j < end; j++) bounds.expandByPoint(point.fromBufferAttribute(geometry.getAttribute("position"), j));
+        return [{ start, count: end - start, bounds, feature }];
+      });
+      const mesh = new THREE.Mesh(geometry, tile.platform ? this.platformMaterial
+        : tile.landmark ? this.landmarkMaterial : this.cityMaterial);
+      mesh.name = tile.platform ? "open-platform" : "building-block";
       mesh.userData.cityLandmark = tile.landmark;
+      mesh.userData.cityPlatform = tile.platform;
+      mesh.userData.cityPodium = tile.podium;
+      mesh.userData.cityFadeRanges = ranges(geometry, false);
       this.scene.add(mesh);
       meshes.push(mesh);
       if (tile.adverts.length) {
         const advertGeometry = new THREE.BufferGeometry();
         advertGeometry.setAttribute("position", new THREE.Float32BufferAttribute(tile.adverts, 3));
         advertGeometry.setAttribute("uv", new THREE.Float32BufferAttribute(tile.advertUvs, 2));
+        advertGeometry.computeBoundingBox();
         advertGeometry.computeBoundingSphere();
         const advert = new THREE.Mesh(advertGeometry, this.advertMaterial);
         advert.name = "city-advertisements";
         advert.userData.cityAdvertisement = true;
+        advert.userData.cityFadeRanges = ranges(advertGeometry, true);
         this.scene.add(advert);
         meshes.push(advert);
       }
@@ -2184,7 +2437,8 @@ export class Map3DView {
       if (next.done) {
         const group = this.cityTask;
         this.cityGroups.set(group.key, { signature: group.signature,
-          meshes: next.value, count: group.shapes.filter(shape => shape.kind === "building").length });
+          meshes: next.value, count: group.shapes.filter(shape =>
+            shape.kind === "building" && !shape.model_replaced).length });
         this.buildings.push(...next.value);
         this.cityTask = null;
       }
@@ -2909,30 +3163,9 @@ export class Map3DView {
     }
     this.cameraReady = true;
     this.camera.x = car.x; this.camera.y = car.y;
-    // Fade entire small blocks intersecting the camera sightline, keeping the taxi visible.
-    const line = new THREE.Line3(this.lens.position, position.clone().add(new THREE.Vector3(0, 1, 0)));
-    const closest = new THREE.Vector3();
-    const sightDirection = line.delta(new THREE.Vector3());
-    const raycaster = this.overview ? null
-      : new THREE.Raycaster(line.start, sightDirection.clone().normalize(), 0, sightDirection.length());
-    for (const building of this.buildings) {
-      const sphere = building.geometry.boundingSphere;
-      building.visible = this.overview || sphere.center.distanceTo(position) < 220 + sphere.radius;
-      if (building.name === "elevated-park") {
-        building.material = raycaster && building.visible && raycaster.intersectObject(building).length
-          ? this.fadedParkMaterial : this.parkMaterial;
-        continue;
-      }
-      if (!building.visible || building.userData.cityCanopy) continue;
-      line.closestPointToPoint(sphere.center, true, closest);
-      const obstructs = closest.distanceTo(sphere.center) < sphere.radius + 6
-        && sphere.center.distanceTo(position) < distance + sphere.radius;
-      building.material = building.userData.cityAdvertisement
-        ? (!this.overview && obstructs ? this.fadedAdvertMaterial : this.advertMaterial)
-        : building.userData.cityLandmark
-          ? (!this.overview && obstructs ? this.fadedLandmarkMaterial : this.landmarkMaterial)
-          : (!this.overview && obstructs ? this.fadedCityMaterial : this.cityMaterial);
-    }
+    // Road fading keeps finite triangle intersections; buildings use whole-feature selection.
+    const raycaster = this.cameraTaxiRay(position);
+    this.updateBuildingFades(position, raycaster, now);
     this.updateRoadFades(raycaster);
     if (state) {
       this.updateCitizens(state, car, lang);

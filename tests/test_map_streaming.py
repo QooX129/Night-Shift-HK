@@ -52,6 +52,20 @@ class MapStreamingTests(unittest.TestCase):
         self.assertTrue(chunks)
         self.assertTrue(all(shape["layer"] == park["layer"] for shape in chunks))
 
+    def test_reference_models_stream_without_geometry_in_the_bootstrap(self):
+        core = json.loads(visual_map.core)
+        self.assertEqual(core["building_models"]["triangles"], roads.document["building_models"]["triangles"])
+        self.assertNotIn('"positions"', visual_map.core.decode())
+        models = {shape["building"]["model_id"]: shape for content in visual_map.chunks.values()
+                  for shape in json.loads(content)["backdrop"] if shape.get("model_reference")}
+        self.assertEqual(len(models), core["building_models"]["features"])
+        self.assertTrue(all(shape["building"]["model"]["indices"] for shape in models.values()))
+        self.assertTrue(all(shape.get("model_reference") for shape in core["overview"]
+                            if shape["id"] in {s["id"] for s in models.values()}))
+        response = self.client.get("/api/building-models")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["triangles"], core["building_models"]["triangles"])
+
     def test_versioned_chunks_revalidate_and_reject_missing_or_stale_data(self):
         key = next(iter(visual_map.chunks))
         x, y = key.split(":")

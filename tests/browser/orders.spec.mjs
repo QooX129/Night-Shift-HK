@@ -6,7 +6,11 @@ test("alighting passenger and open door project to the taxi left in the 3D chase
   await page.goto("/");
   const results = await page.evaluate(async () => {
     const [{ Map3DView }, THREE] = await Promise.all([
+<<<<<<< Updated upstream
       import("/map3d.mjs?v=intro-camera-2"), import("/vendor/three/three.module.min.js"),
+=======
+      import("/map3d.mjs?v=official-buildings-8"), import("/vendor/three/three.module.min.js"),
+>>>>>>> Stashed changes
     ]);
     const view = Object.assign(Object.create(Map3DView.prototype), {
       data: { driving: { taxi_width: 1.7 } },
@@ -49,7 +53,11 @@ test("alighting passenger and open door project to the taxi left in the 3D chase
 test("citizens and passengers stand on their road level after elevation is enabled", async ({ page }) => {
   await page.goto("/");
   const heights = await page.evaluate(async () => {
+<<<<<<< Updated upstream
     const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
+=======
+    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
+>>>>>>> Stashed changes
     const THREE = await import("/vendor/three/three.module.min.js");
     const ground = { id: "ground", a: "a", b: "b" };
     const bridge = { id: "bridge", a: "c", b: "d" };
@@ -97,7 +105,11 @@ test("citizens and passengers stand on their road level after elevation is enabl
 test("3D accessories persist through boarding and pooled citizens reset their seated pose", async ({ page }, testInfo) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
+<<<<<<< Updated upstream
     const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
+=======
+    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
+>>>>>>> Stashed changes
     const THREE = await import("/vendor/three/three.module.min.js");
     const view = Object.assign(Object.create(Map3DView.prototype), {
       data: { driving: { taxi_width: 1.7 } },
@@ -759,6 +771,38 @@ test("phone pickups are automatic and one waiting order is stored on Accepted", 
   await expect(page.locator("#available-orders .order-accept").first()).toBeDisabled();
 });
 
+test("pressing E during automatic pickup does not open a street passenger door", async ({ page }) => {
+  const fixture = await dispatchFixture(page);
+  let releasePickup, pickupStarted;
+  const pickupBlocked = new Promise(resolve => { releasePickup = resolve; });
+  const pickupInFlight = new Promise(resolve => { pickupStarted = resolve; });
+  const doorRequests = [];
+  await page.route("**/api/sessions/orders/commands", async route => {
+    const command = route.request().postDataJSON().command;
+    if (command.action === "service") {
+      pickupStarted();
+      await pickupBlocked;
+      fixture.state.citizens[0].ready = false;
+    } else if (command.action === "door") {
+      doorRequests.push(command);
+      await route.fulfill({ status: 409, json: { detail: "Resume and finish the current passenger trip before opening the door." } });
+      return;
+    }
+    await route.fallback();
+  });
+  await page.locator("#phone-toggle").click();
+  await page.locator(".order-accept").first().click();
+  await pickupInFlight;
+  await page.keyboard.press("e");
+  releasePickup();
+  await expect(page.locator("#boarding-status")).toBeVisible();
+  await expect.poll(async () => fixture.state.phase === "onboard" ||
+    await page.locator("#error-dialog").isVisible(), { timeout: 5000 }).toBe(true);
+  await expect(page.locator("#error-dialog")).not.toBeVisible();
+  await expect.poll(() => fixture.state.phase).toBe("onboard");
+  expect(doorRequests).toHaveLength(0);
+});
+
 test("all views receive only the upcoming GPS segments without changing the route", async ({ page }) => {
   await page.addInitScript(() => { window.routeGuides = []; });
   await page.route(/\/app\.mjs\?/, async route => {
@@ -848,7 +892,11 @@ test("randomized order points drive the trip distance and 3D marker", async ({ p
   fixture.state.offers[0].pickup_point = [75, 0];
   fixture.state.destination_point = [230, 0];
   await page.evaluate(async () => {
+<<<<<<< Updated upstream
     const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
+=======
+    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
+>>>>>>> Stashed changes
     const render = Map3DView.prototype.render;
     Map3DView.prototype.render = function (...args) {
       window.randomPointView = this;
@@ -1011,7 +1059,7 @@ test("restricted access reminder follows the current road and preserves other no
   const reminder = page.locator("#access-notice");
   await expect(reminder).toBeHidden();
   await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=subroad-area-labels-1");
+    const { MapView } = await import("/map.mjs?v=official-buildings-1");
     const render = MapView.prototype.render;
     MapView.prototype.render = function (...args) {
       this.edges.get("road").restricted = Boolean(window.restrictedRoad);
@@ -1050,7 +1098,7 @@ test("only normal empty-taxi 3D view reports visible walkers for hailing", async
 test("passenger animation never rewinds while movement acknowledgements are delayed", async ({ page }) => {
   const fixture = await dispatchFixture(page, 350);
   await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=subroad-area-labels-1");
+    const { MapView } = await import("/map.mjs?v=official-buildings-1");
     const render = MapView.prototype.render;
     window.passengerTimes = [];
     MapView.prototype.render = function (car, state, ...rest) {

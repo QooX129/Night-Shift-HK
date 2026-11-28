@@ -29,6 +29,8 @@ The district contains a clipped, resampled
 <a href="https://data.gov.hk/en-data/dataset/hk-landsd-openmap-5m-grid-dtm">5 m DTM</a>
 and a clipped highest-detail <a href="https://portal.csdi.gov.hk/csdi-webpage/apidoc/3d-spatial-data-api">official 3D infrastructure model</a>
 of the Yau Ma Tei Interchange / Hoi Wang Road pilot crossing.
+The bounded Park Avenue / Central Park building reference also uses official
+building-model shapes, including podiums missing from OSM.
 Government data may be downloaded, reproduced and redistributed for commercial and non-commercial purposes,
 subject to source/IP attribution, indemnity and the
 <a href="https://data.gov.hk/en/terms-and-conditions">DATA.GOV.HK terms</a> and
@@ -41,6 +43,12 @@ and vertical alignment of the pilot model are estimates.
 The pilot is source-model/topology confirmed, <strong>not survey verified</strong>.
 Per-feature quality, hashes and source URLs are included in
 <a href="/api/elevation" download="elevation.json">the offline elevation package</a>.</p>
+<p>The <a href="/api/building-models" download="building-models.json">offline building reference</a>
+records original source URLs and hashes. Its shapes are source-model-derived,
+not survey verified. Podium compression, local fitting beneath the existing
+roundabout, road-clearance cuts and footprint matching are estimates.
+Road physics and heights are unchanged. Coverage is local, not district-wide;
+textures and solid-mesh collisions are not imported.</p>
 <p>官方地形網格精度為 ±5 米，包含天橋及植被，不能直接推算橋底地面。
 試點天橋採用官方三維模型；地面重建、其他道路及隧道高度、樓層換算和垂直基準對齊均為估算，並非實地測量。</p>
 <p>Road outline geometry uses locally packaged polygon-clipping under the

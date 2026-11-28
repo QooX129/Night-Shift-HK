@@ -1,6 +1,16 @@
 export const VISUAL_CHUNK_CACHE_LIMIT = 64;
 export const VISUAL_STREAM_RADIUS = 384;
 
+function validModel(model) {
+  if (model === undefined) return true;
+  if (model === null || typeof model !== "object") return false;
+  const { positions, indices } = model;
+  return Array.isArray(positions) && positions.length >= 9 && positions.length <= 180000
+    && positions.length % 3 === 0 && positions.every(v => Number.isFinite(v) && Math.abs(v) <= 20000)
+    && Array.isArray(indices) && indices.length > 0 && indices.length <= 60000 && indices.length % 3 === 0
+    && indices.every(i => Number.isInteger(i) && i >= 0 && i < positions.length / 3);
+}
+
 export class VisualStream {
   constructor(data, { fetcher = (...args) => fetch(...args), onError = error => console.error(error), onRecovery = () => {} } = {}) {
     this.data = data;
@@ -78,7 +88,8 @@ export class VisualStream {
         throw new Error(`Invalid visual chunk ${key}. Refresh to reload the map.`);
       if (!chunk.backdrop.every(shape => Number.isInteger(shape.id)
           && ["building", "park", "roof"].includes(shape.kind) && Array.isArray(shape.points) && shape.points.length >= 3
-          && shape.points.every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite))))
+          && shape.points.every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite))
+          && validModel(shape.building?.model)))
         throw new Error(`Invalid visual shapes in chunk ${key}.`);
       if (controller.signal.aborted || this.disposed || !this.desired.has(key)) return;
       this.cache.set(key, chunk);
