@@ -23,6 +23,19 @@ const DEFAULT_CHASE_DISTANCE = 48 * 5 / 7;
 const SKID_LIFETIME = 60;
 const SKID_FADE_TIME = 1.5;
 const SKID_INITIAL_CAPACITY = 256;
+const RAIN_RADIUS = 150;
+const RAIN_TILE_SIZE = 32;
+const RAIN_DETAIL_RADIUS = 50;
+const RAIN_NEAR_DROPS = 24;
+const RAIN_FAR_DROPS = 4;
+const RAIN_MAX_DROPS = 4096;
+const RAIN_GRAVITY = 9.81;
+const RAIN_TERMINAL_SPEED = 32;
+const RAIN_RIPPLE_COUNT = 32;
+const RAIN_RIPPLE_SEGMENTS = 16;
+const RAIN_RIPPLE_INTERVAL = .12;
+const RAIN_RIPPLE_LIFETIME = 1.05;
+const RAIN_RIPPLE_EXPANSION = .65;
 const SIDEWALK_COLOR = "#687873";
 const BUILDING_TINTS = {
   apartments: "#a9c2c2", residential: "#b9ad96", house: "#c5ad8f",
@@ -83,6 +96,46 @@ function pointInFootprint(point, polygon) {
         && point[0] < (px - x) * (point[1] - y) / (py - y) + x) inside = !inside;
   }
   return inside;
+}
+
+function canopyRainCeiling(view, points) {
+  let height = Math.max(...points.map(([x, z]) => terrainHeight(view.elevation, x, z))) + 2.8;
+  for (const edge of view.groundMap.roadIndex.query(pointBounds(points, 12))) {
+    if (hasTunnelShell(edge)) continue;
+    const a = view.nodes[edge.a], b = view.nodes[edge.b];
+    const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+    if (!length) continue;
+    const radius = roadWidth(view.data.driving, edge) / 2 + COLLISION_LINE_WIDTH / 2;
+    const raise = (x, z) => {
+      height = Math.max(height, surfacePose(view, edge, { x, y: z }, 0).height + 5.2);
+    };
+    for (const [x, z] of points)
+      if (project({ x, y: z }, a, b).distance <= radius) raise(x, z);
+    const count = Math.ceil(length / 2);
+    for (let i = 0; i <= count; i++) {
+      const x = a[0] + dx * i / count, z = a[1] + dz * i / count;
+      for (const side of [-1, -.5, 0, .5, 1]) {
+        const px = x - dz / length * radius * side, pz = z + dx / length * radius * side;
+        if (pointInFootprint([px, pz], points)) raise(px, pz);
+      }
+    }
+  }
+  return height + 1.8;
+}
+
+function rippleIntersectsFootprint(point, radius, polygon) {
+  if (pointInFootprint(point, polygon)) return true;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = polygon[i], b = polygon[(i + 1) % polygon.length];
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0
+        && project({ x: point[0], y: point[1] }, a, b).distance <= radius) return true;
+  }
+  return false;
+}
+
+function rainRandom(tile) {
+  tile.seed = (Math.imul(tile.seed, 1664525) + 1013904223) >>> 0;
+  return tile.seed / 4294967296;
 }
 
 function roadTint(edge) {
@@ -171,6 +224,7 @@ export class Map3DView {
     }));
     this.skidMesh.frustumCulled = false;
     this.scene.add(this.skidMesh);
+    this.buildRain();
     this.scene.add(new THREE.HemisphereLight("#9eb8c8", "#202a2d", 1.1));
     const sun = new THREE.DirectionalLight("#9bb2c4", 0.65);
     sun.position.set(-100, 180, -60);
@@ -230,6 +284,7 @@ export class Map3DView {
         this.canvas.dispatchEvent(new CustomEvent("renderererror", { detail: event.message }));
       };
       this.unsubscribeStream = this.stream?.subscribe(() => {
+        this.refreshRainFootprints();
         this.detailWorker.postMessage({ type: "visuals", backdrop: this.data.backdrop,
           revision: this.stream.revision });
       });
@@ -258,6 +313,7 @@ export class Map3DView {
     this.cameraRotationSpeed = preferences.cameraRotationSpeed / 100;
     this.chaseDistanceScale = preferences.chaseDistance / 100;
     this.reducedMotion = preferences.reducedMotion;
+    this.rainLowDetail = preferences.graphics === "performance" || matchMedia("(pointer: coarse)").matches;
     this.frameTimes = [];
     if (resizeNeeded || this.quality !== previousQuality) this.resize();
   }
@@ -1122,10 +1178,36 @@ export class Map3DView {
     configure(material, false);
     faded.opacity = 1;
     configure(faded, true);
+    this.configureWetRoad(material);
+    this.configureWetRoad(faded);
     const overlay = new THREE.Mesh(geometry, faded);
     overlay.visible = false;
     this.scene.add(overlay);
     this.structures.push({ mesh, material, faded, overlay, ranges });
+  }
+  configureWetRoad(material) {
+    this.wetRoadUniform ??= { value: 0 };
+    this.wetRoadEye ??= { value: new THREE.Vector3() };
+    const compile = material.onBeforeCompile, cacheKey = material.customProgramCacheKey();
+    material.onBeforeCompile = (shader, renderer) => {
+      compile(shader, renderer);
+      shader.uniforms.wetRoadEnabled = this.wetRoadUniform;
+      shader.uniforms.wetRoadEye = this.wetRoadEye;
+      shader.vertexShader = `varying vec3 vWetRoadPoint;\n${shader.vertexShader}`
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+          vWetRoadPoint = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+      shader.fragmentShader = `uniform float wetRoadEnabled;
+        uniform vec3 wetRoadEye;
+        varying vec3 vWetRoadPoint;\n${shader.fragmentShader}`
+        .replace("#include <opaque_fragment>", `
+          vec3 wetView = normalize(wetRoadEye - vWetRoadPoint);
+          float wetFresnel = pow(1.0 - clamp(wetView.y, 0.0, 1.0), 3.0);
+          float wetPatch = 0.5 + 0.5 * sin(vWetRoadPoint.x * 0.07 + sin(vWetRoadPoint.z * 0.11));
+          outgoingLight *= mix(1.0, 0.82, wetRoadEnabled);
+          outgoingLight += vec3(0.05, 0.075, 0.085) * wetFresnel * wetPatch * wetRoadEnabled;
+          #include <opaque_fragment>`);
+    };
+    material.customProgramCacheKey = () => `${cacheKey}:wet-road-1`;
   }
   updateRoadFades(raycaster) {
     const sources = new Set();
@@ -1873,6 +1955,11 @@ export class Map3DView {
     }
   }
   buildCity() {
+    this.rainRoofHeightAt = new WeakMap();
+    this.rainSurfaceHeights = new WeakMap();
+    this.rainBuildingMetadata = new Map((this.elevation?.buildings ?? []).map(building =>
+      [building.index, building]));
+    this.refreshRainFootprints();
     const facade = document.createElement("canvas");
     facade.width = 64; facade.height = 64;
     const paint = facade.getContext("2d");
@@ -1994,7 +2081,8 @@ export class Map3DView {
     }
     return height;
   }
-  buildCanopy(points, cover, posts) {
+  buildCanopy(footprint, cover, posts) {
+    const points = footprint.points;
     const ring = points[0][0] === points.at(-1)[0] && points[0][1] === points.at(-1)[1]
       ? points.slice(0, -1) : points;
     let longest = 0, ux = 1, uz = 0;
@@ -2049,6 +2137,7 @@ export class Map3DView {
       }
     }
     const heightAt = v => eave + Math.min(1.8, width * .14) * (1 - (2 * (v - bounds.min.y) / width - 1) ** 2);
+    this.rainRoofHeightAt.set(footprint, ({ x, z }) => heightAt(z * ux - x * uz));
     const split = (a, b, c, depth) => {
       if (!depth) {
         for (const { x: u, y: v } of [a, b, c]) {
@@ -2093,14 +2182,18 @@ export class Map3DView {
     const parks = (this.data.backdrop ?? footprints).filter(shape => shape.kind === "park" && Number(shape.layer) > 0);
     const parkBottoms = new Map();
     const parkBottom = park => {
-      if (!parkBottoms.has(park)) parkBottoms.set(park, elevatedParkBottom(this, park));
+      if (!parkBottoms.has(park)) {
+        const bottom = elevatedParkBottom(this, park);
+        parkBottoms.set(park, bottom);
+        this.rainSurfaceHeights.set(park, bottom + .8);
+      }
       return parkBottoms.get(park);
     };
     for (const [index, footprint] of footprints.entries()) {
       if (footprint.model_replaced) continue;
       if (footprint.points.length < 3) continue;
       if (footprint.kind === "roof") {
-        this.buildCanopy(footprint.points, cover, posts);
+        this.buildCanopy(footprint, cover, posts);
         yield;
         continue;
       }
@@ -3040,6 +3133,333 @@ export class Map3DView {
     geometry.setDrawRange(0, this.skids.length * 12);
     if (this.skids.length) position.needsUpdate = color.needsUpdate = true;
   }
+  buildRain() {
+    this.rainTiles = new Map();
+    this.rainDrops = [];
+    this.rainDrawDrops = [];
+    this.rainFrustum = new THREE.Frustum();
+    this.rainProjection = new THREE.Matrix4();
+    this.rainDropSphere = new THREE.Sphere();
+    this.rainMinHeight = 0;
+    this.rainMaxHeight = 0;
+    for (const heights of [
+      this.elevation?.terrain?.values ?? [], Object.values(this.elevation?.node_heights ?? {}),
+    ]) {
+      for (const height of heights) {
+        this.rainMinHeight = Math.min(this.rainMinHeight, height);
+        this.rainMaxHeight = Math.max(this.rainMaxHeight, height);
+      }
+    }
+    this.rainLowDetail = matchMedia("(pointer: coarse)").matches;
+    this.wetRoadUniform = { value: 1 };
+    this.wetRoadEye = { value: this.lens.position };
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(
+      new Float32Array(RAIN_MAX_DROPS * 6), 3).setUsage(THREE.DynamicDrawUsage));
+    geometry.setAttribute("color", new THREE.BufferAttribute(
+      new Float32Array(RAIN_MAX_DROPS * 8), 4).setUsage(THREE.DynamicDrawUsage));
+    geometry.setDrawRange(0, 0);
+    this.rainMesh = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({
+      transparent: true, vertexColors: true, depthWrite: false,
+    }));
+    this.rainMesh.name = "3d-rain";
+    this.rainMesh.frustumCulled = false;
+    this.scene.add(this.rainMesh);
+    this.ripples = Array.from({ length: RAIN_RIPPLE_COUNT }, () => ({ active: false }));
+    this.rippleElapsed = RAIN_RIPPLE_INTERVAL;
+    this.nextRipple = 0;
+    const rippleVertexCount = RAIN_RIPPLE_COUNT * RAIN_RIPPLE_SEGMENTS * 2;
+    const rippleGeometry = new THREE.BufferGeometry();
+    rippleGeometry.setAttribute("position", new THREE.BufferAttribute(
+      new Float32Array(rippleVertexCount * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    rippleGeometry.setAttribute("color", new THREE.BufferAttribute(
+      new Float32Array(rippleVertexCount * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    rippleGeometry.setDrawRange(0, 0);
+    this.rippleMesh = new THREE.LineSegments(rippleGeometry, new THREE.LineBasicMaterial({
+      color: "#fff", transparent: true, vertexColors: true, depthTest: true, depthWrite: false,
+    }));
+    this.rippleMesh.name = "ground-rain-ripples";
+    this.rippleMesh.frustumCulled = false;
+    this.scene.add(this.rippleMesh);
+  }
+  updateRainTiles() {
+    const cx = Math.floor(this.lens.position.x / RAIN_TILE_SIZE);
+    const cz = Math.floor(this.lens.position.z / RAIN_TILE_SIZE);
+    const density = this.rainLowDetail || this.quality < .8 ? .5 : 1;
+    const key = `${cx}:${cz}:${density}`;
+    if (key === this.rainTileKey) return;
+    const tiles = new Map(), drops = [];
+    const [left, top, right, bottom] = this.data.bounds;
+    const radius = Math.ceil(RAIN_RADIUS / RAIN_TILE_SIZE) + 1;
+    for (let x = cx - radius; x <= cx + radius; x++) {
+      for (let z = cz - radius; z <= cz + radius; z++) {
+        const distance = Math.hypot(x - cx, z - cz) * RAIN_TILE_SIZE;
+        if (distance > RAIN_RADIUS + RAIN_TILE_SIZE) continue;
+        const bounds = [Math.max(left, x * RAIN_TILE_SIZE), Math.max(top, z * RAIN_TILE_SIZE),
+          Math.min(right, (x + 1) * RAIN_TILE_SIZE), Math.min(bottom, (z + 1) * RAIN_TILE_SIZE)];
+        if (bounds[0] >= bounds[2] || bounds[1] >= bounds[3]) continue;
+        const tileKey = `${x}:${z}`;
+        const tile = this.rainTiles.get(tileKey) ?? {
+          bounds, seed: (Math.imul(x, 73856093) ^ Math.imul(z, 19349663)) >>> 0, drops: [],
+        };
+        const near = distance <= RAIN_DETAIL_RADIUS + RAIN_TILE_SIZE;
+        const count = (near ? RAIN_NEAR_DROPS : RAIN_FAR_DROPS) * density;
+        tile.count = count;
+        while (tile.drops.length < count) tile.drops.push({
+          tile, active: false, prewarm: true, length: 1.2 + rainRandom(tile) * 1.4,
+        });
+        for (const [index, drop] of tile.drops.entries()) {
+          if (index >= count) { drop.active = false; drop.prewarm = true; continue; }
+          drop.extra = index >= RAIN_FAR_DROPS * density;
+          drops.push(drop);
+        }
+        tiles.set(tileKey, tile);
+      }
+    }
+    if (drops.length > RAIN_MAX_DROPS) throw new Error("Rain tile particle budget exceeded");
+    this.rainTiles = tiles;
+    this.rainDrops = drops;
+    this.rainTileKey = key;
+  }
+  rainTileVisible(tile) {
+    if (!tile.volume) {
+      const [left, top, right, bottom] = tile.bounds;
+      let ceiling = this.rainMaxHeight;
+      for (const footprint of this.rippleBlockedFootprintIndex.query(tile.bounds)) {
+        for (const [x, z] of footprint.points)
+          ceiling = Math.max(ceiling, this.rainFootprintHeight(footprint, x, z));
+      }
+      tile.volume = new THREE.Box3(
+        new THREE.Vector3(left - 16, this.rainMinHeight - 8, top - 16),
+        new THREE.Vector3(right + 16, ceiling + 75, bottom + 16),
+      );
+    }
+    return this.rainFrustum.intersectsBox(tile.volume);
+  }
+  refreshRainFootprints() {
+    const footprints = (this.data.backdrop ?? []).filter(shape =>
+      shape.points.length >= 3 && (shape.kind === "building" || shape.kind === "roof"
+        || (shape.kind === "park" && Number(shape.layer) > 0)));
+    this.rippleBlockedFootprintIndex = new SpatialGrid(footprints, shape => pointBounds(shape.points));
+    for (const tile of this.rainTiles.values()) tile.volume = null;
+    for (const drop of this.rainDrops) {
+      if (!drop.active) continue;
+      drop.surface = this.rainSurfaceAt(drop.x, drop.z);
+      drop.surfaceElapsed = 0;
+      if (drop.y <= drop.surface.height) drop.active = false;
+    }
+    for (const ripple of this.ripples) {
+      if (ripple.active && (this.rainSurfaceAt(ripple.x, ripple.z).height > ripple.height
+        || this.rippleCovered(ripple.x, ripple.z, ripple.height,
+          ripple.radius + RAIN_RIPPLE_EXPANSION))) ripple.active = false;
+    }
+  }
+  rainFootprintHeight(footprint, x, z) {
+    if (footprint.kind === "building") {
+      const metadata = footprint.building ?? this.rainBuildingMetadata.get(footprint.id);
+      return (metadata?.base ?? 0) + (metadata?.height ?? WORLD_SCALE.fallbackBuildingHeight) + .05;
+    }
+    if (footprint.kind === "roof") {
+      const heightAt = this.rainRoofHeightAt.get(footprint);
+      let height = heightAt?.({ x, z }) ?? this.rainSurfaceHeights.get(footprint);
+      if (height === undefined) {
+        height = canopyRainCeiling(this, footprint.points);
+        this.rainSurfaceHeights.set(footprint, height);
+      }
+      return height;
+    }
+    let height = this.rainSurfaceHeights.get(footprint);
+    if (height === undefined) {
+      height = elevatedParkBottom(this, footprint) + .8;
+      this.rainSurfaceHeights.set(footprint, height);
+    }
+    return height;
+  }
+  rainSurfaceAt(x, z) {
+    if (!this.groundMap.roadIndex) this.groundMap.spatialIndexes();
+    let surface = { kind: "ground", height: terrainHeight(this.elevation, x, z), road: null, footprint: null };
+    for (const edge of this.groundMap.roadIndex.query([x - 2, z - 2, x + 2, z + 2])) {
+      if (hasTunnelShell(edge)) continue;
+      const closest = project({ x, y: z }, this.nodes[edge.a], this.nodes[edge.b]);
+      if (closest.distance > roadWidth(this.data.driving, edge) / 2) continue;
+      const height = surfacePose(this, edge, { x, y: z }, 0).height;
+      if (height > surface.height) surface = { kind: "road", height, road: edge, footprint: null };
+    }
+    return this.rainCoverAt(x, z, surface);
+  }
+  rainCoverAt(x, z, surface) {
+    for (const footprint of this.rippleBlockedFootprintIndex.query([x, z, x, z])) {
+      if (!pointInFootprint([x, z], footprint.points)) continue;
+      const height = this.rainFootprintHeight(footprint, x, z);
+      if (height > surface.height) surface = { kind: footprint.kind, height, road: null, footprint };
+    }
+    return surface;
+  }
+  rippleCovered(x, z, height, radius) {
+    return this.rippleBlockedFootprintIndex.query([
+      x - radius, z - radius, x + radius, z + radius,
+    ]).some(footprint => rippleIntersectsFootprint([x, z], radius, footprint.points)
+      && this.rainFootprintHeight(footprint, x, z) > height);
+  }
+  spawnRainDrop(drop, prewarm = false) {
+    const tile = drop.tile, [left, top, right, bottom] = tile.bounds;
+    const x = left + rainRandom(tile) * (right - left);
+    const z = top + rainRandom(tile) * (bottom - top);
+    const surface = this.rainSurfaceAt(x, z);
+    const ceiling = surface.height + 50 + rainRandom(tile) * 25;
+    Object.assign(drop, {
+      active: true, x, z,
+      // Newly revealed weather is already falling, not starting above the camera.
+      y: prewarm ? surface.height + .1 + rainRandom(tile) * (ceiling - surface.height - .1) : ceiling,
+      vx: .4 + (rainRandom(tile) - .5) * .8, vy: -RAIN_TERMINAL_SPEED, vz: .1 + (rainRandom(tile) - .5) * .8,
+      surface, surfaceElapsed: 0, prewarm: false,
+    });
+  }
+  updateRain(dt, enabled) {
+    this.rainMesh.visible = enabled;
+    if (!this.rainMesh.visible) return;
+    this.updateRainTiles();
+    this.lens.updateMatrixWorld();
+    this.rainFrustum.setFromProjectionMatrix(
+      this.rainProjection.multiplyMatrices(this.lens.projectionMatrix, this.lens.matrixWorldInverse));
+    const step = this.reducedMotion ? 0 : Math.min(dt, .1);
+    this.rippleElapsed += step;
+    const { position: positions, color } = this.rainMesh.geometry.attributes;
+    this.rainDrawDrops.length = 0;
+    for (const tile of this.rainTiles.values()) {
+      const visible = this.rainTileVisible(tile);
+      const revealed = visible && tile.visible === false;
+      tile.visible = visible;
+      if (!visible) continue;
+      for (let i = 0; i < tile.count; i++) {
+        const drop = tile.drops[i];
+        if (revealed) {
+          drop.active = false;
+          drop.prewarm = true;
+        }
+        if (!drop.active) this.spawnRainDrop(drop, drop.prewarm);
+        const distance = Math.hypot(drop.x - this.lens.position.x, drop.z - this.lens.position.z);
+        const detail = distance < RAIN_DETAIL_RADIUS;
+        drop.vy = Math.max(drop.vy - RAIN_GRAVITY * step, -RAIN_TERMINAL_SPEED);
+        // Distant drops fall vertically against cached cover; nearby drops also drift in the wind.
+        drop.x += detail ? drop.vx * step : 0;
+        drop.y += drop.vy * step;
+        drop.z += detail ? drop.vz * step : 0;
+        drop.surfaceElapsed += step;
+        if (detail) {
+          const footprint = drop.surface.footprint;
+          if (drop.surfaceElapsed >= .1 || (footprint && !pointInFootprint([drop.x, drop.z], footprint.points))) {
+            drop.surface = this.rainSurfaceAt(drop.x, drop.z);
+            drop.surfaceElapsed = 0;
+          } else {
+            const surface = footprint
+              ? { ...drop.surface, height: this.rainFootprintHeight(footprint, drop.x, drop.z) }
+              : drop.surface;
+            drop.surface = this.rainCoverAt(drop.x, drop.z, surface);
+          }
+        }
+        if (drop.y <= drop.surface.height) {
+          drop.y = drop.surface.height;
+          if (detail && this.rippleElapsed >= RAIN_RIPPLE_INTERVAL && this.spawnRipple(drop, drop.surface))
+            this.rippleElapsed = 0;
+          drop.active = false;
+        }
+        const fade = 1 - THREE.MathUtils.smoothstep(distance, RAIN_RADIUS * .8, RAIN_RADIUS);
+        const detailFade = drop.extra ? 1 - THREE.MathUtils.smoothstep(distance,
+          RAIN_DETAIL_RADIUS * .8, RAIN_DETAIL_RADIUS * 1.2) : 1;
+        const alpha = drop.active ? (detail ? .46 : .3) * fade * detailFade : 0;
+        if (!alpha) continue;
+        this.rainDropSphere.center.set(drop.x, drop.y, drop.z);
+        this.rainDropSphere.radius = drop.length;
+        if (!this.rainFrustum.intersectsSphere(this.rainDropSphere)) continue;
+        const offset = this.rainDrawDrops.length * 2;
+        this.rainDrawDrops.push(drop);
+        color.setXYZW(offset, .68, .84, .92, alpha);
+        color.setXYZW(offset + 1, .68, .84, .92, alpha);
+        const scale = drop.length / Math.hypot(drop.vx, drop.vy, drop.vz);
+        positions.setXYZ(offset, drop.x, drop.y, drop.z);
+        positions.setXYZ(offset + 1, drop.x - drop.vx * scale,
+          drop.y - drop.vy * scale, drop.z - drop.vz * scale);
+      }
+    }
+    const vertices = this.rainDrawDrops.length * 2;
+    this.rainMesh.geometry.setDrawRange(0, vertices);
+    for (const attribute of [positions, color]) {
+      attribute.clearUpdateRanges();
+      if (vertices) {
+        attribute.addUpdateRange(0, vertices * attribute.itemSize);
+        attribute.needsUpdate = true;
+      }
+    }
+  }
+  spawnRipple(drop, surface) {
+    if (surface.footprint?.kind === "building" || surface.footprint?.kind === "roof") return false;
+    const radius = .6 + Math.random() * .65;
+    const clearance = radius + RAIN_RIPPLE_EXPANSION;
+    if (!surface.footprint && this.rippleCovered(drop.x, drop.z, surface.height, clearance)) return false;
+    const ripple = this.ripples[this.nextRipple++ % RAIN_RIPPLE_COUNT];
+    Object.assign(ripple, {
+      active: true, x: drop.x, z: drop.z, height: surface.height,
+      road: surface.road, surface, age: 0, radius,
+    });
+    return true;
+  }
+  updateRipples(dt, enabled) {
+    this.rippleMesh.visible = enabled && !this.reducedMotion;
+    if (!this.rippleMesh.visible) return;
+    const step = Math.min(dt, .1);
+    const { position, color } = this.rippleMesh.geometry.attributes;
+    let vertices = 0;
+    for (const ripple of this.ripples) {
+      if (ripple.active) {
+        ripple.age += step;
+        if (ripple.age >= RAIN_RIPPLE_LIFETIME) ripple.active = false;
+      }
+      if (!ripple.active) continue;
+      const progress = ripple.active ? ripple.age / RAIN_RIPPLE_LIFETIME : 0;
+      const radius = ripple.active ? ripple.radius + progress * RAIN_RIPPLE_EXPANSION : 0;
+      this.rainDropSphere.center.set(ripple.x, ripple.height, ripple.z);
+      this.rainDropSphere.radius = radius + 1;
+      if (!this.rainFrustum.intersectsSphere(this.rainDropSphere)) continue;
+      const alpha = ripple.active ? .34 * (1 - progress) : 0;
+      const centerX = ripple.active ? ripple.x : 0;
+      const centerZ = ripple.active ? ripple.z : 0;
+      const firstVertex = vertices;
+      vertices += RAIN_RIPPLE_SEGMENTS * 2;
+      for (let segment = 0; segment < RAIN_RIPPLE_SEGMENTS; segment++) {
+        const angle = segment * Math.PI * 2 / RAIN_RIPPLE_SEGMENTS;
+        const nextAngle = (segment + 1) * Math.PI * 2 / RAIN_RIPPLE_SEGMENTS;
+        const points = [angle, nextAngle].map(theta => ({
+          x: centerX + Math.cos(theta) * radius,
+          z: centerZ + Math.sin(theta) * radius,
+        }));
+        const footprint = ripple.active ? ripple.surface?.footprint : null;
+        const midpoint = { x: (points[0].x + points[1].x) / 2, z: (points[0].z + points[1].z) / 2 };
+        const segmentVisible = !footprint || [...points, midpoint].every(point =>
+          pointInFootprint([point.x, point.z], footprint.points));
+        for (const [endpoint, point] of points.entries()) {
+          const height = !ripple.active || !segmentVisible ? 0 : ripple.road
+            ? surfacePose(this, ripple.road, { x: point.x, y: point.z }, 0).height
+            : footprint?.kind === "roof"
+              ? this.rainRoofHeightAt.get(footprint)?.(point) ?? ripple.height
+              : footprint ? ripple.height : terrainHeight(this.elevation, point.x, point.z);
+          const vertex = firstVertex + segment * 2 + endpoint;
+          position.setXYZ(vertex, ripple.active ? point.x : 0,
+            ripple.active && segmentVisible ? height + .08 : 0,
+            ripple.active ? point.z : 0);
+          color.setXYZW(vertex, .68, .84, .92, segmentVisible ? alpha : 0);
+        }
+      }
+    }
+    this.rippleMesh.geometry.setDrawRange(0, vertices);
+    for (const attribute of [position, color]) {
+      attribute.clearUpdateRanges();
+      if (vertices) {
+        attribute.addUpdateRange(0, vertices * attribute.itemSize);
+        attribute.needsUpdate = true;
+      }
+    }
+  }
   render(car, state, lang, approach, previewExit = null, preparing = false) {
     // Use the animation-frame time the taxi was stepped with; performance.now() jitters with prior work.
     const now = document.timeline?.currentTime ?? performance.now();
@@ -3104,8 +3524,12 @@ export class Map3DView {
       eye.copy(target).add(new THREE.Vector3(0, span * 1.4, span * 0.15));
       this.scene.fog.far = 6000; this.scene.fog.near = 4000;
     } else {
-      this.scene.fog.near = 80; this.scene.fog.far = 220;
+      this.scene.fog.near = inTunnel ? 80 : 65;
+      this.scene.fog.far = inTunnel ? 220 : 210;
     }
+    this.scene.fog.color.set(this.overview || inTunnel ? "#101a21" : "#1b2a30");
+    this.scene.background.copy(this.scene.fog.color);
+    this.wetRoadUniform.value = !this.overview && !inTunnel ? 1 : 0;
     if (this.lastRender && !this.overview) {
       this.frameTimes.push(dt);
       if (this.frameTimes.length === 12) {
@@ -3161,6 +3585,8 @@ export class Map3DView {
         if (adjustment) this.lens.setViewOffset(innerWidth, innerHeight, 0, viewOffset + adjustment, innerWidth, innerHeight);
       }
     }
+    this.updateRain(dt, !this.overview && !inTunnel);
+    this.updateRipples(dt, !this.overview && !inTunnel);
     this.cameraReady = true;
     this.camera.x = car.x; this.camera.y = car.y;
     // Road fading keeps finite triangle intersections; buildings use whole-feature selection.

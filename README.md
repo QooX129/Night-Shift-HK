@@ -80,6 +80,21 @@ open the map or zoom.
 The default view is 3D and the interface supports English and Traditional
 Chinese. Preferences are stored in the browser; shift progress is not saved.
 Reloading starts a new shift, and restarting the server clears active sessions.
+
+Rain is a 3D-only world-space effect with a 150-unit radius (about 300 units across).
+Prewarmed 32-unit weather tiles align with the visual chunk grid, with detailed
+drops within 50 units and cheaper distant rain fading into subtle haze.
+Mobile, performance graphics, and adaptive lower-quality rendering reduce the particle density.
+Off-screen tiles stay cached without particle simulation, with a visibility margin
+and prewarmed rain when revealed. Only visible drops and ripples are submitted
+and their used buffer ranges uploaded; distant drops retain cached collision surfaces.
+Roads gain restrained darkening and a view-dependent sheen; driving physics
+are unchanged.
+Drops stop at buildings and overhead cover; ripples are excluded from building
+and roof surfaces and from covered ground. Rain blockers refresh as visual chunks
+load, independently of camera fading. The 2D map has no rain effects, and the
+3D overview disables rain and wet-road shading.
+
 Starting a shift plays a skippable illustrated story, then fades into the selected
 view. Reduced motion skips the story and camera transition.
 

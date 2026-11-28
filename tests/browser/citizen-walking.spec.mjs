@@ -3,11 +3,7 @@ import { test, expect } from "@playwright/test";
 test("citizen screen eligibility ignores occlusion but excludes overview, distant and offscreen people", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-<<<<<<< Updated upstream
-    const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
-=======
-    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
->>>>>>> Stashed changes
+    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
     const THREE = await import("/vendor/three/three.module.min.js");
     const lens = new THREE.PerspectiveCamera(48, 1, .3, 5000);
     lens.position.set(0, 20, 30);
@@ -49,11 +45,7 @@ test("citizen screen eligibility ignores occlusion but excludes overview, distan
 test("3D walking moves continuously, alternates limbs and eases a reversal", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-<<<<<<< Updated upstream
-    const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
-=======
-    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
->>>>>>> Stashed changes
+    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
     const THREE = await import("/vendor/three/three.module.min.js");
     const view = Object.assign(Object.create(Map3DView.prototype), {
       data: { driving: { taxi_width: 1.7 } }, scene: new THREE.Scene(),
@@ -91,8 +83,7 @@ test("3D walking moves continuously, alternates limbs and eases a reversal", asy
 test("hailing bubbles follow citizens, switch language and disappear after hailing", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-<<<<<<< Updated upstream
-    const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
     const { MapView } = await import("/map.mjs?v=parabolic-steering-1");
 =======
     const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
@@ -158,11 +149,7 @@ test("hailing bubbles follow citizens, switch language and disappear after haili
 test("hailing bubbles render over red boundary lines in the final native-resolution pass", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-<<<<<<< Updated upstream
-    const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
-=======
-    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
->>>>>>> Stashed changes
+    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
     const THREE = await import("/vendor/three/three.module.min.js");
     const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true });
     renderer.setSize(128, 128);

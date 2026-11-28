@@ -10,11 +10,7 @@ test("3D chase camera follows the taxi evenly when render start time jitters", a
   await page.locator("#start").click();
   await expect(page.locator("#map-3d")).toBeVisible({ timeout: 30000 });
   await page.evaluate(async () => {
-<<<<<<< Updated upstream
-    const { Map3DView } = await import("/map3d.mjs?v=intro-camera-2");
-=======
-    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
->>>>>>> Stashed changes
+    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
     const render = Map3DView.prototype.render;
     let frame = 0;
     window.cameraSamples = [];
