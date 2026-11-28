@@ -13,7 +13,7 @@ from pedestrians import Sidewalks, advance_walk, path_pose
 from passenger_profiles import generate_passenger
 
 CITIZEN_RADIUS = 220
-CITIZEN_LIMIT = 15
+CITIZEN_LIMIT = 100
 CITIZEN_SPAWN_INTERVAL = 0.5
 CITIZEN_SPAWN_BATCH = 5
 CITIZEN_HAIL_PROBABILITY = 0.04

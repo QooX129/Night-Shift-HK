@@ -1,3 +1,4 @@
+import hashlib
 import json
 import math
 import struct
@@ -183,6 +184,27 @@ class BuildingModelTests(unittest.TestCase):
         replaced = {i for f in package["features"] for i in f["replaces"]}
         self.assertEqual({i for i, shape in enumerate(document["backdrop"]) if shape.get("model_replaced")}, replaced)
         self.assertEqual(sum("model" in b for b in document["elevation"]["buildings"]), len(package["features"]))
+
+    def test_reference_accepts_equivalent_input_line_endings(self):
+        document = json.loads((ROOT / "data/district.json").read_bytes())
+        document["elevation"] = json.loads((ROOT / "data/elevation.json").read_bytes())
+        package = json.loads((ROOT / "data/building-models.json").read_bytes())
+        with TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            for name, key in (("district.json", "district_sha256"),
+                              ("elevation.json", "elevation_sha256"),
+                              ("road-widths.json", "widths_sha256")):
+                data = (ROOT / "data" / name).read_bytes()
+                (directory / name).write_bytes(data)
+                package[key] = hashlib.sha256(data).hexdigest()
+            widths = (directory / "road-widths.json").read_bytes().replace(b"\r\n", b"\n")
+            for expected, actual in ((widths, widths.replace(b"\n", b"\r\n")),
+                                     (widths.replace(b"\n", b"\r\n"), widths)):
+                package["widths_sha256"] = hashlib.sha256(expected).hexdigest()
+                (directory / "road-widths.json").write_bytes(actual)
+                (directory / "building-models.json").write_text(json.dumps(package), encoding="utf-8")
+                with self.subTest(expected_crlf=b"\r\n" in expected):
+                    apply_building_models(deepcopy(document), directory)
 
     def test_stale_and_invalid_references_fail_before_changing_the_map(self):
         document = json.loads((ROOT / "data/district.json").read_bytes())

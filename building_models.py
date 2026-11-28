@@ -20,7 +20,14 @@ def apply_building_models(document: dict, directory: Path) -> None:
     for filename, key in (("district.json", "district_sha256"),
                           ("elevation.json", "elevation_sha256"),
                           ("road-widths.json", "widths_sha256")):
-        if package.get(key) != hashlib.sha256((directory / filename).read_bytes()).hexdigest():
+        data = (directory / filename).read_bytes()
+        expected = package.get(key)
+        if expected != hashlib.sha256(data).hexdigest():
+            lf = data.replace(b"\r\n", b"\n")
+            hashes = (hashlib.sha256(lf).hexdigest(),
+                      hashlib.sha256(lf.replace(b"\n", b"\r\n")).hexdigest())
+            if expected in hashes:
+                continue
             raise ValueError(f"Building-model package is stale for {filename}; rebuild tools.prepare_building_models")
     features = package.get("features")
     if not isinstance(features, list) or not 1 <= len(features) <= 64:

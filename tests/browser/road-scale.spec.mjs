@@ -150,8 +150,8 @@ test("transport locations render as 2D icons and Hong Kong-style street models",
   });
   expect(result.labels).toEqual(expect.arrayContaining([["T", 0, 0], ["B", 30, 5], ["M", 60, 0]]));
   expect(result.signs).toEqual([
-    { kind: "taxi", count: 1, point: [0, expect.closeTo(7.2, 5), 0] },
-    { kind: "bus", count: 1, point: [expect.closeTo(29.935, 5), expect.closeTo(7.65, 5), 5] },
+    { kind: "taxi", count: 1, point: [0, expect.closeTo(7.2, 5), 3.5] },
+    { kind: "bus", count: 1, point: [expect.closeTo(29.935, 5), expect.closeTo(7.65, 5), 3.5] },
     { kind: "mtr", count: 1, point: [60, expect.closeTo(7.45, 5), expect.closeTo(.1, 5)] },
   ]);
   expect(result.model.busRound).toBe(true);

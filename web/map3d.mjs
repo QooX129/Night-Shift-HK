@@ -1287,7 +1287,7 @@ export class Map3DView {
     const features = this.data.transport ?? [];
     if (!features.length) return;
     this.groundMap.spatialIndexes();
-    const placement = point => {
+    const placement = (point, roadside) => {
       const [x, y] = point;
       let nearest = null, distance = Infinity;
       for (const edge of this.groundMap.roadIndex.query([x - 20, y - 20, x + 20, y + 20])) {
@@ -1295,22 +1295,28 @@ export class Map3DView {
         const candidate = project({ x, y }, this.nodes[edge.a], this.nodes[edge.b]).distance;
         if (candidate < distance) { nearest = edge; distance = candidate; }
       }
-      let angle = 0;
+      let angle = 0, location = { x, y };
       if (nearest) {
         const a = this.nodes[nearest.a], b = this.nodes[nearest.b];
         const closest = project({ x, y }, a, b);
         const dx = b[0] - a[0], dy = b[1] - a[1];
         const side = (x - closest.x) * -dy + (y - closest.y) * dx < 0 ? -1 : 1;
+        if (roadside) {
+          const offset = roadWidth(this.data.driving, nearest) / 2 + .5;
+          const length = Math.hypot(dx, dy);
+          location = { x: closest.x - dy / length * side * offset,
+            y: closest.y + dx / length * side * offset };
+        }
         angle = Math.atan2(-dy * side, dx * side);
       }
-      const height = nearest && distance <= roadWidth(this.data.driving, nearest) / 2 + 5
-        ? surfacePose(this, nearest, { x, y }, 0).height : terrainHeight(this.elevation, x, y);
-      return { height, angle };
+      const height = nearest && (roadside || distance <= roadWidth(this.data.driving, nearest) / 2 + 5)
+        ? surfacePose(this, nearest, location, 0).height : terrainHeight(this.elevation, location.x, location.y);
+      return { point: [location.x, location.y], height, angle };
     };
     const transform = new THREE.Object3D();
     for (const kind of Object.keys(TRANSPORT_STYLES)) {
       const items = features.filter(feature => feature.kind === kind)
-        .map(feature => ({ ...feature, ...placement(feature.point) }));
+        .map(feature => ({ ...feature, ...placement(feature.point, kind === "bus" || kind === "taxi") }));
       if (!items.length) continue;
       const material = color => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
       const printed = (paint, width = 256, height = 128) => {

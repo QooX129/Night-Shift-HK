@@ -166,6 +166,7 @@ reuses the retained district DTM; add `--refresh` to download new DTM samples.
 Rebuild elevation after changing the map, then rebuild the building reference
 after changes to the district, elevation or road widths. Stale references cause
 an explicit startup error rather than silently rendering misaligned structures.
+LF and CRLF line-ending differences alone do not make a reference stale.
 The reference importer downloads only intersecting highest-detail tiles for the
 fixed neighbourhood and caches them in `.map-cache/landsd`; it inspects building
 and infrastructure data but retains only building models for this pilot.
