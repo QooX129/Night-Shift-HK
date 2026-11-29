@@ -14,6 +14,7 @@ class JunctionOverlapTests(unittest.TestCase):
         roads.outgoing = {"a": [narrow] + ([] if separated else [wide]), "d": [wide] if separated else []}
         roads.bounds = [-200, -200, 200, 200]
         roads.elevation = None
+        roads.bays_by_edge = {}
         return roads, narrow, wide
 
     def test_connected_opening_uses_overlapping_surface_not_just_node_distance(self):

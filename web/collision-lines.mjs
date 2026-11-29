@@ -1,6 +1,8 @@
 import { RoadNetwork, project } from "./physics.mjs?v=tunnel-clearance-1";
 import { surfacePose, surfaceSegments } from "./elevation.mjs?v=tunnel-clearance-1";
 import { straightJoin } from "./straight-lines.mjs";
+import { bayIntervals } from "./taxi-bays.mjs";
+import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
 
 const mapLines = new WeakMap();
 export const COLLISION_LINE_WIDTH = .25;
@@ -54,6 +56,7 @@ const physicalKey = edge => `${edge.width ?? edge.kind}:${[edge.a, edge.b].sort(
 export class CollisionLines {
   constructor(data) {
     this.roads = new RoadNetwork(data);
+    this.bays = data.taxi_bays ?? [];
   }
   all() {
     if (this.lines) return this.lines;
@@ -62,7 +65,8 @@ export class CollisionLines {
     const [left, top, right, bottom] = roads.bounds;
     const bounds = roads.bounds;
     const lines = [];
-    const add = (a, b, edge, border = false) => {
+    const bayIndex = new SpatialGrid(this.bays, bay => pointBounds(bay.polygon), 32);
+    const add = (a, b, edge, border = false, boundaryBay = null) => {
       const clipped = rectangleInterval(a, b, bounds);
       if (!clipped.length) return;
       const originalA = a, originalB = b;
@@ -92,13 +96,18 @@ export class CollisionLines {
           // Use the physics candidate set at the boundary, not a district-wide
           // road union: disconnected overlaps must not erase a blocking edge.
           for (const next of roads.candidates(point, edge)) {
-            if (physicalKey(next) === physicalKey(edge)) continue;
+            if (!boundaryBay && physicalKey(next) === physicalKey(edge)) continue;
             const joinedSurface = [edge.a, edge.b].some(node => node === next.a || node === next.b)
               && ["layer", "bridge", "tunnel"].every(tag => edge[tag] === next[tag]);
             if (!joinedSurface && roads.elevation
                 && Math.abs(surfacePose(roads, next, point, 0).height - height) > .35) continue;
             // Coincident outer edges are still walls, not junction openings.
             intervals = subtractIntervals(intervals, capsuleIntervals(start, end, roads, next, .01));
+          }
+          for (const bay of bayIndex.query(pointBounds([start, end], .01))) {
+            if (bay === boundaryBay) continue;
+            if (boundaryBay || bay.edges?.includes(edge.id) || bay.edge === edge.id)
+              intervals = subtractIntervals(intervals, bayIntervals(start, end, bay, boundaryBay ? .01 : -.001));
           }
         }
         for (const [low, high] of intervals) {
@@ -136,6 +145,12 @@ export class CollisionLines {
         const clipped = rectangleInterval(start, end, bounds);
         for (const [low, high] of clipped) add(pointAt(start, end, low), pointAt(start, end, high), edge, true);
       }
+    }
+    for (const bay of this.bays) {
+      const edge = roads.edges.get(bay.edge);
+      if (!edge) throw new Error(`Taxi bay ${bay.id} has unknown parent edge ${bay.edge}`);
+      for (let i = 0; i < bay.polygon.length - 1; i++)
+        add(bay.polygon[i], bay.polygon[i + 1], edge, false, bay);
     }
     const endpoint = p => p.map(value => Math.round(value * 1e6)).join(",");
     const starts = new Map();

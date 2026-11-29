@@ -234,16 +234,14 @@ async function dispatchFixture(page, moveDelay = 0, exhaustFuel = false, guideRo
     delete state.command_error;
     if (command.action === "pause") state.paused = command.paused;
     else if (command.action === "move") {
-      if (exhausted && (Math.hypot(command.x - state.x, command.y - state.y) > .01
-          || command.trail.some(point => Math.hypot(point.x - state.x, point.y - state.y) > .01))) {
-        await route.fulfill({ status: 409, json: { detail: "Out of fuel. Call recovery." } });
-        return;
-      }
       state.elapsed += command.dt;
       state.x = command.x; state.y = command.y; state.speed = command.speed;
-      if (exhaustFuel && command.speed > 0) {
-        state.fuel = 0; state.speed = 0;
+      if (exhaustFuel && !exhausted && command.speed > 0) {
+        state.fuel = 0;
         exhausted = true;
+      } else if (exhausted && state.phase === "onboard" && Math.abs(command.speed) <= .01) {
+        state.phase = "available"; state.active_order = null; state.money -= 100;
+        state.boarding = { point: [state.x, 6], starts: state.elapsed, ends: state.elapsed + 1.8, alighting: true };
       }
       if (expire) state.offers = [];
       if (state.boarding && state.elapsed >= state.boarding.ends) {
@@ -281,6 +279,8 @@ async function dispatchFixture(page, moveDelay = 0, exhaustFuel = false, guideRo
       state.phase = "boarding"; state.order_source = "street"; state.active_order = "street";
       state.boarding = { point: [55, 6], starts: state.elapsed, ends: state.elapsed + 1.8 };
       state.destination = ""; state.citizens = []; state.dialogue = "boarding";
+    } else if (command.action === "recover") {
+      state.x = 20; state.y = 0; state.speed = 0; state.paused = true;
     } else throw new Error(`Unexpected command ${command.action}`);
     state.route = state.phase === "pickup" ? pickupRoute
       : state.phase === "onboard" ? (guideRoute ? ["road", "next"] : ["road"]) : null;
@@ -310,7 +310,7 @@ test("phone pickup route distance matches the trip panel before and after accept
   await expect(page.locator("#accepted-tab")).toHaveAttribute("aria-selected", "true");
 });
 
-test("fuel exhaustion during an onboard trip discards buffered movement without a crash", async ({ page }) => {
+test("fuel exhaustion coasts, drops the passenger, and allows manual recovery", async ({ page }) => {
   const fixture = await dispatchFixture(page, 400, true);
   fixture.state.phase = "onboard";
   fixture.state.service_ready = false;
@@ -319,20 +319,23 @@ test("fuel exhaustion during an onboard trip discards buffered movement without 
   fixture.state.active_order = "passenger";
   await page.keyboard.down("w");
   await expect(page.locator("#fuel")).toHaveText("0%");
-  await expect.poll(() => fixture.commands.filter(command => command.action === "move").length).toBeGreaterThan(4);
+  await expect.poll(() => fixture.state.phase).toBe("available");
+  await expect.poll(() => fixture.state.boarding).toBeNull();
   await page.keyboard.up("w");
   await expect(page.locator("#error-dialog")).not.toBeVisible();
   await expect(page.locator("#speed")).toHaveText("0");
-  expect(fixture.state.phase).toBe("onboard");
-  expect(fixture.state.active_order).toBe("passenger");
+  await expect(page.locator("#notice")).toContainText("Out of fuel");
+  expect(fixture.state.money).toBe(20);
+  expect(fixture.state.trips).toBe(0);
   const moves = fixture.commands.filter(command => command.action === "move");
   const exhausted = moves.findIndex(command => command.speed > 0);
   expect(exhausted).toBeGreaterThanOrEqual(0);
-  for (const command of moves.slice(exhausted + 1)) {
-    expect(command.x).toBe(moves[exhausted].x);
-    expect(command.y).toBe(moves[exhausted].y);
-    expect(command.speed).toBe(0);
-  }
+  expect(moves.slice(exhausted + 1).some(command => command.x > moves[exhausted].x)).toBe(true);
+  expect(fixture.commands.some(command => command.action === "recover")).toBe(false);
+  await page.locator("#garage").click();
+  await page.locator("#recover").click();
+  await expect.poll(() => fixture.state.x).toBe(20);
+  expect(fixture.state.fuel).toBe(0);
 });
 
 test("dashboard shows the live meter, speed, wallet and garage icon on desktop and phone", async ({ page }, testInfo) => {

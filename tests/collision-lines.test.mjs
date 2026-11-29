@@ -73,6 +73,25 @@ test("static geometry is shared across movement and covers the whole map", () =>
   assert.ok(!near(lines, 36, 0), "there must be no local-cache end cap");
 });
 
+test("taxi bay opens its parent curb and adds the tapered outside boundary", () => {
+  const data = fixture(false);
+  data.taxi_bays = [{ id: "stand", edge: "0", edges: ["0", "0r"],
+    polygon: [[-80, 4.9], [-77, 8], [-53, 8], [-50, 4.9]] }];
+  const lines = new CollisionLines(data).all();
+  assert.ok(!near(lines, -65, 5), "the old curb must not cross the bay");
+  assert.ok(near(lines, -65, 8), "the outside of the bay remains bounded");
+  assert.equal(lines.filter(line => near([line], -65, 8)).length, 1, "the bay boundary is built only once");
+  assert.ok(near(lines, -90, 5), "the curb outside the bay remains");
+  assert.ok(near(lines, -78.5, 6.45), "the rear taper remains bounded");
+});
+
+test("a bay with a missing parent edge is rejected", () => {
+  const data = fixture(false);
+  data.taxi_bays = [{ id: "stand", edge: "missing", edges: [],
+    polygon: [[-80, 4.9], [-77, 8], [-53, 8], [-50, 4.9]] }];
+  assert.throws(() => new CollisionLines(data).all(), /unknown parent edge missing/);
+});
+
 test("district border is marked only on the road surface", () => {
   const data = fixture(false);
   data.bounds = [-50, -50, 50, 50];

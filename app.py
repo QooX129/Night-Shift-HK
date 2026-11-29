@@ -20,10 +20,6 @@ from building_models import apply_building_models
 ROOT = Path(__file__).resolve().parent
 mimetypes.add_type("text/javascript", ".mjs")
 roads = RoadMap(ROOT / "data" / "district.json")
-transport = json.loads((ROOT / "data" / "transport.json").read_text(encoding="utf-8"))
-if transport["origin"] != roads.document["origin"]:
-    raise ValueError("Transport data uses a different map origin; rebuild tools/prepare_transport.py")
-roads.document["transport"] = transport["features"]
 apply_building_models(roads.document, ROOT / "data")
 game = Game(roads)
 game_lock = RLock()

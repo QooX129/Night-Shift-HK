@@ -11,6 +11,7 @@ from uuid import uuid4
 from roads import DRIVING, Edge, Point, RoadMap, project
 from pedestrians import Sidewalks, advance_walk, path_pose
 from passenger_profiles import generate_passenger
+from taxi_bays import TaxiQueue, DEPARTURE_SECONDS, QUEUE_SPACING, point_in_bay, taxi_overlap
 
 CITIZEN_RADIUS = 220
 CITIZEN_LIMIT = 100
@@ -214,6 +215,8 @@ class Session:
     cancelled_orders: int = 0
     last_boundary_log: float = -math.inf
     boundary_logs_suppressed: int = 0
+    taxi_queues: dict[str, TaxiQueue] = field(default_factory=dict)
+    taxi_queue: str | None = None
 
     def __post_init__(self) -> None:
         self.passenger = generate_passenger(self.rng)
@@ -372,12 +375,18 @@ class Game:
                 "No named places are close enough to an eligible surface street"
             )
         taxi_stops = []
-        for taxi_stand in roads.taxi_stands:
+        self.taxi_bays = {bay["id"]: bay for bay in roads.taxi_bays}
+        stands = {stand["id"]: stand for stand in roads.taxi_stands}
+        stands.update(self.taxi_bays)
+        for taxi_stand in stands.values():
             location = tuple(taxi_stand["point"])
-            nearest = self.nearest_road_stop(location, TAXI_STAND_STOP_RADIUS)
-            if nearest is None:
-                continue
-            edge, point, _ = nearest
+            if taxi_stand["id"] in self.taxi_bays:
+                edge, point = roads.edges[taxi_stand["edge"]], location
+            else:
+                nearest = self.nearest_road_stop(location, TAXI_STAND_STOP_RADIUS)
+                if nearest is None:
+                    continue
+                edge, point, _ = nearest
             stop = Stop(
                 taxi_stand["id"],
                 taxi_stand["name"],
@@ -497,6 +506,7 @@ class Game:
         session = Session(
             uuid4().hex, self.depot.point, self.roads.angle(edge), edge.id, (edge.way,)
         )
+        session.taxi_queues = {key: TaxiQueue.create(bay) for key, bay in self.taxi_bays.items()}
         rng = random.Random(17)
         ways = sorted(
             {
@@ -535,9 +545,9 @@ class Game:
             )
             if origin_point is None:
                 continue
-            customer_point = (
-                None if pickup else self.phone_customer_point(edge, origin_point)
-            )
+            bay = self.taxi_bays.get(origin.id)
+            customer_point = (None if pickup else tuple(bay["sign_point"]) if bay
+                              else self.phone_customer_point(edge, origin_point))
             if not pickup and customer_point is None:
                 continue
             start_route = self.roads.route(
@@ -731,6 +741,7 @@ class Game:
     def advance_city(
         self, session: Session, dt: float, visible_citizens: list[str] | None = None
     ) -> None:
+        self.advance_taxi_queues(session, dt)
         session.offers = [o for o in session.offers if o.expires > session.elapsed]
         expired = [
             o
@@ -895,6 +906,84 @@ class Game:
             and self.flyover_clear(point)
         )
 
+    def taxi_queue_target(self, session: Session, bay: dict) -> Point:
+        queue = session.taxi_queues[bay["id"]]
+        distance = (queue.taxis[-1]["distance"] + QUEUE_SPACING if queue.taxis
+                    else QUEUE_SPACING if queue.departing else 0)
+        return (bay["point"][0] - math.cos(bay["heading"]) * distance,
+                bay["point"][1] - math.sin(bay["heading"]) * distance)
+
+    def taxi_queue_front(self, session: Session, bay: dict) -> bool:
+        queue = session.taxi_queues[bay["id"]]
+        return (session.taxi_queue == bay["id"] and not queue.taxis and not queue.departing
+                and abs(session.speed) <= .6 and math.dist(session.point, bay["point"]) <= 1.2
+                and math.cos(session.heading - bay["heading"]) >= .85)
+
+    def advance_taxi_queues(self, session: Session, dt: float) -> None:
+        if session.paused:
+            return
+        if session.taxi_queue:
+            bay = self.taxi_bays[session.taxi_queue]
+            if not point_in_bay(session.point, bay) or session.phase in {"onboard", "complete"}:
+                session.taxi_queues[bay["id"]].player = False
+                session.taxi_queue = None
+        if session.taxi_queue is None and session.phase in {"available", "pickup"} and abs(session.speed) <= .6:
+            for bay in self.taxi_bays.values():
+                if (session.edge in bay["edges"] and point_in_bay(session.point, bay)
+                        and math.cos(session.heading - bay["heading"]) >= .85
+                        and math.dist(session.point, self.taxi_queue_target(session, bay)) <= 1.2):
+                    session.taxi_queue = bay["id"]
+                    session.taxi_queues[bay["id"]].player = True
+                    break
+        for bay in self.taxi_bays.values():
+            queue = session.taxi_queues[bay["id"]]
+            steps = max(1, math.ceil(dt / .2))
+            same_level = abs(self.roads.surface(self.roads.edges[session.edge], session.point, session.heading)["height"]
+                             - self.roads.surface(self.roads.edges[bay["edge"]], session.point, session.heading)["height"]) <= .35
+            player_point = session.point if same_level else None
+            for step in range(1, steps + 1):
+                queue.advance(bay, dt / steps, session.elapsed - dt + dt * step / steps, player_point, session.heading,
+                              DRIVING["taxi_length"], DRIVING["taxi_width"])
+            if not queue.player and not queue.taxis and not queue.departing:
+                replacement = TaxiQueue.create(bay)
+                if all(not taxi_overlap(session.point, session.heading, pose,
+                                        DRIVING["taxi_length"], DRIVING["taxi_width"])
+                       for pose in replacement.poses(bay)):
+                    replacement.next_departure = session.elapsed + DEPARTURE_SECONDS
+                    session.taxi_queues[bay["id"]] = replacement
+
+    def taxi_queue_poses(self, session: Session) -> list[dict]:
+        return [pose for key, queue in session.taxi_queues.items()
+                for pose in queue.poses(self.taxi_bays[key])]
+
+    def taxi_queue_clear(self, point: Point, heading: float, edge: Edge, taxis: list[dict]) -> bool:
+        height = self.roads.surface(edge, point, heading)["height"]
+        for taxi in taxis:
+            if math.dist(point, taxi["point"]) > DRIVING["taxi_length"] + DRIVING["taxi_width"] + .3:
+                continue
+            if abs(height - self.roads.surface(self.roads.edges[taxi["edge"]], point, heading)["height"]) > .35:
+                continue
+            if taxi_overlap(point, heading, taxi, DRIVING["taxi_length"], DRIVING["taxi_width"]):
+                return False
+        return True
+
+    def board_taxi_stand(self, session: Session) -> None:
+        if session.paused or session.boarding or session.phase != "available" or session.taxi_queue is None:
+            raise RuleError("Join the rear of a taxi stand queue before collecting its passenger.")
+        bay = self.taxi_bays[session.taxi_queue]
+        if not self.taxi_queue_front(session, bay):
+            raise RuleError("Wait your turn and stop at the front of the taxi queue.")
+        stop = self.stops[bay["id"]]
+        order = self.make_order(session, stop)
+        estimate = order.fare - order.extra_fare
+        order.source = "street"
+        order.customer_point = tuple(bay["sign_point"])
+        order.fare = estimate + order.extra_fare
+        session.order = order
+        self.display_order(session, order, "boarding", "boarding")
+        session.boarding = {"point": order.customer_point, "starts": session.elapsed,
+                            "ends": session.elapsed + 1.8, "traits": order.traits.data()}
+
     def citizen_ready(self, session: Session, citizen: Citizen) -> bool:
         stop = self.stops[citizen.stop]
         point = self.citizen_point(citizen)
@@ -902,6 +991,7 @@ class Game:
         centre = project(point, self.roads.nodes[edge.a], self.roads.nodes[edge.b])[0]
         return (
             citizen.hailing
+            and not self.roads.bay_at(session.point, self.roads.edges[session.edge])
             and self.street_pickup_allowed(edge, centre)
             and self.stop_valid(
                 session, Stop(stop.id, stop.name, stop.zh, stop.edge, point)
@@ -947,7 +1037,12 @@ class Game:
         session.citizens.remove(citizen)
 
     def stop_valid(self, session: Session, stop: Stop) -> bool:
+        if session.phase == "pickup" and stop.id in self.taxi_bays:
+            return self.taxi_queue_front(session, self.taxi_bays[stop.id])
         current = self.roads.edges[session.edge]
+        bay = self.roads.bay_at(session.point, current)
+        if session.phase == "pickup" and bay and not self.taxi_queue_front(session, bay):
+            return False
         target = self.roads.edges[stop.edge]
         return (
             abs(session.speed) <= 0.6
@@ -993,8 +1088,6 @@ class Game:
             raise RuleError("Wait for the passenger to finish boarding before driving.")
         if distance > elapsed * DRIVING["max_speed"] + 6:
             raise RuleError("Movement jumped too far. Pause and return to the road.")
-        if session.fuel <= 0 and distance > 0.5:
-            raise RuleError("Out of fuel. Call recovery.")
         previous = self.roads.edges[session.edge]
         surface_speed_budget = self.roads.speed_limit(previous, old, session.heading)
         escaping_closure = previous.way if previous.way in session.closed else None
@@ -1006,6 +1099,7 @@ class Game:
             *payload.get("trail", []),
             {"x": point[0], "y": point[1], "heading": heading},
         ]
+        queue_taxis = self.taxi_queue_poses(session)
         for trail_index, sample in enumerate(trail):
             destination = (float(sample["x"]), float(sample["y"]))
             sample_heading = float(sample["heading"])
@@ -1025,6 +1119,10 @@ class Game:
                     origin[0] + (destination[0] - origin[0]) * i / steps,
                     origin[1] + (destination[1] - origin[1]) * i / steps,
                 )
+                if (segment > 1e-8 or abs(sample_heading - session.heading) > 1e-8) and not self.taxi_queue_clear(
+                    sample_point, sample_heading, previous, queue_taxis
+                ):
+                    raise RuleError("A taxi is ahead. Stop behind it and wait for the queue to advance.")
                 match = self.roads.corridor_match(
                     sample_point,
                     sample_heading,
@@ -1074,8 +1172,12 @@ class Game:
             cursor = destination
         if session.paused and total_distance > 0.01:
             raise RuleError("Resume the game before driving.")
-        if session.fuel <= 0 and total_distance > 0.01:
-            raise RuleError("Out of fuel. Call recovery.")
+        if session.fuel <= 0 and (
+            abs(speed) > abs(session.speed) + 1e-6
+            or speed * session.speed < 0
+            or total_distance > abs(session.speed) * elapsed + 0.01
+        ):
+            raise RuleError("Out of fuel. Let the taxi stop before calling recovery.")
         if total_distance > elapsed * surface_speed_budget + 6:
             raise RuleError("Movement exceeds the road's slope speed limit.")
         if speed > self.roads.speed_limit(previous, point, heading) + 1e-6:
@@ -1104,8 +1206,20 @@ class Game:
             session.fare = urban_meter(session.meter_units) + session.extra_fare
         efficiency = 0.65 if "efficiency" in session.upgrades else 1
         session.fuel = max(0, session.fuel - total_distance * 0.006 * efficiency)
-        if session.fuel <= 0:
-            session.speed = 0
+        if session.fuel <= 0 and session.phase == "onboard" and abs(session.speed) <= 0.01:
+            session.money = round(session.money - 100, 1)
+            offset = self.roads.radius(previous) + 0.8
+            session.boarding = {
+                "point": (
+                    point[0] + math.sin(heading) * offset,
+                    point[1] - math.cos(heading) * offset,
+                ),
+                "starts": session.elapsed,
+                "ends": session.elapsed + 1.8,
+                "alighting": True,
+                "traits": session.traits.data(),
+            }
+            self.activate_next(session)
         if session.elapsed // 100 > session.incident and self.incident_ways:
             session.incident = int(session.elapsed // 100)
             occupied = self.roads.edges[session.edge].way
@@ -1137,7 +1251,7 @@ class Game:
             self.update_position(session, payload)
         elif action == "pause":
             session.paused = bool(payload["paused"])
-            if not payload.get("preserve_speed", False):
+            if session.fuel > 0 and not payload.get("preserve_speed", False):
                 session.speed = 0
         elif action == "accept":
             if session.phase in {"pickup", "boarding"} or session.queue:
@@ -1167,16 +1281,26 @@ class Game:
                     session.order = order
                     self.display_order(session, order, "pickup", "accepted")
         elif action == "door":
+            if session.fuel <= 0:
+                raise RuleError("Out of fuel. Call recovery before picking up a passenger.")
             self.open_door(session, payload["citizen"])
         elif action == "service":
+            if session.fuel <= 0:
+                raise RuleError("Out of fuel. Let the taxi stop first.")
             if session.boarding and session.boarding.get("alighting"):
                 raise RuleError("Wait for the passenger to finish getting out.")
             target = self.target(session)
-            if target is None or not self.stop_valid(session, target):
+            if target is None and session.phase == "available" and (
+                session.taxi_queue or self.roads.bay_at(session.point, self.roads.edges[session.edge])
+            ):
+                self.board_taxi_stand(session)
+            elif target is None or not self.stop_valid(session, target):
+                if target and session.phase == "pickup" and target.id in self.taxi_bays:
+                    raise RuleError("Join the rear of the taxi queue and wait until you reach its front.")
                 raise RuleError(
                     "Stop at the marked roadside point before picking up or dropping off."
                 )
-            if session.phase == "pickup":
+            elif session.phase == "pickup":
                 session.phase = session.dialogue = "boarding"
                 session.boarding = {
                     "point": session.order.customer_point,
@@ -1184,7 +1308,7 @@ class Game:
                     "ends": session.elapsed + 1.8,
                     "traits": session.traits.data(),
                 }
-            else:
+            elif session.phase == "onboard":
                 session.money = round(session.money + session.fare, 1)
                 session.trips += 1
                 session.phase = "complete"
@@ -1202,6 +1326,8 @@ class Game:
                 }
             session.route_key = None
         elif action == "next":
+            if session.fuel <= 0 and session.phase == "onboard":
+                raise RuleError("Out of fuel. Let the taxi stop first.")
             if session.phase not in {"complete", "pickup", "onboard"}:
                 raise RuleError("Finish or cancel the current order first.")
             self.activate_next(session)
@@ -1210,16 +1336,22 @@ class Game:
                 raise RuleError(
                     "Wait for the passenger to finish boarding before calling recovery."
                 )
-            if not session.paused and abs(session.speed) > 0.6:
+            if (session.fuel <= 0 and abs(session.speed) > 0.01) or (
+                not session.paused and abs(session.speed) > 0.6
+            ):
                 raise RuleError("Stop before calling recovery.")
+            if session.fuel <= 0 and session.phase == "onboard":
+                raise RuleError("Out of fuel. Let the passenger leave first.")
             edge = self.roads.edges[self.depot.edge]
             session.point = self.depot.point
+            if session.taxi_queue:
+                session.taxi_queues[session.taxi_queue].player = False
+                session.taxi_queue = None
             self.limit_local_citizens(session)
             session.edge, session.heading = edge.id, self.roads.angle(edge)
             session.history = (edge.way,)
             session.speed, session.paused = 0, True
-            session.money = max(0, session.money - 20)
-            session.fuel = max(session.fuel, 12)
+            session.money = min(session.money, max(0, session.money - 20))
             session.selected_exit = session.selected_junction = None
             session.warning = ""
             session.route_key = None
@@ -1229,9 +1361,7 @@ class Game:
                 raise RuleError("Stop at the taxi rest stop to refuel.")
             cost = math.ceil((100 - session.fuel) * 0.5)
             if session.money < cost:
-                raise RuleError(
-                    "Not enough earnings to fill the tank. Recovery includes emergency fuel."
-                )
+                raise RuleError("Not enough earnings to fill the tank.")
             session.money -= cost
             session.fuel = 100
             session.dialogue = "refuel"
@@ -1363,6 +1493,9 @@ class Game:
         accepted = (
             [session.order] if session.order and session.phase == "pickup" else []
         ) + session.queue
+        bay = self.taxi_bays.get(session.taxi_queue)
+        queue = session.taxi_queues[bay["id"]] if bay else None
+        queue_front = bool(bay and self.taxi_queue_front(session, bay))
         return {
             "id": session.id,
             "version": self.roads.version,
@@ -1374,7 +1507,7 @@ class Game:
             "edge": session.edge,
             "paused": session.paused,
             "elapsed": session.elapsed,
-            "fuel": round(session.fuel, 3),
+            "fuel": session.fuel,
             "money": session.money,
             "trips": session.trips,
             "upgrades": session.upgrades[:],
@@ -1424,7 +1557,8 @@ class Game:
             "traffic": session.traffic,
             "selected_exit": session.selected_exit,
             "selected_junction": session.selected_junction,
-            "service_ready": bool(target and self.stop_valid(session, target)),
+            "service_ready": bool(target and self.stop_valid(session, target))
+            or (session.phase == "available" and queue_front),
             "depot_ready": self.stop_valid(session, self.depot),
             "offers": [order_data(o) for o in session.offers],
             "accepted_orders": [order_data(o) for o in accepted],
@@ -1434,6 +1568,14 @@ class Game:
             "order_source": session.order.source if session.order else None,
             "boarding": session.boarding.copy() if session.boarding else None,
             "cancelled_orders": session.cancelled_orders,
+            "taxi_queue": {
+                "bay": bay["id"], "name": bay["name"], "zh": bay["zh"],
+                "position": len(queue.taxis) + bool(queue.departing) + 1, "capacity": bay["capacity"],
+                "front": queue_front and session.phase in {"available", "pickup"},
+                "target": self.taxi_queue_target(session, bay),
+            } if bay and queue else None,
+            "taxi_queue_taxis": self.taxi_queue_poses(session),
+            "taxi_queue_at": session.elapsed,
             "citizens": [
                 {
                     "id": c.id,

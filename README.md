@@ -66,9 +66,24 @@ open the map or zoom.
   are simulated, not live.
 - The taxi is confined to connected road corridors. Road-edge contact can slow
   or slide it; disconnected flyovers cannot be crossed between levels. If stuck
-  or out of fuel, pause and choose **Return to rest stop**. Refuel or buy
+  pause and choose **Return to rest stop**. If fuel runs out, the taxi coasts
+  to a stop; an onboard passenger leaves without paying and costs a $100
+  penalty. Once stopped and the passenger has left, choose recovery manually;
+  recovery does not add fuel. Refuel or buy
   upgrades at the blue rest stop. The arcade speed cap is 160 km/h before
   traffic and slope limits; it is not a real vehicle specification or speed limit.
+- Taxi stands with usable mapped surface roads have an extra roadside bay,
+  up to 30 m long and 3 m wide, with tapered entry/exit and space for up to four
+  taxis. Short segments use smaller bays; tiny connectors use a nearby segment
+  of the same connected road where possible. Langham Place's example is the
+  mapped stand on Portland Street. These are estimated game layouts, not
+  surveyed street changes; the original through-road width is preserved.
+  Stop at the rear to join the queue, then drive forward as taxis ahead depart.
+  Queued taxis block driving through them. Phone passengers at a stand board
+  only when you reach the front; without a phone order, press **E** at the front
+  to collect a passenger. Pausing freezes queues. Stands without a usable mapped
+  road or clear space beside it remain markers, without demolishing buildings,
+  inventing access roads or creating queues.
 - Settings are available from the welcome and pause menus. They include view,
   graphics, camera, controls, minimap, language and the junction selector.
   The selector is off by default. When enabled it pauses at qualifying junctions

@@ -137,8 +137,13 @@ export class MapView {
       this.mapLabelIndex = this.data.mapLabels?.length
         ? new SpatialGrid(this.data.mapLabels, label => pointBounds([label.point])) : null;
     }
-    if (this.data.transport && !this.transportIndex)
-      this.transportIndex = new SpatialGrid(this.data.transport, item => pointBounds([item.point]));
+    if (this.data.transport && !this.transportIndex) {
+      const bays = new Map((this.data.taxi_bays ?? []).map(bay => [bay.id, bay]));
+      this.transportIndex = new SpatialGrid(this.data.transport.map(item =>
+        item.kind === "taxi" && bays.has(item.id) ? { ...item, point: bays.get(item.id).sign_point } : item),
+      item => pointBounds([item.point]));
+    }
+    this.bayIndex ??= new SpatialGrid(this.data.taxi_bays ?? [], bay => pointBounds(bay.polygon), 64);
     if (this.collisionLines && !this.collisionIndex)
       this.collisionIndex = new SpatialGrid(this.collisionLines.all(), line => pointBounds([line.a, line.b], 1));
     this.legalDirections ??= this.data.edges.filter(edge => !edge.wrongway);
@@ -194,6 +199,17 @@ export class MapView {
         c.strokeStyle = border ? "#17292d" : level !== 0 ? "#52605b" : surface;
         c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke();
       }
+    }
+    for (const bay of this.bayIndex.query(bounds)) {
+      const polygon = bay.polygon;
+      c.beginPath(); polygon.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
+      c.closePath(); c.fillStyle = "#3d4d4f"; c.fill();
+      c.beginPath(); c.moveTo(...polygon[0]);
+      for (let i = 1; i < polygon.length; i++) c.lineTo(...polygon[i]);
+      c.lineWidth = .16; c.strokeStyle = "#e3e7d8"; c.lineCap = "butt"; c.stroke();
+      c.save(); c.translate(...bay.point); c.rotate(bay.heading);
+      c.fillStyle = "#e3e7d8"; c.font = "bold 1.1px system-ui"; c.textAlign = "center";
+      c.fillText("TAXI", 0, .35); c.restore();
     }
     this.drawCollisionLines(c, bounds);
     this.drawRoadDirections(c, bounds);
@@ -465,6 +481,14 @@ export class MapView {
         const label = lang === "zh" ? stop.zh : stop.name;
         c.strokeText(label, x, y - 28 / zoom); c.fillText(label, x, y - 28 / zoom);
       }
+    }
+    for (const taxi of state?.taxi_queue_taxis ?? []) {
+      c.save(); c.translate(...taxi.point); c.rotate(taxi.heading);
+      const length = this.data.driving.taxi_length ?? 4.7, width = this.data.driving.taxi_width ?? 1.7;
+      c.fillStyle = "#bb343a"; c.strokeStyle = "#f4e3d1"; c.lineWidth = .15;
+      c.beginPath(); c.roundRect(-length / 2, -width / 2, length, width, .35); c.fill(); c.stroke();
+      c.fillStyle = "#dbe6dd"; c.fillRect(-length * .25, -width * .38, length * .5, width * .76);
+      c.restore();
     }
     for (const person of peopleOnMap(state ?? {}, car)) {
       const [x, y] = person.point;

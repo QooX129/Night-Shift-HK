@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TypedDict
 from elevation import surface_pose, slope_speed_limit
 from tunnel_clearance import correct_tunnel_clearance
+from taxi_bays import build_taxi_bays, point_in_bay
 
 
 Point = tuple[float, float]
@@ -198,6 +199,29 @@ class RoadMap:
         self.document["stacked_junctions"] = sorted({
             edge.b for edge in self.edges.values() if self.stacked_choice(edge, set())
         })
+        transport_path = path.with_name("transport.json")
+        features = []
+        if transport_path.exists():
+            transport = json.loads(transport_path.read_text(encoding="utf-8"))
+            if transport["origin"] != self.document["origin"]:
+                raise ValueError("Transport data uses a different map origin; rebuild tools/prepare_transport.py")
+            features = transport["features"]
+            self.document["transport"] = features
+        stand_features = {feature["id"]: feature for feature in features if feature["kind"] == "taxi"}
+        stand_features.update({stand["id"]: {**stand, "kind": "taxi"} for stand in self.taxi_stands})
+        self.taxi_bays = build_taxi_bays(self, list(stand_features.values()))
+        self.document["taxi_bays"] = self.taxi_bays
+        self.bays_by_edge: dict[str, list[dict]] = {}
+        for bay in self.taxi_bays:
+            for edge_id in bay["edges"]:
+                self.bays_by_edge.setdefault(edge_id, []).append(bay)
+        if self.taxi_bays:
+            bay_version = hashlib.sha256(json.dumps(self.taxi_bays, sort_keys=True).encode()).hexdigest()[:12]
+            self.version += f"-taxi-bays-1-{bay_version}"
+            self.document["version"] = self.version
+
+    def bay_at(self, point: Point, edge: Edge) -> dict | None:
+        return next((bay for bay in self.bays_by_edge.get(edge.id, []) if point_in_bay(point, bay)), None)
 
     def surface(self, edge: Edge, point: Point, heading: float) -> dict:
         return surface_pose(self.nodes, self.elevation["node_heights"] if self.elevation else None,
@@ -218,6 +242,7 @@ class RoadMap:
         cosine, sine = math.cos(heading), math.sin(heading)
         edges = self.corridor_edges(point, previous)
         colliders = self.collider_segments(edges)
+        bays = {bay["id"]: bay for edge in edges for bay in self.bays_by_edge.get(edge.id, [])}
         left, top, right, bottom = self.bounds
 
         def world(x: float, y: float) -> Point:
@@ -235,7 +260,10 @@ class RoadMap:
             # Convex road capsules cover the whole cell when they cover its corners.
             if any(all(inside(p, collider) for p in corners) for collider in colliders):
                 return True
-            if depth == 0 or any(not any(inside(p, collider) for collider in colliders) for p in corners):
+            if any(all(point_in_bay(p, bay) for p in corners) for bay in bays.values()):
+                return True
+            if depth == 0 or any(not (any(inside(p, collider) for collider in colliders)
+                                     or any(point_in_bay(p, bay) for bay in bays.values())) for p in corners):
                 return False
             x, y = (x0 + x1) / 2, (y0 + y1) / 2
             return (covered(x0, y0, x, y, depth - 1) and covered(x, y0, x1, y, depth - 1)
@@ -367,7 +395,7 @@ class RoadMap:
                     and abs(self.surface(edge, point, heading)["height"]
                             - self.surface(previous, point, heading)["height"]) > .35):
                 continue
-            if distance <= self.radius(edge) + 1e-6:
+            if distance <= self.radius(edge) + 1e-6 or self.bay_at(point, edge):
                 score = distance + (1 - math.cos(heading - self.angle(edge))) * 0.15
                 match = Match(edge, nearest, distance, fraction, edge.wrongway)
                 if (edge.id == previous.id and edge.b == selected_junction and fraction < 1

@@ -303,13 +303,18 @@ class GameTests(unittest.TestCase):
         self.session.fuel = 0
         self.cmd("recover")
         self.assertEqual(self.session.money, 0)
-        self.assertEqual(self.session.fuel, 12)
+        self.assertEqual(self.session.fuel, 0)
         with self.assertRaises(RuleError):
             self.cmd("refuel")
         self.session.money = 100
         self.cmd("refuel")
         self.assertEqual(self.session.fuel, 100)
-        self.assertEqual(self.session.money, 56)
+        self.assertEqual(self.session.money, 50)
+
+    def test_recovery_preserves_remaining_fuel(self):
+        self.session.fuel = 7
+        self.cmd("recover")
+        self.assertEqual(self.session.fuel, 7)
 
     def test_stacked_choice_queues_exit_without_moving_or_changing_speed(self):
         for edge in self.roads.edges.values():

@@ -133,6 +133,9 @@ class Sidewalks:
             if shape["kind"] == "building":
                 points = [tuple(point) for point in shape["points"]]
                 self.add(("building", points, .4), points, .4)
+        for bay in roads.document.get("taxi_bays", []):
+            points = [tuple(point) for point in bay["polygon"]]
+            self.add(("taxi_bay", points, .4), points, .4)
         # Build static geometry before movement requests can enter a new area.
         for edge in self.edges:
             self.paths(edge)

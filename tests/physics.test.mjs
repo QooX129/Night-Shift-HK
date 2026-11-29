@@ -4,7 +4,7 @@ import {
   stepCar, RoadNetwork, project, angleDifference, STEERING_SENSITIVITY, STEERING_RESPONSE_SECONDS, BOUNDARY_DRAG,
 } from "../web/physics.mjs";
 
-function network({ stacked = false, crossing = false, body = false } = {}) {
+function network({ stacked = false, crossing = false, body = false, taxiBays = [] } = {}) {
   const nodes = { a: [0, 0], b: [60, 0], c: [120, 0], d: [60, 60], x: [30, -60], y: [30, 60] };
   const edges = [
     { id: "ab", a: "a", b: "b", way: 1, kind: "residential", length: 60 },
@@ -14,7 +14,7 @@ function network({ stacked = false, crossing = false, body = false } = {}) {
   if (crossing) edges.push({ id: "xy", a: "x", b: "y", way: 4, kind: "primary", layer: "1", length: 120 });
   for (const e of [...edges]) edges.push({ ...e, id: `~${e.id}`, a: e.b, b: e.a, wrongway: true });
   return new RoadNetwork({
-    nodes, edges, bounds: [-100, -100, 200, 200],
+    nodes, edges, bounds: [-100, -100, 200, 200], taxi_bays: taxiBays,
     branch_levels: Object.fromEntries(edges.map(e => [e.id, [stacked && e.way === 3 ? "1" : "0", "no", "no"]])),
     driving: { taxi_radius: 2.5, ...(body ? { taxi_length: 5.4, taxi_width: 2.6 } : {}),
       widths: { residential: 10, primary: 16 },
@@ -23,6 +23,23 @@ function network({ stacked = false, crossing = false, body = false } = {}) {
 }
 const carAt = (x = 20, y = 0) => ({ x, y, speed: 0, heading: 0, edge: "ab" });
 const freeDriving = { maxSpeed: 150 / 3.6, acceleration: 7 };
+
+test("taxi bays extend the connected driving surface but queued taxis block movement", () => {
+  const bay = { id: "stand", edge: "ab", edges: ["ab", "~ab"],
+    polygon: [[15, 4.9], [18, 8], [42, 8], [45, 4.9]] };
+  const roads = network({ body: true, taxiBays: [bay] });
+  const edge = roads.edges.get("ab");
+  assert.ok(roads.bodyFits({ x: 30, y: 6.5 }, 0, edge));
+  assert.ok(roads.match({ x: 30, y: 6.5 }, 0, edge));
+  assert.equal(roads.bodyFits({ x: 30, y: 9 }, 0, edge), false);
+  const entered = roads.constrain({ x: 30, y: 0 }, { x: 30, y: 6.5 }, 0, edge, new Set());
+  assert.ok(Math.abs(entered.y - 6.5) < 1e-6);
+  roads.queueTaxis = [{ id: "npc", edge: "ab", point: [35, 6.5], heading: 0 }];
+  assert.equal(roads.queueClear({ x: 35, y: 6.5 }, 0, edge), false);
+  const stopped = roads.constrain({ x: 25, y: 6.5 }, { x: 40, y: 6.5 }, 0, edge, new Set());
+  assert.ok(roads.queueClear(stopped, 0, edge));
+  assert.ok(stopped.x < 35, "the swept path cannot jump through the taxi ahead");
+});
 
 test("a handbrake tap starts a momentum-driven slide that countersteering can shorten", () => {
   const dt = 1 / 60;
@@ -702,6 +719,23 @@ test("traffic, fuel, closed roads, and world bounds constrain both forward and r
   car.x = 21; roads.bounds = [0, -10, 24, 10]; car.speed = 18;
   for (let i = 0; i < 120; i++) stepCar(car, { gas: true }, 1 / 60, { roads });
   assert.ok(car.x + 2.5 <= 24 + 1e-6);
+});
+
+test("an empty tank coasts to a stop without throttle or reverse", () => {
+  const roads = network();
+  for (const speed of [8, -3]) {
+    const car = carAt();
+    car.speed = speed;
+    const start = car.x;
+    stepCar(car, { gas: true }, 1 / 60, { fuel: 0, roads });
+    assert.ok(Math.abs(car.speed) > 0 && Math.abs(car.speed) < Math.abs(speed));
+    assert.notEqual(car.x, start);
+    for (let i = 0; i < 300; i++) stepCar(car, { gas: true }, 1 / 60, { fuel: 0, roads });
+    assert.equal(Math.abs(car.speed), 0);
+    const stopped = car.x;
+    for (let i = 0; i < 30; i++) stepCar(car, { gas: true, brake: true }, 1 / 60, { fuel: 0, roads });
+    assert.equal(car.x, stopped);
+  }
 });
 
 test("projection and heading wrap are well defined", () => {

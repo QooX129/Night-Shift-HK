@@ -40,6 +40,14 @@ class SidewalkTests(unittest.TestCase):
             if points[0][1] > 0:
                 self.assertFalse(points[0][0] < 41 < points[1][0])
 
+    def test_pedestrian_paths_do_not_cross_reserved_taxi_bays(self):
+        roads = self.roads()
+        roads.document["taxi_bays"] = [{"polygon": [[30, 4.9], [33, 8], [57, 8], [60, 4.9]]}]
+        sidewalks = Sidewalks(roads)
+        self.assertFalse(sidewalks.safe((40, 7), (50, 7)))
+        self.assertTrue(sidewalks.safe((40, 9), (50, 9)))
+        self.assertTrue(all(sidewalks.safe(*points) for _, points in sidewalks.paths(roads.edges["ab"])))
+
     def test_spawned_citizens_and_their_paths_avoid_flyovers(self):
         roads = self.roads()
         roads.nodes.update({"c": (50, -30), "d": (50, 30)})

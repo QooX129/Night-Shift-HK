@@ -133,6 +133,70 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(game.randomized_stop_point(self.session, pickup), pickup.point)
         self.assertGreater(pickup.popularity, destination.popularity)
 
+    def at_taxi_bay(self, slot=-1):
+        bay = self.game.taxi_bays["osm-node-3230280737"]
+        self.session.point = tuple(bay["slots"][slot])
+        self.session.edge = bay["edge"]
+        self.session.heading = bay["heading"]
+        self.session.history = (self.game.roads.edges[bay["edge"]].way,)
+        self.session.speed = 0
+        self.session.paused = False
+        return bay
+
+    def test_taxi_stand_queue_requires_rear_join_and_front_only_boarding(self):
+        bay = self.at_taxi_bay(0)
+        self.game.advance_taxi_queues(self.session, 0)
+        self.assertIsNone(self.session.taxi_queue, "cutting directly to the front cannot join")
+        with self.assertRaisesRegex(RuleError, "rear"):
+            self.cmd("service")
+        self.at_taxi_bay()
+        self.game.advance_taxi_queues(self.session, 0)
+        self.assertEqual(self.session.taxi_queue, bay["id"])
+        self.assertEqual(self.game.snapshot(self.session)["taxi_queue"]["position"], 4)
+        with self.assertRaisesRegex(RuleError, "front"):
+            self.cmd("service")
+        self.session.next_offer = self.session.next_citizen = math.inf
+        for _ in range(100):
+            self.advance(1)
+            self.session.point = self.game.taxi_queue_target(self.session, bay)
+        self.session.point = tuple(bay["point"])
+        self.assertTrue(self.game.snapshot(self.session)["service_ready"])
+        response = self.cmd("service")
+        self.assertEqual(self.game.command(self.session.id, self.session.seq, "service", {}), response)
+        self.assertEqual(self.session.phase, "boarding")
+        self.assertEqual(self.session.order.source, "street")
+        self.assertEqual(self.session.order.traits.charges("street")["booking"], 0)
+        self.advance(2)
+        self.assertEqual(self.session.phase, "onboard")
+        with self.assertRaises(RuleError):
+            self.cmd("service")
+
+    def test_taxi_bay_is_drivable_but_queue_taxis_block_swept_movement(self):
+        bay = self.at_taxi_bay()
+        edge = self.game.roads.edges[bay["edge"]]
+        self.assertTrue(self.game.roads.body_fits(self.session.point, self.session.heading, edge))
+        self.assertIsNotNone(self.game.roads.corridor_match(self.session.point, self.session.heading, edge))
+        original = self.session.point
+        point = bay["slots"][0]
+        with self.assertRaisesRegex(RuleError, "taxi is ahead"):
+            self.cmd("move", x=point[0], y=point[1], heading=bay["heading"], speed=1, dt=1, trail=[])
+        self.assertEqual(self.session.point, original)
+
+    def test_phone_taxi_stand_pickup_cannot_bypass_queue_and_pause_freezes_it(self):
+        bay = self.at_taxi_bay()
+        self.game.advance_taxi_queues(self.session, 0)
+        order = self.game.make_order(self.session, self.game.stops[bay["id"]])
+        order.customer_point = tuple(bay["sign_point"])
+        self.session.order = order
+        self.game.display_order(self.session, order, "pickup", "accepted")
+        self.assertFalse(self.game.snapshot(self.session)["service_ready"])
+        with self.assertRaisesRegex(RuleError, "rear"):
+            self.cmd("service")
+        before = self.game.taxi_queue_poses(self.session)
+        self.session.paused = True
+        self.game.advance_taxi_queues(self.session, 100)
+        self.assertEqual(self.game.taxi_queue_poses(self.session), before)
+
     def test_urban_meter_increment_and_discount_boundaries(self):
         self.assertEqual(urban_meter(0), 29)
         self.assertEqual(urban_meter(.999), 29)
@@ -505,6 +569,12 @@ class OrderTests(unittest.TestCase):
             self.game.display_order(self.session, order, "pickup", "accepted")
             point = self.game.snapshot(self.session)["customer"]
             edge = self.game.roads.edges[self.game.stops[order.pickup].edge]
+            bay = self.game.taxi_bays.get(order.pickup)
+            if bay:
+                self.assertEqual(point, tuple(bay["sign_point"]))
+                self.assertGreater(project(point, self.game.roads.nodes[edge.a], self.game.roads.nodes[edge.b])[1],
+                                   self.game.roads.radius(edge) + bay["width"])
+                continue
             self.assertTrue(self.game.sidewalks.safe(point, point), (order.pickup, point))
             self.assertTrue(self.game.flyover_clear(point), (order.pickup, point))
             self.assertTrue(any(
@@ -561,9 +631,10 @@ class OrderTests(unittest.TestCase):
         self.assertGreater(math.sin(self.session.heading) * dx - math.cos(self.session.heading) * dy, 0)
         self.assertAlmostEqual(math.cos(self.session.heading) * dx + math.sin(self.session.heading) * dy, 0)
 
-    def test_empty_tank_keeps_onboard_order_and_allows_stationary_updates_and_recovery(self):
-        self.phone_pickup()
-        order = self.session.order
+    def test_empty_tank_coasts_then_dismisses_passenger_without_fare(self):
+        with patch.object(self.game, "stop_valid", return_value=True):
+            self.phone_pickup()
+        money = self.session.money
         self.session.paused = False
         self.session.fuel = .00001
         edge = self.game.roads.edges[self.session.edge]
@@ -572,14 +643,65 @@ class OrderTests(unittest.TestCase):
         state = self.cmd("move", x=x + .1 * math.cos(heading), y=y + .1 * math.sin(heading),
                          heading=heading, speed=.5, dt=.3)
         self.assertEqual(state["fuel"], 0)
-        self.assertEqual(state["speed"], 0)
-        state = self.cmd("move", x=state["x"], y=state["y"], heading=heading, speed=0, dt=.3)
-        self.assertEqual(state["phase"], "onboard")
-        self.assertIs(self.session.order, order)
+        self.assertEqual(state["speed"], .5)
+        self.assertEqual(state["money"], money)
+        with self.assertRaisesRegex(RuleError, "fuel"):
+            self.cmd("service")
+        with self.assertRaisesRegex(RuleError, "fuel"):
+            self.cmd("next")
+        with self.assertRaisesRegex(RuleError, "fuel"):
+            self.cmd("move", x=state["x"], y=state["y"], heading=heading, speed=.7, dt=.3)
+        self.cmd("pause", paused=True)
+        with self.assertRaisesRegex(RuleError, "Stop"):
+            self.cmd("recover")
+        self.cmd("pause", paused=False)
+        state = self.cmd("move", x=state["x"] + .05 * math.cos(heading),
+                         y=state["y"] + .05 * math.sin(heading), heading=heading, speed=0, dt=.3)
+        self.assertEqual(state["phase"], "available")
+        self.assertIsNone(self.session.order)
+        self.assertEqual(state["money"], money - 100)
+        self.assertEqual(state["trips"], 0)
+        self.assertIsNone(state["meter"])
+        self.assertTrue(state["boarding"]["alighting"])
+        self.cmd("move", x=state["x"], y=state["y"], heading=heading, speed=0, dt=2)
+        self.assertEqual(self.session.money, money - 100)
         self.cmd("recover")
-        self.assertIs(self.session.order, order)
-        self.assertEqual(self.session.phase, "onboard")
-        self.assertEqual(self.session.fuel, 12)
+        self.assertIsNone(self.session.order)
+        self.assertEqual(self.session.fuel, 0)
+
+    def test_empty_tank_without_passenger_has_no_penalty(self):
+        self.session.paused = False
+        self.session.fuel = 0
+        self.session.speed = 1
+        money = self.session.money
+        x, y = self.session.point
+        heading = self.session.heading
+        state = self.cmd("move", x=x + .1 * math.cos(heading), y=y + .1 * math.sin(heading),
+                         heading=heading, speed=0, dt=.3)
+        self.assertEqual(state["money"], money)
+        self.assertIsNone(state["boarding"])
+        with self.assertRaisesRegex(RuleError, "fuel"):
+            self.cmd("door", citizen="any")
+        with self.assertRaisesRegex(RuleError, "fuel"):
+            self.cmd("service")
+
+    def test_empty_tank_promotes_waiting_order_and_preserves_debt_on_recovery(self):
+        with patch.object(self.game, "stop_valid", return_value=True):
+            self.phone_pickup()
+        pending = copy.deepcopy(self.session.order)
+        pending.id = "waiting"
+        self.session.queue.append(pending)
+        self.session.money = 25
+        self.session.fuel = 0
+        self.session.paused = False
+        x, y = self.session.point
+        state = self.cmd("move", x=x, y=y, heading=self.session.heading, speed=0, dt=.3)
+        self.assertEqual(state["money"], -75)
+        self.assertEqual(state["active_order"], pending.id)
+        self.assertEqual(state["phase"], "pickup")
+        self.cmd("move", x=x, y=y, heading=self.session.heading, speed=0, dt=2)
+        state = self.cmd("recover")
+        self.assertEqual(state["money"], -75)
 
     def test_one_pending_order_during_trip_then_promoted_after_dropoff(self):
         self.phone_pickup()

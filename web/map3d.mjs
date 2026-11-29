@@ -144,6 +144,12 @@ function roadTint(edge) {
   return new THREE.Color(ROAD_TINTS[edge.kind] ?? "#303d40");
 }
 
+function taxiBayEdge(view, bay) {
+  const edge = view.edges.get(bay.edge);
+  if (!edge) throw new Error(`Taxi bay ${bay.id} has unknown parent edge ${bay.edge}`);
+  return edge;
+}
+
 export class Map3DView {
   constructor(canvas, data, stops) {
     this.canvas = canvas;
@@ -252,6 +258,7 @@ export class Map3DView {
         else this.buildRoadSurfaces();
       }
       this.buildCity();
+      this.buildTaxiBays();
       this.buildTransport();
       this.buildTaxi();
       this.buildCitizens();
@@ -565,6 +572,12 @@ export class Map3DView {
       ring.push(ring[0]);
       return [[ring]];
     });
+    const bays = (this.data.taxi_bays ?? []).filter(bay => isSurfaceRoad(taxiBayEdge(this, bay)));
+    for (const bay of bays) {
+      const ring = bay.polygon.map(p => p.map(v => Math.round(v * 1000) / 1000));
+      ring.push(ring[0]);
+      polygons.push([[ring]]);
+    }
     // Bounded unions avoid the clipping library's full-map event-queue limit.
     while (polygons.length > 1) {
       const next = [];
@@ -579,7 +592,12 @@ export class Map3DView {
       [[[left, top], [right, top], [right, bottom], [left, bottom], [left, top]]]);
     const roadIndex = new SpatialGrid(roads, edge =>
       pointBounds([this.nodes[edge.a], this.nodes[edge.b]], roadWidth(this.data.driving, edge) / 2 + 1), 32);
+    const bayIndex = new SpatialGrid(bays, bay => pointBounds(bay.polygon, .02), 32);
     const owner = p => {
+      for (const bay of bayIndex.query([p[0], p[1], p[0], p[1]])) {
+        if (bay.polygon.some((a, i) => project({ x: p[0], y: p[1] }, a,
+          bay.polygon[(i + 1) % bay.polygon.length]).distance < .02)) return this.edges.get(bay.edge);
+      }
       let nearest, distance = Infinity;
       for (const edge of roadIndex.query([p[0], p[1], p[0], p[1]])) {
         const gap = Math.abs(project({ x: p[0], y: p[1] }, this.nodes[edge.a], this.nodes[edge.b]).distance
@@ -1283,6 +1301,67 @@ export class Map3DView {
       overlay.visible = active;
     }
   }
+  buildTaxiBays() {
+    const bays = this.data.taxi_bays ?? [];
+    for (const bay of bays) {
+      taxiBayEdge(this, bay);
+      if (bay.polygon.length !== 4) throw new Error(`Taxi bay ${bay.id} has an invalid polygon`);
+    }
+    if (!bays.length) return;
+    const surface = [], markings = [];
+    const quad = (buffer, a, b, c, d) => buffer.push(...a, ...b, ...c, ...a, ...c, ...d);
+    const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    for (const bay of bays) {
+      const edge = this.edges.get(bay.edge), [innerRear, outerRear, outerFront, innerFront] = bay.polygon;
+      const vertex = (p, height) => [p[0], surfacePose(this, edge, { x: p[0], y: p[1] }, bay.heading).height + height, p[1]];
+      const steps = Math.max(1, Math.ceil(bay.length / 2));
+      for (let i = 0; i < steps; i++) {
+        const t = i / steps, u = (i + 1) / steps;
+        quad(surface, vertex(lerp(innerRear, innerFront, t), .08), vertex(lerp(outerRear, outerFront, t), .08),
+          vertex(lerp(outerRear, outerFront, u), .08), vertex(lerp(innerRear, innerFront, u), .08));
+      }
+      for (let i = 0; i < 3; i++) {
+        const a = bay.polygon[i], b = bay.polygon[i + 1];
+        const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (!length) continue;
+        const nx = -(b[1] - a[1]) / length * .08, ny = (b[0] - a[0]) / length * .08;
+        const side = (p, sign) => vertex([p[0] + nx * sign, p[1] + ny * sign], .13);
+        const count = Math.max(1, Math.ceil(length / 2));
+        for (let j = 0; j < count; j++) {
+          const first = lerp(a, b, j / count), last = lerp(a, b, (j + 1) / count);
+          quad(markings, side(first, -1), side(first, 1), side(last, 1), side(last, -1));
+        }
+      }
+    }
+    for (const [name, positions, color] of [["taxi-bay-asphalt", surface, "#344349"],
+      ["taxi-bay-markings", markings, "#e4e9dd"]]) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      geometry.computeVertexNormals();
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+      mesh.name = name; this.scene.add(mesh);
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = 256; canvas.height = 96;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#e4e9dd"; context.font = "bold 72px sans-serif";
+    context.textAlign = "center"; context.textBaseline = "middle"; context.fillText("TAXI", 128, 48);
+    const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+    this.resources.push(texture);
+    const geometry = new THREE.PlaneGeometry(5, 1.8);
+    geometry.rotateX(-Math.PI / 2);
+    const labels = new THREE.InstancedMesh(geometry,
+      new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide }), bays.length);
+    const transform = new THREE.Object3D();
+    bays.forEach((bay, i) => {
+      const p = lerp(bay.polygon[1], bay.polygon[3], .5), edge = this.edges.get(bay.edge);
+      const pose = surfacePose(this, edge, { x: p[0], y: p[1] }, bay.heading);
+      transform.position.set(p[0], pose.height + .15, p[1]);
+      transform.rotation.set(0, -bay.heading, pose.pitch, "YXZ");
+      transform.updateMatrix(); labels.setMatrixAt(i, transform.matrix);
+    });
+    labels.name = "taxi-bay-labels"; labels.computeBoundingSphere(); this.scene.add(labels);
+  }
   buildTransport() {
     const features = this.data.transport ?? [];
     if (!features.length) return;
@@ -1313,10 +1392,17 @@ export class Map3DView {
         ? surfacePose(this, nearest, location, 0).height : terrainHeight(this.elevation, location.x, location.y);
       return { point: [location.x, location.y], height, angle };
     };
+    const bayById = new Map((this.data.taxi_bays ?? []).map(bay => [bay.id, bay]));
     const transform = new THREE.Object3D();
     for (const kind of Object.keys(TRANSPORT_STYLES)) {
       const items = features.filter(feature => feature.kind === kind)
-        .map(feature => ({ ...feature, ...placement(feature.point, kind === "bus" || kind === "taxi") }));
+        .map(feature => {
+          const bay = kind === "taxi" && bayById.get(feature.id);
+          if (!bay) return { ...feature, ...placement(feature.point, kind === "bus" || kind === "taxi") };
+          const [x, y] = bay.sign_point, edge = taxiBayEdge(this, bay);
+          return { ...feature, point: bay.sign_point,
+            height: surfacePose(this, edge, { x, y }, bay.heading).height, angle: -bay.heading };
+        });
       if (!items.length) continue;
       const material = color => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
       const printed = (paint, width = 256, height = 128) => {
@@ -2582,6 +2668,39 @@ export class Map3DView {
     shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.08;
     this.taxi.add(shadow);
     this.scene.add(this.taxi);
+    this.queueTaxiPool = [];
+  }
+  updateQueueTaxis(state, car, dt) {
+    this.queueTaxiPool ??= [];
+    const taxis = [...(state?.taxi_queue_taxis ?? [])]
+      .sort((a, b) => Math.hypot(a.point[0] - car.x, a.point[1] - car.y)
+        - Math.hypot(b.point[0] - car.x, b.point[1] - car.y)).slice(0, 96);
+    const active = new Set(taxis.map(taxi => taxi.id));
+    for (const item of this.queueTaxiPool) if (!active.has(item.id)) { item.id = null; item.mesh.visible = false; }
+    for (const taxi of taxis) {
+      const edge = this.edges.get(taxi.edge), point = { x: taxi.point[0], y: taxi.point[1] };
+      if (!edge) throw new Error(`Queue taxi ${taxi.id} has unknown edge ${taxi.edge}`);
+      const pose = surfacePose(this, edge, point, taxi.heading);
+      let item = this.queueTaxiPool.find(entry => entry.id === taxi.id);
+      if (!item) {
+        item = this.queueTaxiPool.find(entry => entry.id === null);
+        if (!item) {
+          const mesh = this.taxi.clone();
+          const door = mesh.getObjectByName("taxi-door");
+          if (door) mesh.remove(door);
+          mesh.name = "queue-taxi"; this.scene.add(mesh);
+          item = { mesh, id: null }; this.queueTaxiPool.push(item);
+        }
+        item.id = taxi.id; item.heading = taxi.heading;
+        item.mesh.position.set(point.x, pose.height + (this.elevation ? .08 : 0), point.y);
+      }
+      const blend = 1 - Math.exp(-5 * dt);
+      item.mesh.visible = true;
+      item.mesh.position.lerp(new THREE.Vector3(point.x, pose.height + (this.elevation ? .08 : 0), point.y), blend);
+      const delta = Math.atan2(Math.sin(taxi.heading - item.heading), Math.cos(taxi.heading - item.heading));
+      item.heading += delta * blend;
+      item.mesh.rotation.set(0, -item.heading, pose.pitch, "YXZ");
+    }
   }
   buildMarkers() {
     const depot = this.stops.find(stop => stop.id === "depot");
@@ -2653,6 +2772,7 @@ export class Map3DView {
     this.resources.push(this.propBox, this.propBall, this.propWheel, ...Object.values(this.propMaterials));
     this.door = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8, 0.08),
       new THREE.MeshStandardMaterial({ color: "#f7cc65" }));
+    this.door.name = "taxi-door";
     this.door.position.set(-0.4, 0.9, (this.data.driving.taxi_width ?? 2.6) / 2 + 0.45);
     this.door.rotation.y = Math.PI / 3;
     this.door.visible = false;
@@ -3506,6 +3626,7 @@ export class Map3DView {
     }
     this.taxi.position.copy(position);
     this.taxi.rotation.set(0, -car.heading, pose.pitch, "YXZ");
+    this.updateQueueTaxis(state, car, dt);
     const distance = Math.min(150 * 5 / 7, DEFAULT_CHASE_DISTANCE * 1.65 / this.zoom) * this.chaseDistanceScale;
     const target = position.clone();
     target.y = pose.height + 1;

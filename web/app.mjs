@@ -1,6 +1,6 @@
-import { stepCar, RoadNetwork } from "./physics.mjs?v=steering-grip-1";
+import { stepCar, RoadNetwork } from "./physics.mjs?v=fuel-coast-1";
 import { MapView } from "./map.mjs?v=official-buildings-1";
-import { en, zh } from "./i18n.mjs?v=access-warning-1";
+import { en, zh } from "./i18n.mjs?v=recovery-fuel-1";
 import { describeTraits, describeCharges } from "./citizens.mjs?v=passenger-extras-2";
 import { JunctionInput, junctionDirection, junctionShortcuts } from "./junction-input.mjs?v=junction-hud-1";
 import { SETTINGS_CATEGORIES, loadSettings, normalizeSettings, resetSettingsCategory, saveSettings } from "./settings.mjs?v=chase-distance-4";
@@ -34,6 +34,7 @@ let settingsOrigin = "welcome", settingsCategory = "display", preferredViewReque
 const junctionInput = new JunctionInput({ releaseGrace: preferences.junctionGrace });
 const controls = { gas: false, brake: false, handbrake: false, handbrakePressed: false, left: false, right: false };
 const t = key => (lang === "zh" ? zh : en)[key] || key;
+const queuePickupReady = () => state.phase === "available" && state.taxi_queue?.front && state.service_ready;
 const moneyText = value => Number.isInteger(value) ? String(value) : value.toFixed(1);
 const meterSegments = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgecd", "abc", "abcdefg", "abfgcd"];
 const dialogs = ["welcome", "intro-dialog", "junction", "pause-dialog", "garage-dialog", "error-dialog", "settings-dialog"];
@@ -68,7 +69,9 @@ function openDialog(id) {
 }
 function applyState(next, resetPosition = false) {
   if (mapData && next.version !== mapData.version) throw new Error("Map version changed. Reload to start a new shift.");
+  const exhausted = state && state.fuel > 0 && next.fuel <= 0;
   state = next;
+  if (roads) roads.queueTaxis = next.taxi_queue_taxis ?? [];
   if (resetPosition) {
     map3d?.clearSkids();
     car = { x: next.x, y: next.y, speed: next.speed, heading: next.heading, edge: next.edge };
@@ -76,11 +79,12 @@ function applyState(next, resetPosition = false) {
     elapsed = 0; trail = [];
     inFlightElapsed = 0;
     visualElapsed = next.elapsed;
-  } else if (next.fuel <= 0) {
+  } else if (exhausted) {
     // Discard motion predicted while the fuel-exhausting request was in flight.
-    car = { x: next.x, y: next.y, speed: 0, heading: next.heading, edge: next.edge };
+    car = { x: next.x, y: next.y, speed: next.speed, heading: next.heading, edge: next.edge };
     previousCar = null;
-    trail = [];
+    elapsed = 0; trail = [];
+    visualElapsed = next.elapsed;
   }
   updateUI();
 }
@@ -159,7 +163,7 @@ async function flush() {
     const next = await send("move", { x: car.x, y: car.y, speed: car.speed, heading: car.heading, dt, trail: samples,
       visible_citizens });
     if (!next) return;
-    if (!busy && !paused && !state.boarding && state.phase === "pickup" && state.service_ready && Math.abs(car.speed) <= 0.6) {
+    if (!busy && !paused && state.fuel > 0 && !state.boarding && state.phase === "pickup" && state.service_ready && Math.abs(car.speed) <= 0.6) {
       await send("service");
     }
   }
@@ -184,7 +188,8 @@ async function pauseTo(id) {
   if (!state || busy || $("error-dialog").open) return;
   await perform(async () => {
     paused = true;
-    await flush(); car.speed = 0;
+    await flush();
+    if (state.fuel > 0) car.speed = 0;
     await send("pause", { paused: true });
     openDialog(id);
   });
@@ -604,7 +609,12 @@ function updateUI() {
   const charges = describeCharges(state.fare_breakdown, state.traits, messages);
   $("fare-breakdown").textContent = state.phase === "boarding" ? charges
     : `${charges}${charges ? " · " : ""}${t(state.phase === "pickup" ? "estimatedFare" : "totalFare")} · HK$ ${state.fare.toFixed(1)}`;
-  $("status").textContent = t({ available: "available", pickup: "pickupStatus", boarding: "boarding", onboard: "onboard", complete: "complete" }[state.phase]);
+  const queue = state.taxi_queue;
+  const queueMessage = queue
+    ? `${lang === "zh" ? queue.zh || queue.name : queue.name} · ${queue.front ? t("taxiQueueFront") : `${t("taxiQueuePosition")} ${queue.position}/${queue.capacity}`}`
+    : "";
+  $("status").textContent = queueMessage
+    || t({ available: "available", pickup: "pickupStatus", boarding: "boarding", onboard: "onboard", complete: "complete" }[state.phase]);
   let dialogue;
   if (state.dialogue === "pickup" || state.dialogue === "arrival") dialogue = passenger[state.dialogue + (lang === "zh" ? "_zh" : "")];
   else dialogue = t({ refuel: "refuelDone", upgrade: "upgradeDone" }[state.dialogue] || state.dialogue);
@@ -627,7 +637,8 @@ function updateUI() {
   $("no-accepted").hidden = phoneTrip || waiting.length > 0;
   $("order-notice").textContent = orderNotice ? t(orderNotice) : state.cancelled_orders
     ? `${t("waitingCancelled")} (${state.cancelled_orders})` : t("queueHelp");
-  $("door").disabled = busy || paused || !state.citizens?.some(citizen => citizen.ready);
+  $("door").textContent = t(queuePickupReady() ? "collectQueuePassenger" : "door");
+  $("door").disabled = busy || paused || state.fuel <= 0 || !(queuePickupReady() || state.citizens?.some(citizen => citizen.ready));
   $("door").hidden = state.phase === "onboard" || state.phase === "boarding";
   $("boarding-status").hidden = state.phase !== "boarding";
   const streetComplete = state.phase === "complete" && state.order_source === "street";
@@ -648,14 +659,17 @@ function updateUI() {
   $("fuel-bar").style.background = state.fuel < 20 ? "#f07869" : "#92d7b6";
   $("clock").textContent = `${String(Math.floor(state.elapsed / 60)).padStart(2, "0")}:${String(Math.floor(state.elapsed % 60)).padStart(2, "0")}`;
   $("refuel").disabled = busy || !state.depot_ready || state.fuel >= 100 || state.money < Math.ceil((100 - state.fuel) * 0.5);
+  for (const id of ["recover", "recover-pause"]) {
+    $(id).disabled = busy || Boolean(state.boarding) || (state.fuel <= 0 && Math.abs(state.speed) > 0.01);
+  }
   for (const kind of ["efficiency", "engine"]) {
     $(kind).disabled = busy || !state.depot_ready || state.upgrades.includes(kind) || state.money < (kind === "efficiency" ? 100 : 160);
     if (state.upgrades.includes(kind)) $(kind).textContent += ` · ${t("installed")}`;
   }
   let notice = performance.now() < movementRecoveryUntil ? "movementRecovered"
     : boundary ? "boundary" : closureWarning ? "closed" : state.fuel <= 0 ? "empty" : state.warning || (state.no_route ? "noRoute" : "");
-  $("notice").hidden = !notice;
-  $("notice").textContent = notice ? t(notice) : "";
+  $("notice").hidden = !notice && !queueMessage;
+  $("notice").textContent = notice ? t(notice) : queueMessage;
   if ($("junction").open) renderExits();
 }
 function updateStartUI() {
@@ -875,9 +889,12 @@ window.addEventListener("pointercancel", () => { phoneSwipe = null; });
 $("door").addEventListener("click", () => perform(async () => {
   if (state.boarding || state.phase === "onboard") return;
   const wasPaused = paused; paused = true; await flush();
-  const citizen = state.citizens?.find(item => item.ready);
-  if (!citizen) throw new Error(t("stopFirst"));
-  await send("door", { citizen: citizen.id });
+  if (queuePickupReady()) await send("service");
+  else {
+    const citizen = state.citizens?.find(item => item.ready);
+    if (!citizen) throw new Error(t("stopFirst"));
+    await send("door", { citizen: citizen.id });
+  }
   car.speed = 0; resetControls(); paused = wasPaused;
 }));
 $("street-dropoff").addEventListener("click", () => $("job-action").click());

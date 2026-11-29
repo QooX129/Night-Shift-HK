@@ -1,6 +1,7 @@
 import { surfacePose, slopeSpeedLimit } from "./elevation.mjs?v=tunnel-clearance-1";
 import { roadWidth } from "./road-width.mjs";
 import { colliderSegments } from "./straight-lines.mjs";
+import { pointInBay, taxiQueueClear } from "./taxi-bays.mjs";
 
 export function angleDifference(a, b) {
   return Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -29,6 +30,12 @@ export class RoadNetwork {
     this.edges = new Map(data.edges.map(e => [e.id, e]));
     this.driving = data.driving;
     this.bounds = data.bounds;
+    this.baysByEdge = new Map();
+    this.queueTaxis = [];
+    for (const bay of data.taxi_bays ?? []) for (const id of bay.edges) {
+      if (!this.baysByEdge.has(id)) this.baysByEdge.set(id, []);
+      this.baysByEdge.get(id).push(bay);
+    }
     this.maxRadius = Math.max(...data.edges.map(edge => this.radius(edge)));
     this.branchLevels = data.branch_levels;
     this.outgoing = new Map();
@@ -45,11 +52,21 @@ export class RoadNetwork {
     return roadWidth(this.driving, edge) / 2
       - (this.driving.taxi_length ? 0 : this.driving.taxi_radius);
   }
+  queueClear(point, heading, edge) {
+    if (!this.queueTaxis.length) return true;
+    const height = surfacePose(this, edge, point, heading).height;
+    const taxis = this.queueTaxis.filter(taxi =>
+      Math.hypot(taxi.point[0] - point.x, taxi.point[1] - point.y)
+        <= this.driving.taxi_length + this.driving.taxi_width + .3
+      && Math.abs(height - surfacePose(this, this.edges.get(taxi.edge), point, heading).height) <= .35);
+    return taxiQueueClear(point, heading, taxis, this.driving);
+  }
   bodyFits(point, heading, previous, padding = 0, allowance = 0) {
     if (!this.driving.taxi_length) return true;
     const halfLength = this.driving.taxi_length / 2 + padding, halfWidth = this.driving.taxi_width / 2 + padding;
     const cos = Math.cos(heading), sin = Math.sin(heading);
     const edges = this.candidates(point, previous);
+    const bays = [...new Set(edges.flatMap(edge => this.baysByEdge.get(edge.id) ?? []))];
     this.colliderCache ??= new Map();
     const key = edges.map(edge => edge.id).sort().join(",");
     let colliders = this.colliderCache.get(key);
@@ -67,7 +84,9 @@ export class RoadNetwork {
           || p.y < top - allowance || p.y > bottom + allowance)) return false;
       // A road capsule is convex: covering all four corners covers the whole cell.
       if (colliders.some(collider => corners.every(p => inside(p, collider)))) return true;
-      if (depth === 0 || corners.some(p => !colliders.some(collider => inside(p, collider)))) return false;
+      if (bays.some(bay => corners.every(p => pointInBay(p, bay)))) return true;
+      if (depth === 0 || corners.some(p => !colliders.some(collider => inside(p, collider))
+          && !bays.some(bay => pointInBay(p, bay)))) return false;
       const x = (x0 + x1) / 2, y = (y0 + y1) / 2;
       return covered(x0, y0, x, y, depth - 1) && covered(x, y0, x1, y, depth - 1)
         && covered(x0, y, x, y1, depth - 1) && covered(x, y, x1, y1, depth - 1);
@@ -86,12 +105,13 @@ export class RoadNetwork {
   }
   rotationFits(point, from, to, previous) {
     const angle = angleDifference(to, from), steps = Math.max(1, Math.ceil(Math.abs(angle) / 0.02));
-    if (angle === 0) return this.bodyFits(point, from, previous);
+    if (angle === 0) return this.bodyFits(point, from, previous) && this.queueClear(point, from, previous);
     // Enclose the angular sweep between samples, not only the endpoint poses.
     const padding = Math.hypot(this.driving.taxi_length || 0, this.driving.taxi_width || 0)
       * Math.abs(angle) / (4 * steps);
     for (let i = 1; i <= steps; i++) {
-      if (!this.bodyFits(point, from + angle * (i - 0.5) / steps, previous, padding)) return false;
+      const heading = from + angle * (i - .5) / steps;
+      if (!this.bodyFits(point, heading, previous, padding) || !this.queueClear(point, heading, previous)) return false;
     }
     return true;
   }
@@ -139,7 +159,8 @@ export class RoadNetwork {
       if (closed?.has(edge.way)) continue;
       if (selectedJunction != null && edge.a === selectedJunction && edge.id !== selectedExit) continue;
       const projection = project(point, this.nodes[edge.a], this.nodes[edge.b]);
-      if (projection.distance > this.radius(edge) + 1e-6) continue;
+      if (projection.distance > this.radius(edge) + 1e-6
+          && !(this.baysByEdge.get(edge.id) ?? []).some(bay => pointInBay(point, bay))) continue;
       if (this.elevation && edge.id !== previous.id
           && Math.abs(surfacePose(this, edge, point, heading).height
             - surfacePose(this, previous, point, heading).height) > .35) continue;
@@ -170,6 +191,7 @@ export class RoadNetwork {
       for (let i = 1; i <= steps; i++) {
         const sample = { x: old.x + (point.x - old.x) * i / steps,
           y: old.y + (point.y - old.y) * i / steps };
+        if (!this.queueClear(sample, heading, current)) return;
         const tolerance = this.driving.taxi_length ? this.penetration(cursor, heading, current) : 0;
         match = this.match(sample, heading, current, selectedExit, selectedJunction, tolerance, blockedWays);
         if (!match) {
@@ -327,7 +349,12 @@ export function stepCar(car, input, dt, {
       ? Math.sign(beforePedal) * Math.max(0, Math.sign(beforePedal) * adjusted) : adjusted;
   }
   car.speed = Math.max(-4 * traffic, Math.min(maxSpeed * traffic, car.speed));
-  if (fuel <= 0) car.speed = 0;
+  if (fuel <= 0) {
+    car.speed = Math.sign(beforePedal) * Math.min(
+      Math.max(0, Math.abs(beforePedal) - 2.8 * step),
+      Math.max(0, Math.sign(beforePedal) * car.speed),
+    );
+  }
   const brakingAtSpeed = Math.max(0, Math.min(1, (beforePedal - 3) / 5));
   const pedalGrip = 1 - brakingAtSpeed * (1 - (handbrake ? HANDBRAKE_GRIP : input.brake ? BRAKE_GRIP : 1));
   const slideGrip = 1 - (1 - HANDBRAKE_GRIP) * Math.min(1, Math.abs(car.slip ?? 0) / DRIFT_ENTRY_YAW);

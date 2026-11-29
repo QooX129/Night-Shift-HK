@@ -522,7 +522,7 @@ test("elevated driving keeps bounded geometry work while preserving the shift", 
   await expect(page.locator("#start")).toBeEnabled();
   await page.evaluate(async () => {
     const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
-    const { RoadNetwork } = await import("/physics.mjs?v=steering-grip-1");
+    const { RoadNetwork } = await import("/physics.mjs?v=fuel-coast-1");
     window.elevationTiming = {};
     for (const [prototype, name] of [[Map3DView.prototype, "render"], [Map3DView.prototype, "ribbonGeometry"],
       [RoadNetwork.prototype, "constrain"], [RoadNetwork.prototype, "bodyFits"]]) {
