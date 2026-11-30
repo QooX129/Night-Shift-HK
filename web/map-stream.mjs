@@ -28,6 +28,8 @@ export class VisualStream {
     this.onError = onError;
     this.onRecovery = onRecovery;
     this.cache = new Map();
+    this.shapeChunks = new Map();
+    this.overlappingShapes = new Set();
     this.pending = new Map();
     this.failures = new Map();
     this.interests = new Map();
@@ -102,16 +104,52 @@ export class VisualStream {
       if (controller.signal.aborted || this.disposed || !this.desired.has(key)) return;
       this.cache.set(key, chunk);
       this.failures.delete(key);
+      const changed = new Set();
+      for (const shape of chunk.backdrop) {
+        if (!this.shapeChunks.has(shape.id)) this.shapeChunks.set(shape.id, new Map());
+        const chunks = this.shapeChunks.get(shape.id);
+        chunks.set(key, shape);
+        if (chunks.size > 1) this.overlappingShapes.add(shape.id);
+        changed.add(shape.id);
+      }
       while (this.cache.size > VISUAL_CHUNK_CACHE_LIMIT) {
         const oldest = [...this.cache.keys()].find(key => !this.desired.has(key));
         if (!oldest) break;
+        const evicted = this.cache.get(oldest);
         this.cache.delete(oldest);
+        for (const shape of evicted.backdrop) {
+          const chunks = this.shapeChunks.get(shape.id);
+          if (!chunks) continue;
+          chunks.delete(oldest);
+          if (chunks.size <= 1) this.overlappingShapes.delete(shape.id);
+          if (!chunks.size) this.shapeChunks.delete(shape.id);
+          changed.add(shape.id);
+        }
       }
-      const shapes = new Map();
-      for (const chunk of this.cache.values()) {
-        for (const shape of chunk.backdrop) shapes.set(shape.id, shape);
+      for (const id of this.overlappingShapes) changed.add(id);
+      const order = new Map([...this.cache.keys()].map((key, index) => [key, index]));
+      const updates = [];
+      for (const id of changed) {
+        const chunks = this.shapeChunks.get(id);
+        if (!chunks) continue;
+        let latest = -1, winner;
+        for (const [chunkKey, shape] of chunks) {
+          if (order.get(chunkKey) > latest) {
+            latest = order.get(chunkKey);
+            winner = shape;
+          }
+        }
+        updates.push(winner);
       }
-      this.data.backdrop = [...shapes.values()].sort((a, b) => a.id - b.id);
+      updates.sort((a, b) => a.id - b.id);
+      const unchanged = this.publishedBackdrop
+        ? this.data.backdrop.filter(shape => !changed.has(shape.id)) : [];
+      const shapes = [];
+      let a = 0, b = 0;
+      while (a < unchanged.length && b < updates.length)
+        shapes.push(unchanged[a].id < updates[b].id ? unchanged[a++] : updates[b++]);
+      this.data.backdrop = shapes.concat(unchanged.slice(a), updates.slice(b));
+      this.publishedBackdrop = true;
       this.revision++;
       for (const listener of this.listeners) listener();
       if (!this.failures.size) this.onRecovery();
@@ -131,6 +169,8 @@ export class VisualStream {
     for (const controller of this.pending.values()) controller.abort();
     this.listeners.clear();
     this.cache.clear();
+    this.shapeChunks.clear();
+    this.overlappingShapes.clear();
   }
 }
 

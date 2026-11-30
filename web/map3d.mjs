@@ -34,6 +34,10 @@ const RAIN_GRAVITY = 9.81;
 const RAIN_TERMINAL_SPEED = 32;
 const RAIN_RIPPLE_COUNT = 32;
 const RAIN_RIPPLE_SEGMENTS = 16;
+const RAIN_RIPPLE_DIRECTIONS = Array.from({ length: RAIN_RIPPLE_SEGMENTS }, (_, segment) => {
+  const angle = segment * Math.PI * 2 / RAIN_RIPPLE_SEGMENTS;
+  return [Math.cos(angle), Math.sin(angle)];
+});
 const RAIN_RIPPLE_INTERVAL = .12;
 const RAIN_RIPPLE_LIFETIME = 1.05;
 const RAIN_RIPPLE_EXPANSION = .65;
@@ -64,6 +68,10 @@ const VERIFIED_YELLOW_BOXES = [
 
 function hasTunnelShell(edge) {
   return isTunnelRoad(edge) && !(edge.tunnel === "building_passage" && Number(edge.layer || 0) >= 0);
+}
+
+function isGarageShell(edge) {
+  return edge?.kind === "service" && edge.restricted && hasTunnelShell(edge);
 }
 
 function isSurfaceRoad(edge) {
@@ -108,7 +116,8 @@ function pointInFootprint(point, polygon) {
 
 function cameraInsideBuilding(view, car) {
   if (!view.data?.backdrop) return false;
-  return view.data.backdrop.some(shape => shape.kind === "building"
+  const candidates = view.rippleBlockedFootprintIndex?.query([car.x, car.y, car.x, car.y]) ?? view.data.backdrop;
+  return candidates.some(shape => shape.kind === "building"
     && shape.points?.length >= 3
     && pointInFootprint([car.x, car.y], shape.points));
 }
@@ -184,6 +193,7 @@ export class Map3DView {
     this.quality = 1;
     this.graphicsMode = "auto";
     this.minimumQuality = .55;
+    this.maximumQuality = 1;
     this.cameraSmoothness = 0.6;
     this.cameraRotationSpeed = 0.9;
     this.chaseDistanceScale = 1;
@@ -305,6 +315,17 @@ export class Map3DView {
         console.error("3D detail worker failed", event.message);
         this.canvas.dispatchEvent(new CustomEvent("renderererror", { detail: event.message }));
       };
+      if (this.stream) {
+        this.cityWorker = new Worker(new URL("./map3d-worker.mjs?v=rain-ground-1", import.meta.url), { type: "module" });
+        this.cityWorker.onmessage = ({ data }) => this.receiveCityOverlaps(data);
+        this.cityWorker.onerror = event => {
+          console.error("3D city worker failed", event.message);
+          this.canvas.dispatchEvent(new CustomEvent("renderererror", { detail: event.message }));
+        };
+        this.cityWorker.postMessage({ type: "city-init",
+          map: { nodes: this.nodes, edges: this.data.edges, driving: this.data.driving, elevation: this.elevation },
+          edges: this.groundMap.unique });
+      }
       this.unsubscribeStream = this.stream?.subscribe(() => {
         this.refreshRainFootprints();
         this.detailWorker.postMessage({ type: "visuals", backdrop: this.data.backdrop,
@@ -331,13 +352,38 @@ export class Map3DView {
     this.quality = resizeNeeded ? quality : Math.max(minimum, this.quality);
     this.graphicsMode = preferences.graphics;
     this.minimumQuality = minimum;
+    this.maximumQuality = quality;
     this.cameraSmoothness = preferences.cameraSmoothness / 100;
     this.cameraRotationSpeed = preferences.cameraRotationSpeed / 100;
     this.chaseDistanceScale = preferences.chaseDistance / 100;
     this.reducedMotion = preferences.reducedMotion;
     this.rainLowDetail = preferences.graphics === "performance" || matchMedia("(pointer: coarse)").matches;
     this.frameTimes = [];
+    this.qualityRecoveryTime = 0;
     if (resizeNeeded || this.quality !== previousQuality) this.resize();
+  }
+  updateAdaptiveQuality(dt) {
+    this.frameTimes.push(dt);
+    if (this.frameTimes.length < 12) return;
+    const elapsed = this.frameTimes.reduce((sum, value) => sum + value, 0);
+    const average = elapsed / this.frameTimes.length;
+    this.frameTimes = [];
+    if (average > 1 / 28) {
+      this.qualityRecoveryTime = 0;
+      if (this.quality > this.minimumQuality) {
+        this.quality = Math.max(this.minimumQuality, this.quality * Math.sqrt((1 / 36) / average));
+        this.resize();
+      }
+    } else if (average <= 1 / 55 && this.quality < this.maximumQuality) {
+      this.qualityRecoveryTime = (this.qualityRecoveryTime ?? 0) + elapsed;
+      if (this.qualityRecoveryTime >= 4) {
+        this.quality = Math.min(this.maximumQuality, this.quality + .05);
+        this.qualityRecoveryTime = 0;
+        this.resize();
+      }
+    } else {
+      this.qualityRecoveryTime = 0;
+    }
   }
   resize() {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -442,6 +488,8 @@ export class Map3DView {
         tileGeometry.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
         const tile = new THREE.Mesh(tileGeometry, ground.material);
         tile.position.copy(ground.position);
+        tile.updateMatrix();
+        tile.matrixAutoUpdate = false;
         tile.name = "culled-terrain-tile";
         this.scene.add(tile); this.terrainTiles.push(tile);
       }
@@ -1210,8 +1258,18 @@ export class Map3DView {
       yield;
     }
   }
-  addRoadFadeStructure(mesh, material, faded, ranges) {
+  addRoadFadeStructure(mesh, material, faded, ranges, kind) {
     const geometry = mesh.geometry;
+    if (kind === "shell") {
+      const position = geometry.getAttribute("position"), vertex = new THREE.Vector3();
+      for (const range of ranges) {
+        if (!isGarageShell(range.edge)) continue;
+        range.count = range.end - range.start;
+        range.bounds = new THREE.Box3();
+        for (let i = range.start; i < range.end; i++)
+          range.bounds.expandByPoint(vertex.fromBufferAttribute(position, i));
+      }
+    }
     geometry.setAttribute("roadFade", new THREE.BufferAttribute(
       new Float32Array(geometry.getAttribute("position").count), 1).setUsage(THREE.DynamicDrawUsage));
     this.roadFadeUniforms ??= {
@@ -1253,7 +1311,7 @@ export class Map3DView {
     const overlay = new THREE.Mesh(geometry, faded);
     overlay.visible = false;
     this.scene.add(overlay);
-    this.structures.push({ mesh, material, faded, overlay, ranges });
+    this.structures.push({ mesh, material, faded, overlay, ranges, kind });
   }
   configureWetRoad(material) {
     this.wetRoadUniform ??= { value: 0 };
@@ -1280,10 +1338,10 @@ export class Map3DView {
     material.customProgramCacheKey = () => `${cacheKey}:wet-road-1`;
   }
   updateRoadFades(raycaster) {
-    const sources = new Set();
+    const sources = new Set(), garageWays = new Set();
     let nearest = null;
     for (const structure of this.structures || []) {
-      const { mesh, material, faded, ranges, edge } = structure;
+      const { mesh, material, faded, ranges, edge, kind } = structure;
       if (raycaster) mesh.updateWorldMatrix(true, false);
       const hits = raycaster ? raycaster.intersectObject(mesh, false) : [];
       if (!ranges) {
@@ -1294,9 +1352,22 @@ export class Map3DView {
         }
         continue;
       }
+      if (raycaster && kind === "shell" && this.buildingFadeFrustum && this.buildingFadePlanes) {
+        this.garageFadeBox ??= new THREE.Box3();
+        for (const range of ranges) {
+          if (!range.bounds || garageWays.has(range.edge.way ?? range.edge.id)) continue;
+          if (this.buildingFadeFrustum.intersectsBox(this.garageFadeBox.copy(range.bounds).applyMatrix4(mesh.matrixWorld))
+              && this.buildingIntersectsFadeWindow(mesh, range))
+            garageWays.add(range.edge.way ?? range.edge.id);
+        }
+      }
       for (const hit of hits) {
         const range = ranges.find(item => hit.face.a >= item.start && hit.face.a < item.end);
         if (!range) throw new Error(`Missing road owner for ${mesh.name} vertex ${hit.face.a}`);
+        if (kind === "shell" && isGarageShell(range.edge)) {
+          garageWays.add(range.edge.way ?? range.edge.id);
+          continue;
+        }
         sources.add(range.edge);
         if (!nearest || hit.distance < nearest.distance) nearest = { ...hit, edge: range.edge };
       }
@@ -1335,14 +1406,16 @@ export class Map3DView {
       }
       this.roadFadeUniforms.roadFadeSegment.value.set(first.x, first.y, last.x, last.y);
     }
-    if (!nearest && !this.roadFadeActive) return;
-    this.roadFadeActive = Boolean(nearest);
-    for (const { mesh, overlay, ranges } of this.structures || []) {
+    if (!nearest && !garageWays.size && !this.roadFadeActive) return;
+    this.roadFadeActive = Boolean(nearest) || garageWays.size > 0;
+    for (const { mesh, overlay, ranges, kind } of this.structures || []) {
       if (!ranges) continue;
       const attribute = mesh.geometry.getAttribute("roadFade");
       let changed = false, active = false;
       for (const { edge, start, end } of ranges) {
-        const value = sources.has(edge) ? 2 : connected.has(edge) ? 1 : 0;
+        const value = kind === "shell" && isGarageShell(edge)
+          ? garageWays.has(edge.way ?? edge.id) ? 2 : 0
+          : sources.has(edge) ? 2 : connected.has(edge) ? 1 : 0;
         active ||= value > 0;
         if (attribute.array[start] !== value) {
           attribute.array.fill(value, start, end);
@@ -1472,19 +1545,46 @@ export class Map3DView {
         c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(label, w / 2, h / 2);
       });
       const instances = (name, geometry, paint, offsets, selected = items, rotation = 0) => {
-        const mesh = new THREE.InstancedMesh(geometry, paint, selected.length * offsets.length);
-        mesh.name = `transport-${kind}-${name}`;
-        let index = 0;
-        for (const { point: [x, y], height, angle } of selected) for (const [dx, dy, dz] of offsets) {
-          transform.rotation.set(0, angle + rotation, 0);
-          transform.position.set(x + dx * Math.cos(angle) + dz * Math.sin(angle), height + dy,
-            y - dx * Math.sin(angle) + dz * Math.cos(angle));
-          transform.updateMatrix(); mesh.setMatrixAt(index++, transform.matrix);
+        const tiles = new Map();
+        for (const item of selected) {
+          const key = `${Math.floor(item.point[0] / 200)}:${Math.floor(item.point[1] / 200)}`;
+          if (!tiles.has(key)) tiles.set(key, []);
+          tiles.get(key).push(item);
         }
-        mesh.computeBoundingSphere(); this.scene.add(mesh);
+        for (const tile of tiles.values()) {
+          const mesh = new THREE.InstancedMesh(geometry, paint, tile.length * offsets.length);
+          mesh.name = `transport-${kind}-${name}`;
+          mesh.matrixAutoUpdate = false;
+          let index = 0;
+          for (const { point: [x, y], height, angle } of tile) for (const [dx, dy, dz] of offsets) {
+            transform.rotation.set(0, angle + rotation, 0);
+            transform.position.set(x + dx * Math.cos(angle) + dz * Math.sin(angle), height + dy,
+              y - dx * Math.sin(angle) + dz * Math.cos(angle));
+            transform.updateMatrix(); mesh.setMatrixAt(index++, transform.matrix);
+          }
+          mesh.computeBoundingSphere(); this.scene.add(mesh);
+        }
       };
-      const box = (name, size, paint, offsets, selected, rotation) =>
-        instances(name, new THREE.BoxGeometry(...size), paint, offsets, selected, rotation);
+      const box = (name, size, paint, offsets, selected, rotation) => {
+        const geometry = new THREE.BoxGeometry(...size);
+        if (Array.isArray(paint)) {
+          const batches = new Map();
+          for (const group of geometry.groups) {
+            const material = paint[group.materialIndex];
+            if (!batches.has(material)) batches.set(material, { index: group.materialIndex, vertices: [] });
+            const vertices = batches.get(material).vertices;
+            for (let i = group.start; i < group.start + group.count; i++) vertices.push(geometry.index.getX(i));
+          }
+          geometry.clearGroups();
+          const indices = [];
+          for (const { index, vertices } of batches.values()) {
+            geometry.addGroup(indices.length, vertices.length, index);
+            indices.push(...vertices);
+          }
+          geometry.setIndex(indices);
+        }
+        instances(name, geometry, paint, offsets, selected, rotation);
+      };
       if (kind === "bus") {
         const roundel = printed((c, w, h) => {
           c.fillStyle = "#c92d35"; c.fillRect(0, 0, w, h);
@@ -1633,7 +1733,7 @@ export class Map3DView {
         const faded = material.clone();
         faded.transparent = true; faded.opacity = .12; faded.depthWrite = false;
         this.resources.push(faded);
-        if (tile.roadRanges) this.addRoadFadeStructure(mesh, material, faded, tile.roadRanges[kind]);
+        if (tile.roadRanges) this.addRoadFadeStructure(mesh, material, faded, tile.roadRanges[kind], kind);
         else this.structures.push({ mesh, material, faded });
       }
     }
@@ -1946,6 +2046,7 @@ export class Map3DView {
       bounds: geometry.boundingBox, feature: { faded: false } }];
     const overlay = new THREE.Mesh(mesh.geometry, fade.faded);
     overlay.name = "building-fade-overlay";
+    overlay.matrixAutoUpdate = false;
     overlay.visible = false;
     mesh.add(overlay);
     mesh.userData.buildingFadeOverlay = overlay;
@@ -2368,13 +2469,6 @@ export class Map3DView {
         }
       }
     }
-    const roadPolygons = roads.map(edge => roadFootprint(this, edge)).filter(Boolean);
-    const visibleFootprint = roadPolygons.length
-      ? polygonClipping.difference([ring], ...roadPolygons.map(polygon => [polygon]))
-      : [[ring]];
-    const containsVisible = ([x, z]) => visibleFootprint.some(polygon =>
-      pointInFootprint([x, z], polygon[0])
-      && !polygon.slice(1).some(hole => pointInFootprint([x, z], hole)));
     const heightAt = v => eave + Math.min(1.8, width * .14) * (1 - (2 * (v - bounds.min.y) / width - 1) ** 2);
     this.rainRoofHeightAt.set(footprint, ({ x, z }) => heightAt(z * ux - x * uz));
     const split = (a, b, c, depth) => {
@@ -2389,17 +2483,9 @@ export class Map3DView {
       split(a, ab, ca, depth - 1); split(ab, b, bc, depth - 1);
       split(ca, bc, c, depth - 1); split(ab, bc, ca, depth - 1);
     };
-    let visibleTriangles = 0;
-    for (const polygon of visibleFootprint) {
-      const outer = polygon[0].map(([x, z]) => new THREE.Vector2(x * ux + z * uz, z * ux - x * uz));
-      const holes = polygon.slice(1).map(ring =>
-        ring.map(([x, z]) => new THREE.Vector2(x * ux + z * uz, z * ux - x * uz)));
-      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(outer, holes)) {
-        split(outer[a], outer[b], outer[c], 2);
-        visibleTriangles += 1;
-      }
-    }
-    if (!visibleTriangles) return;
+    const triangles = THREE.ShapeUtils.triangulateShape(local, []);
+    for (const [a, b, c] of triangles) split(local[a], local[b], local[c], 2);
+    if (!triangles.length) return;
     const rows = Math.max(2, Math.min(20, Math.ceil(span / 12)));
     for (let row = 0; row < rows; row++) {
       const u = bounds.min.x + span * (row + .5) / rows, limits = cuts(u);
@@ -2408,7 +2494,7 @@ export class Map3DView {
       const inset = Math.min(.5, (last - first) * .14);
       for (const v of [first + inset, last - inset]) {
         const point = world(u, v);
-        if (!containsVisible([point.x, point.y]) || roads.some(edge =>
+        if (!contains([point.x, point.y]) || roads.some(edge =>
           project(point, this.nodes[edge.a], this.nodes[edge.b]).distance <= roadWidth(this.data.driving, edge) / 2 + .4)) continue;
         const base = terrainHeight(this.elevation, point.x, point.y);
         const height = heightAt(v) - base, size = Math.min(.45, Math.max(.12, width * .05));
@@ -2426,6 +2512,8 @@ export class Map3DView {
     const tiles = new Map();
     const cover = [], posts = [], parkPosts = [];
     const meshes = [];
+    let completed = false;
+    try {
     const buildingMetadata = new Map((this.elevation?.buildings || []).map(b => [b.index, b]));
     const metadataFor = (footprint, index) => footprint.building ?? buildingMetadata.get(footprint.id ?? index);
     layerOverlaps ??= this.buildingLayerOverlaps(footprints, metadataFor);
@@ -2440,7 +2528,7 @@ export class Map3DView {
       return parkBottoms.get(park);
     };
     const openingsFor = (points, metadata, base, minHeight, height) => {
-      const openings = [];
+      const openings = [], upperOpenings = [];
       let top = minHeight;
       // shortcut: openings use sampled road heights and estimated clearance until surveyed geometry is available.
       for (const edge of this.groundMap.roadIndex.query(pointBounds(points))) {
@@ -2452,6 +2540,7 @@ export class Map3DView {
         const overlap = polygonClipping.intersection([points], [road]);
         if (!overlap.length) continue;
         openings.push([road]);
+        if (edge.covered !== "yes" && edge.tunnel !== "building_passage") upperOpenings.push([road]);
         for (const polygon of overlap) for (const ring of polygon) for (const [x, y] of ring)
           top = Math.max(top, surfacePose(this, edge, { x, y }, 0).height + 5.2 - base);
       }
@@ -2463,7 +2552,7 @@ export class Map3DView {
           top = height;
         }
       }
-      return { openings, top: Math.min(height, top) };
+      return { openings, upperOpenings, top: Math.min(height, top) };
     };
     const shapeFor = polygon => {
       const shape = new THREE.Shape(polygon[0].map(([x, y]) => new THREE.Vector2(x, -y)));
@@ -2506,6 +2595,8 @@ export class Map3DView {
         geometry.computeBoundingSphere();
         const mesh = new THREE.Mesh(geometry, this.parkMaterial);
         mesh.name = "elevated-park";
+        mesh.matrixAutoUpdate = false;
+        mesh.visible = false;
         mesh.userData.cityCanopy = true;
         this.scene.add(mesh);
         meshes.push(mesh);
@@ -2611,7 +2702,7 @@ export class Map3DView {
         yield;
         continue;
       }
-      const { openings, top: openingTop } = openingsFor(points, metadata, base, minHeight, height);
+      const { openings, upperOpenings, top: openingTop } = openingsFor(points, metadata, base, minHeight, height);
       // Layer tags alone do not raise these buildings: both volumes extend down to the same terrain.
       const blockers = (layerOverlaps.get(footprint) ?? []).flatMap(({ footprint: other, building }) => {
         const shared = polygonClipping.intersection([points], [other.points]);
@@ -2634,8 +2725,8 @@ export class Map3DView {
             omitTopCap: height > openingTop });
       }
       if (height > openingTop) {
-        const upper = openings.length
-          ? polygonClipping.difference(shell, ...openings)
+        const upper = upperOpenings.length
+          ? polygonClipping.difference(shell, ...upperOpenings)
           : shell;
         for (const polygon of upper)
           parts.push({ shape: shapeFor(polygon), bottom: openingTop, depth: height - openingTop });
@@ -2742,6 +2833,8 @@ export class Map3DView {
       });
       const mesh = new THREE.Mesh(geometry, tile.platform ? this.platformMaterial
         : tile.landmark ? this.landmarkMaterial : this.cityMaterial);
+      mesh.matrixAutoUpdate = false;
+      mesh.visible = false;
       mesh.name = tile.platform ? "open-platform" : "building-block";
       mesh.userData.cityLandmark = tile.landmark;
       mesh.userData.cityPlatform = tile.platform;
@@ -2756,6 +2849,8 @@ export class Map3DView {
         advertGeometry.computeBoundingBox();
         advertGeometry.computeBoundingSphere();
         const advert = new THREE.Mesh(advertGeometry, this.advertMaterial);
+        advert.matrixAutoUpdate = false;
+        advert.visible = false;
         advert.name = "city-advertisements";
         advert.userData.cityAdvertisement = true;
         advert.userData.cityFadeRanges = ranges(advertGeometry, "advert");
@@ -2769,6 +2864,8 @@ export class Map3DView {
         facilityGeometry.computeBoundingBox();
         facilityGeometry.computeBoundingSphere();
         const facility = new THREE.Mesh(facilityGeometry, this.facilityMaterial);
+        facility.matrixAutoUpdate = false;
+        facility.visible = false;
         facility.name = "city-facilities";
         facility.userData.cityFacility = true;
         facility.userData.cityAdvertisement = true;
@@ -2776,6 +2873,7 @@ export class Map3DView {
         this.scene.add(facility);
         meshes.push(facility);
       }
+      yield;
     }
     for (const [positions, material, name] of [[posts, this.roofPostMaterial, "canopy-pillars"],
       [parkPosts, this.roofPostMaterial, "park-pillars"],
@@ -2785,67 +2883,131 @@ export class Map3DView {
       geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
       geometry.computeBoundingSphere();
       const mesh = new THREE.Mesh(geometry, material);
+      mesh.matrixAutoUpdate = false;
+      mesh.visible = false;
       mesh.name = name;
       mesh.userData.cityCanopy = true;
       this.scene.add(mesh);
       meshes.push(mesh);
+      yield;
     }
+    for (const mesh of meshes) mesh.visible = true;
+    completed = true;
     return meshes;
+    } finally {
+      if (!completed) for (const mesh of meshes) {
+        this.scene.remove(mesh);
+        mesh.geometry.dispose();
+      }
+    }
   }
-  updateStreamedCity() {
-    if (!this.stream) return;
-    const revision = `${this.stream.revision}:${Math.floor(this.camera.x / 128)}:${Math.floor(this.camera.y / 128)}`;
-    if (this.cityRevision !== revision) {
-      this.cityRevision = revision;
-      const groups = new Map();
-      for (const shape of this.data.backdrop) {
-        if ((shape.kind !== "building" && shape.kind !== "roof"
-            && !(shape.kind === "park" && Number(shape.layer) > 0)) || shape.points.length < 3) continue;
+  receiveCityOverlaps(data) {
+    this.cityOverlapPending = false;
+    if (data.revision !== this.stream.revision) return;
+    const shapes = new Map(this.data.backdrop.map(shape => [shape.id, shape]));
+    const overlaps = new Map();
+    for (const [id, blockers] of data.overlaps) {
+      const shape = shapes.get(id);
+      if (!shape || blockers.some(id => !shapes.has(id))) {
+        const detail = "3D city worker returned invalid overlap dependencies";
+        console.error(detail);
+        this.canvas.dispatchEvent(new CustomEvent("renderererror", { detail }));
+        return;
+      }
+      overlaps.set(shape, blockers.map(id => {
+        const footprint = shapes.get(id);
+        return { footprint, building: footprint.building };
+      }));
+    }
+    this.cityLayerOverlaps = overlaps;
+    this.cityOverlapRevision = data.revision;
+  }
+  *prepareStreamedCity(backdrop, cameraX, cameraY, layerOverlaps) {
+    const groups = new Map(), parks = [];
+    let steps = 0;
+    for (const shape of backdrop) {
+      if (shape.kind === "park" && Number(shape.layer) > 0) parks.push(shape);
+      if ((shape.kind === "building" || shape.kind === "roof"
+          || shape.kind === "park" && Number(shape.layer) > 0) && shape.points.length >= 3) {
         const cx = shape.points.reduce((sum, p) => sum + p[0], 0) / shape.points.length;
         const cy = shape.points.reduce((sum, p) => sum + p[1], 0) / shape.points.length;
         const radius = Math.max(...shape.points.map(([x, y]) => Math.hypot(x - cx, y - cy)));
-        if (Math.hypot(cx - this.camera.x, cy - this.camera.y) > 512 + radius) continue;
-        const key = `${Math.floor(cx / 60)}:${Math.floor(cy / 60)}`;
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(shape);
-      }
-      const parks = this.data.backdrop.filter(shape => shape.kind === "park" && Number(shape.layer) > 0);
-      const layerOverlaps = this.buildingLayerOverlaps(this.data.backdrop, shape => shape.building);
-      const signatureFor = shapes => {
-        const blockers = [...new Set(shapes.flatMap(shape => layerOverlaps.get(shape) ?? [])
-          .map(({ footprint }) => footprint))];
-        const dependencies = [...shapes, ...blockers];
-        const relevant = parks.filter(park => dependencies.some(shape => {
-          if (shape.kind !== "building" || !(Number(shape.building?.building_layer) > 0)) return false;
-          const a = pointBounds(shape.points), b = pointBounds(park.points);
-          return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
-        }));
-        return `${shapes.map(shape => shape.id).join(",")}|${relevant.map(park => park.id).join(",")}|${blockers.map(shape => shape.id).join(",")}`;
-      };
-      this.cityTask = null;
-      this.cityQueue = [];
-      for (const [key, group] of this.cityGroups) {
-        const signature = groups.has(key) ? signatureFor(groups.get(key)) : null;
-        if (signature !== group.signature) {
-          for (const mesh of group.meshes) { this.scene.remove(mesh); mesh.geometry.dispose(); }
-          this.cityGroups.delete(key);
+        if (Math.hypot(cx - cameraX, cy - cameraY) <= 512 + radius) {
+          const key = `${Math.floor(cx / 60)}:${Math.floor(cy / 60)}`;
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(shape);
         }
       }
-      for (const [key, shapes] of groups) {
-        if (!this.cityGroups.has(key)) this.cityQueue.push({ key, shapes, signature: signatureFor(shapes), layerOverlaps });
+      if (++steps % 32 === 0) yield;
+    }
+    const signatures = new Map();
+    steps = 0;
+    for (const [key, shapes] of groups) {
+      const blockers = [...new Set(shapes.flatMap(shape => layerOverlaps.get(shape) ?? [])
+        .map(({ footprint }) => footprint))];
+      const dependencies = [...shapes, ...blockers];
+      const relevant = parks.filter(park => dependencies.some(shape => {
+        if (shape.kind !== "building" || !(Number(shape.building?.building_layer) > 0)) return false;
+        const a = pointBounds(shape.points), b = pointBounds(park.points);
+        return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+      }));
+      signatures.set(key, `${shapes.map(shape => shape.id).join(",")}|${relevant.map(park => park.id).join(",")}|${blockers.map(shape => shape.id).join(",")}`);
+      if (++steps % 8 === 0) yield;
+    }
+    steps = 0;
+    for (const [key, group] of this.cityGroups) {
+      if (signatures.get(key) !== group.signature) {
+        for (const mesh of group.meshes) { this.scene.remove(mesh); mesh.geometry.dispose(); }
+        this.cityGroups.delete(key);
       }
-      this.cityQueue.sort((a, b) => {
-        const distance = group => {
-          const [x, y] = group.key.split(":").map(Number);
-          return Math.hypot((x + .5) * 60 - this.camera.x, (y + .5) * 60 - this.camera.y);
-        };
-        return distance(a) - distance(b);
-      });
-      this.buildings = [...this.cityGroups.values()].flatMap(group => group.meshes);
+      if (++steps % 16 === 0) {
+        this.buildings = [...this.cityGroups.values()].flatMap(group => group.meshes);
+        yield;
+      }
+    }
+    this.buildings = [...this.cityGroups.values()].flatMap(group => group.meshes);
+    for (const [key, shapes] of groups) {
+      if (!this.cityGroups.has(key)) this.cityQueue.push({ key, shapes, signature: signatures.get(key), layerOverlaps });
+    }
+    this.cityQueue.sort((a, b) => {
+      const distance = group => {
+        const [x, y] = group.key.split(":").map(Number);
+        return Math.hypot((x + .5) * 60 - cameraX, (y + .5) * 60 - cameraY);
+      };
+      return distance(a) - distance(b);
+    });
+  }
+  updateStreamedCity() {
+    if (!this.stream) return;
+    if (this.cityWorker && this.cityOverlapRevision !== this.stream.revision) {
+      if (!this.cityOverlapPending) {
+        this.cityOverlapPending = true;
+        this.cityWorker.postMessage({ type: "city-overlaps", revision: this.stream.revision,
+          backdrop: this.data.backdrop });
+      }
+      return;
+    }
+    const revision = `${this.stream.revision}:${Math.floor(this.camera.x / 128)}:${Math.floor(this.camera.y / 128)}`;
+    if (this.cityRevision !== revision) {
+      this.cityRevision = revision;
+      if (this.cityOverlapRevision !== this.stream.revision) {
+        this.cityLayerOverlaps = this.buildingLayerOverlaps(this.data.backdrop, shape => shape.building);
+        this.cityOverlapRevision = this.stream.revision;
+      }
+      this.cityTask?.generator.return();
+      this.cityPrepare?.return();
+      this.cityTask = null;
+      this.cityQueue = [];
+      this.cityPrepare = this.prepareStreamedCity(this.data.backdrop,
+        this.camera.x, this.camera.y, this.cityLayerOverlaps);
     }
     const deadline = performance.now() + 4;
     let steps = 0;
     while (performance.now() < deadline && steps++ < 8) {
+      if (this.cityPrepare) {
+        if (this.cityPrepare.next().done) this.cityPrepare = null;
+        continue;
+      }
       if (!this.cityTask) {
         const group = this.cityQueue.shift();
         if (!group) break;
@@ -3088,13 +3250,38 @@ export class Map3DView {
   }
   updateCitizens(state, car, lang = "en") {
     const people = peopleOnMap(state, car);
+    if (this.lens) {
+      this.citizenFrustum ??= new THREE.Frustum();
+      this.citizenProjection ??= new THREE.Matrix4();
+      this.citizenBounds ??= new THREE.Sphere(new THREE.Vector3(), 8);
+      this.lens.updateMatrixWorld();
+      this.citizenFrustum.setFromProjectionMatrix(
+        this.citizenProjection.multiplyMatrices(this.lens.projectionMatrix, this.lens.matrixWorldInverse));
+    }
+    const visible = [];
+    for (const [index, person] of people.entries()) {
+      let height = 0;
+      if (this.elevation) {
+        const edgeId = person.boarding ? car.edge
+          : person.id === "customer" ? this.stops.find(stop => stop.id === state.pickup).edge
+          : person.edge;
+        height = surfacePose(this, this.edges.get(edgeId),
+          { x: person.point[0], y: person.point[1] }, 0).height + .1;
+      }
+      if (this.lens) {
+        this.citizenBounds.center.set(person.point[0], height + 2.3, person.point[1]);
+        this.citizenBounds.radius = Math.max(8, 8 * (person.scale ?? 1));
+        if (!this.citizenFrustum.intersectsSphere(this.citizenBounds)) continue;
+      }
+      visible.push({ person, index, height });
+    }
     this.door.visible = Boolean(state.boarding);
     if (state.boarding) {
       const side = doorSide(state, car);
       this.door.position.z = side * ((this.data.driving.taxi_width ?? 2.6) / 2 + 0.45);
       this.door.rotation.y = side * Math.PI / 3;
     }
-    while (this.people.length < people.length) {
+    while (this.people.length < visible.length) {
       const group = new THREE.Group();
       const body = new THREE.Mesh(this.personBody, this.personMaterial);
       body.position.y = 1;
@@ -3116,20 +3303,30 @@ export class Map3DView {
       this.scene.add(group);
       this.people.push({ group, body, head, arm, otherArm, legs, bubble });
     }
-    this.people.forEach((item, index) => {
-      const person = people[index];
+    if (this.lens) {
+      const byId = new Map(this.people.filter(item => item.id != null).map(item => [item.id, item]));
+      const reserved = new Set();
+      const assigned = visible.map(({ person }) => {
+        const item = byId.get(person.id);
+        if (!item || reserved.has(item)) return null;
+        reserved.add(item);
+        return item;
+      });
+      const spare = this.people.filter(item => !reserved.has(item));
+      this.people = assigned.map(item => item ?? spare.pop()).concat(spare);
+    }
+    while (this.people.length > Math.max(32, visible.length * 2)) {
+      const item = this.people.pop();
+      this.scene.remove(item.group);
+      this.bubbleScene.remove(item.bubble);
+    }
+    this.people.forEach((item, slot) => {
+      const entry = visible[slot], person = entry?.person;
       item.group.visible = Boolean(person);
       item.bubble.visible = Boolean(person?.hailing && person.id !== "customer" && !person.boarding && !this.overview);
       if (!person) return;
       item.bubble.material = this.hailBubbles[lang];
-      let height = 0;
-      if (this.elevation) {
-        const edgeId = person.boarding ? car.edge
-          : person.id === "customer" ? this.stops.find(stop => stop.id === state.pickup).edge
-          : person.edge;
-        height = surfacePose(this, this.edges.get(edgeId),
-          { x: person.point[0], y: person.point[1] }, 0).height + .1;
-      }
+      const { height, index } = entry;
       item.group.position.set(person.point[0], height, person.point[1]);
       item.bubble.position.set(person.point[0], height + 2.3, person.point[1]);
       if (item.id !== person.id) {
@@ -3637,7 +3834,7 @@ export class Map3DView {
     const footprints = (this.data.backdrop ?? []).filter(shape =>
       shape.points.length >= 3 && (shape.kind === "building" || shape.kind === "roof"
         || (shape.kind === "park" && Number(shape.layer) > 0)));
-    this.rippleBlockedFootprintIndex = new SpatialGrid(footprints, shape => pointBounds(shape.points));
+    this.rippleBlockedFootprintIndex = new SpatialGrid(footprints, shape => pointBounds(shape.points), RAIN_TILE_SIZE);
     for (const tile of this.rainTiles.values()) tile.volume = null;
     for (const drop of this.rainDrops) {
       if (!drop.active) continue;
@@ -3829,9 +4026,8 @@ export class Map3DView {
       const firstVertex = vertices;
       vertices += RAIN_RIPPLE_SEGMENTS * 2;
       const footprint = ripple.surface?.footprint;
-      const ring = Array.from({ length: RAIN_RIPPLE_SEGMENTS }, (_, segment) => {
-        const angle = segment * Math.PI * 2 / RAIN_RIPPLE_SEGMENTS;
-        const x = centerX + Math.cos(angle) * radius, z = centerZ + Math.sin(angle) * radius;
+      const ring = RAIN_RIPPLE_DIRECTIONS.map(([dx, dz]) => {
+        const x = centerX + dx * radius, z = centerZ + dz * radius;
         const height = footprint?.kind === "roof"
           ? this.rainRoofHeightAt.get(footprint)?.({ x, z }) ?? ripple.height
           : footprint ? ripple.height : this.rainGroundSurfaceAt(x, z).height;
@@ -3867,8 +4063,7 @@ export class Map3DView {
     const dt = this.lastRender ? Math.min((now - this.lastRender) / 1000, 0.1) : 1;
     this.updateCameraHeading(car.heading, dt);
     const edge = this.edges.get(car.edge);
-    const insideInterior = cameraInsideBuilding(this, car)
-      || (edge?.kind === "service" && edge.restricted && hasTunnelShell(edge));
+    const insideInterior = cameraInsideBuilding(this, car) || isGarageShell(edge);
     if (!this.cameraDrag && !insideInterior) {
       const remaining = this.reducedMotion ? 0 : Math.exp(-5 * dt);
       this.orbitYaw *= remaining;
@@ -3936,16 +4131,11 @@ export class Map3DView {
     this.scene.fog.color.set(this.overview || inTunnel ? "#101a21" : "#1b2a30");
     this.scene.background.copy(this.scene.fog.color);
     this.wetRoadUniform.value = !this.overview && !inTunnel ? 1 : 0;
-    if (this.lastRender && !this.overview) {
-      this.frameTimes.push(dt);
-      if (this.frameTimes.length === 12) {
-        const average = this.frameTimes.reduce((sum, value) => sum + value, 0) / this.frameTimes.length;
-        if (average > 1 / 28 && this.quality > this.minimumQuality) {
-          this.quality = Math.max(this.minimumQuality, this.quality * Math.sqrt((1 / 36) / average));
-          this.resize();
-        }
-        this.frameTimes = [];
-      }
+    if (this.lastRender && !this.overview && !preparing && !document.hidden) {
+      this.updateAdaptiveQuality(dt);
+    } else {
+      this.frameTimes = [];
+      this.qualityRecoveryTime = 0;
     }
     this.lastRender = now;
     const positionEase = 1 - Math.exp(-(8 - this.cameraSmoothness * 5) * dt);
@@ -4066,6 +4256,9 @@ export class Map3DView {
     this.cameraEvents.abort();
     this.unsubscribeStream?.();
     this.detailWorker?.terminate();
+    this.cityWorker?.terminate();
+    this.cityPrepare?.return();
+    this.cityTask?.generator.return();
     window.removeEventListener("resize", this.onResize);
     this.label?.remove();
     this.roadLabel?.remove();

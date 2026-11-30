@@ -2,7 +2,7 @@ export class SpatialGrid {
   constructor(items, bounds, size = 256) {
     this.cells = new Map();
     this.size = size;
-    for (const item of items) {
+    for (const item of new Set(items)) {
       const [left, top, right, bottom] = bounds(item);
       for (let x = Math.floor(left / size); x <= Math.floor(right / size); x++)
         for (let y = Math.floor(top / size); y <= Math.floor(bottom / size); y++) {
@@ -13,9 +13,14 @@ export class SpatialGrid {
     }
   }
   query([left, top, right, bottom]) {
+    const minX = Math.floor(left / this.size), maxX = Math.floor(right / this.size);
+    const minY = Math.floor(top / this.size), maxY = Math.floor(bottom / this.size);
+    if (minX === maxX && minY === maxY) {
+      return this.cells.get(`${minX}:${minY}`)?.slice() ?? [];
+    }
     const items = new Set();
-    for (let x = Math.floor(left / this.size); x <= Math.floor(right / this.size); x++)
-      for (let y = Math.floor(top / this.size); y <= Math.floor(bottom / this.size); y++)
+    for (let x = minX; x <= maxX; x++)
+      for (let y = minY; y <= maxY; y++)
         for (const item of this.cells.get(`${x}:${y}`) ?? []) items.add(item);
     return [...items];
   }

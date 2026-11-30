@@ -1,5 +1,32 @@
 import { test, expect } from "@playwright/test";
 
+test("city geometry worker computes overlap dependencies for each revision", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const worker = new Worker("/map3d-worker.mjs?v=rain-ground-1", { type: "module" });
+    const footprint = (id, height) => ({ id, kind: "building",
+      points: [[0, 0], [8, 0], [8, 8], [0, 8]], building: { height, base: 0 } });
+    try {
+      worker.postMessage({ type: "city-init",
+        map: { nodes: {}, edges: [], driving: { widths: {} }, elevation: null }, edges: [] });
+      const request = (revision, backdrop) => new Promise((resolve, reject) => {
+        worker.onmessage = event => resolve(event.data);
+        worker.onerror = event => reject(new Error(event.message));
+        worker.postMessage({ type: "city-overlaps", revision, backdrop });
+      });
+      const first = await request(3, [footprint(1, 5), footprint(2, 10)]);
+      const second = await request(4, [footprint(1, 5)]);
+      return [first, second];
+    } finally {
+      worker.terminate();
+    }
+  });
+  expect(result).toEqual([
+    { type: "city-overlaps", revision: 3, overlaps: [[1, [2]]] },
+    { type: "city-overlaps", revision: 4, overlaps: [] },
+  ]);
+});
+
 test("Ferry Street does not render roadside rails over missing road surfaces", async ({ page }) => {
   test.setTimeout(150_000);
   const errors = [];
@@ -141,9 +168,16 @@ test("mapped facility facades stream into the actual 3D scene", async ({ page })
   });
   await expect.poll(() => page.evaluate(() => window.facilityView.buildings
     .filter(mesh => mesh.name === "city-facilities").length), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() =>
+    window.facilityView.cityOverlapRevision === window.facilityView.stream.revision),
+  { timeout: 30_000 }).toBe(true);
   const result = await page.evaluate(() => {
     const view = window.facilityView;
+    const normalizeOverlaps = overlaps => [...overlaps].map(([shape, blockers]) =>
+      [shape.id, blockers.map(({ footprint }) => footprint.id)]);
     return {
+      workerMatchesMainThread: JSON.stringify(normalizeOverlaps(view.cityLayerOverlaps))
+        === JSON.stringify(normalizeOverlaps(view.buildingLayerOverlaps(view.data.backdrop, shape => shape.building))),
       mappedBrands: view.data.backdrop.flatMap(shape => shape.facilities ?? [])
         .filter(facility => ["circle-k", "seven-eleven"].includes(facility.kind)).length,
       ranges: view.buildings.filter(mesh => mesh.name === "city-facilities")
@@ -163,6 +197,7 @@ test("mapped facility facades stream into the actual 3D scene", async ({ page })
     };
   });
   expect(result.mappedBrands).toBeGreaterThan(0);
+  expect(result.workerMatchesMainThread).toBe(true);
   expect(result.ranges).toBe(true);
   expect(result.depthGeometry).toBe(true);
   expect(errors).toEqual([]);

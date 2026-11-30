@@ -5,6 +5,148 @@ test.beforeEach(async ({ page }) => useLegacyInitialView(page));
 // Trace capture changes animation timing; measure the game, not the recorder.
 test.use({ trace: "off" });
 
+test("stationary HUD avoids redundant animation-frame updates", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#start")).toBeEnabled();
+  await page.locator("#start").click();
+  const mutations = await page.evaluate(() => new Promise(resolve => {
+    let frames = 0, changes = 0;
+    const observer = new MutationObserver(records => { changes += records.length; });
+    for (const id of ["speed", "speed-needle", "drive-mode"])
+      observer.observe(document.getElementById(id), { attributes: true, childList: true, characterData: true, subtree: true });
+    function tick() {
+      if (++frames < 12) requestAnimationFrame(tick);
+      else { observer.disconnect(); resolve(changes); }
+    }
+    requestAnimationFrame(tick);
+  }));
+  expect(mutations).toBe(0);
+});
+
+test("off-camera citizens do not create scene objects and return when the camera turns", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const THREE = await import("/vendor/three/three.module.min.js");
+    const lens = new THREE.PerspectiveCamera(60, 1, .1, 2000);
+    lens.position.set(0, 3, 10);
+    lens.lookAt(0, 1, 0);
+    const view = Object.assign(Object.create(Map3DView.prototype), {
+      data: { driving: {} }, scene: new THREE.Scene(), taxi: new THREE.Group(), resources: [], lens,
+    });
+    view.buildCitizens();
+    const state = { elapsed: 0, citizens: [
+      { id: "entering", point: [0, 150] },
+      { id: "front", point: [0, 0], hailing: true, traits: { wheelchair: true, animal: "bird" } },
+      ...Array.from({ length: 200 }, (_, i) => ({ id: `back-${i}`, point: [0, 200 + i] })),
+    ] };
+    view.updateCitizens(state, {});
+    const first = { pool: view.people.length, front: view.people.some(p => p.group.visible
+      && p.id === "front" && p.bubble.visible && p.accessories.group.children.length > 0) };
+    const front = view.people.find(p => p.id === "front");
+    state.citizens[0].point = [1, 0];
+    view.updateCitizens(state, {});
+    const stable = view.people.find(p => p.id === "front") === front;
+    lens.lookAt(0, 1, 300);
+    view.updateCitizens(state, {});
+    const rotated = view.people.some(p => p.group.visible && p.id === "back-0");
+    state.citizens = [{ id: "front", point: [0, 0], hailing: true }];
+    lens.lookAt(0, 1, 0);
+    view.updateCitizens(state, {});
+    const returned = view.people.some(p => p.group.visible && p.id === "front" && p.bubble.visible);
+    const poolAfter = view.people.length;
+    for (const resource of view.resources) resource.dispose();
+    view.door.geometry.dispose(); view.door.material.dispose();
+    return { first, stable, rotated, returned, poolAfter };
+  });
+  expect(result.first.front).toBe(true);
+  expect(result.first.pool).toBeLessThan(32);
+  expect(result.stable).toBe(true);
+  expect(result.rotated).toBe(true);
+  expect(result.returned).toBe(true);
+  expect(result.poolAfter).toBeLessThanOrEqual(32);
+});
+
+test("distant transport instances are culled without losing their signs", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const THREE = await import("/vendor/three/three.module.min.js");
+    const view = Object.assign(Object.create(Map3DView.prototype), {
+      data: { transport: [{ kind: "taxi", point: [0, 0] }, { kind: "taxi", point: [1000, 0] }],
+        driving: { widths: {} } }, nodes: {}, edges: new Map(),
+      groundMap: { spatialIndexes() {}, roadIndex: { query: () => [] } },
+      scene: new THREE.Scene(), resources: [],
+    });
+    view.buildTransport();
+    const signs = view.scene.children.filter(mesh => mesh.name === "transport-taxi-signs");
+    const scene = new THREE.Scene();
+    for (const sign of signs) scene.add(sign);
+    const renderer = new THREE.WebGLRenderer();
+    const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, .1, 100);
+    const triangles = x => {
+      camera.position.set(x, 5, 20);
+      camera.lookAt(x, 0, 0);
+      renderer.render(scene, camera);
+      return renderer.info.render.triangles;
+    };
+    const result = { instances: signs.reduce((sum, mesh) => sum + mesh.count, 0),
+      staticTransforms: signs.every(mesh => !mesh.matrixAutoUpdate),
+      near: triangles(0), far: triangles(1000) };
+    scene.traverse(mesh => { mesh.geometry?.dispose(); mesh.material?.dispose(); });
+    for (const resource of view.resources) resource.dispose();
+    renderer.dispose();
+    return result;
+  });
+  expect(result).toEqual({ instances: 2, staticTransforms: true, near: 12, far: 12 });
+});
+
+test("MTR signs batch identical face materials without changing their surfaces", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { SpatialGrid, pointBounds } = await import("/spatial-grid.mjs");
+    const THREE = await import("/vendor/three/three.module.min.js");
+    const nodes = { a: [-20, 0], b: [80, 0] };
+    const edge = { id: "road", a: "a", b: "b", width: 6, kind: "residential", layer: "0" };
+    const view = Object.assign(Object.create(Map3DView.prototype), {
+      data: { transport: [{ kind: "mtr", point: [10, 0], ref: "A2",
+        station: { id: "mong-kok", name: "Mong Kok", zh: "旺角" } }],
+        driving: { widths: { residential: 6 } } }, nodes,
+      elevation: { node_heights: { a: 5, b: 5 }, road_profiles: {}, road_junctions: {} },
+      groundMap: { spatialIndexes() {}, roadIndex: new SpatialGrid([edge], item => pointBounds([nodes[item.a], nodes[item.b]], 24)) },
+      scene: new THREE.Scene(), resources: [],
+    });
+    view.buildTransport();
+    const surfaces = (geometry, materials) => {
+      const faces = [];
+      for (const group of geometry.groups) {
+        const material = materials[group.materialIndex];
+        for (let i = group.start; i < group.start + group.count; i += 3) {
+          faces.push(`${material.uuid}:${[0, 1, 2].map(n => geometry.index.getX(i + n)).join(",")}`);
+        }
+      }
+      return faces.sort();
+    };
+    const results = ["signs", "emblems", "exit-letters"].map(name => {
+      const mesh = view.scene.getObjectByName(`transport-mtr-${name}`);
+      const { width, height, depth } = mesh.geometry.parameters;
+      const original = new THREE.BoxGeometry(width, height, depth);
+      const sameSurfaces = JSON.stringify(surfaces(mesh.geometry, mesh.material))
+        === JSON.stringify(surfaces(original, mesh.material));
+      original.dispose();
+      return { groups: mesh.geometry.groups.length, sameSurfaces };
+    });
+    view.scene.traverse(mesh => {
+      mesh.geometry?.dispose();
+      for (const material of [].concat(mesh.material ?? [])) material.dispose();
+    });
+    for (const resource of view.resources) resource.dispose();
+    return results;
+  });
+  expect(result).toEqual(Array(3).fill({ groups: 2, sameSurfaces: true }));
+});
+
 test("sustained 3D driving has no application-wide freezes", async ({ page }, testInfo) => {
   test.setTimeout(60000);
   await page.goto("/");
@@ -36,13 +178,17 @@ test("sustained 3D driving has no application-wide freezes", async ({ page }, te
   });
   await page.evaluate(async () => {
     const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
-    const refresh = Map3DView.prototype.refreshGroundDetail;
-    Map3DView.prototype.refreshGroundDetail = function (...args) {
-      const start = performance.now();
-      const result = refresh.apply(this, args);
-      window.freezeSamples.detail.push({ start, duration: performance.now() - start, x: args[0], y: args[1] });
-      return result;
-    };
+    for (const name of ["refreshGroundDetail", "uploadGroundDetail"]) {
+      const original = Map3DView.prototype[name];
+      Map3DView.prototype[name] = function (...args) {
+        const start = performance.now();
+        const { x, y } = this.detailUpload ?? {};
+        const result = original.apply(this, args);
+        window.freezeSamples.detail.push({ name, start, duration: performance.now() - start,
+          x: x ?? args[0], y: y ?? args[1] });
+        return result;
+      };
+    }
   });
   try {
     const deadline = Date.now() + 20000;

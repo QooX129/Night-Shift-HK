@@ -89,6 +89,8 @@ open the map or zoom.
   inventing access roads or creating queues.
 - Settings are available from the welcome and pause menus. They include view,
   graphics, camera, controls, minimap, language and the junction selector.
+  Adaptive 3D resolution can recover gradually after sustained smooth frames,
+  up to the selected graphics preset.
   The selector is off by default. When enabled it pauses at qualifying junctions
   and queues an exit; selection aligns the taxi at the junction. Keyboard
   direction keys preview choices and releasing them confirms the selection.

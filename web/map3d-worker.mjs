@@ -1,9 +1,26 @@
 import { Map3DView } from "./map3d.mjs?v=rain-ground-1";
 import { MapView } from "./map.mjs?v=closure-stripes-3";
+import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
 
 let view;
 let revision = 0;
 self.onmessage = ({ data }) => {
+  if (data.type === "city-init") {
+    view = Object.create(Map3DView.prototype);
+    view.data = data.map;
+    view.nodes = data.map.nodes;
+    view.elevation = data.map.elevation;
+    view.groundMap = { roadIndex: new SpatialGrid(data.edges,
+      edge => pointBounds([view.nodes[edge.a], view.nodes[edge.b]], 24)) };
+    return;
+  }
+  if (data.type === "city-overlaps") {
+    const overlaps = view.buildingLayerOverlaps(data.backdrop, shape => shape.building);
+    self.postMessage({ type: "city-overlaps", revision: data.revision,
+      overlaps: [...overlaps].map(([shape, blockers]) =>
+        [shape.id, blockers.map(({ footprint }) => footprint.id)]) });
+    return;
+  }
   if (data.type === "init") {
     revision = data.revision ?? 0;
     view = Object.create(Map3DView.prototype);

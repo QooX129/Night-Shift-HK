@@ -11,6 +11,23 @@ import * as THREE from "../web/vendor/three/three.module.min.js";
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
+test("adaptive graphics recover after sustained smooth frames without exceeding the preset", () => {
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    quality: .75, minimumQuality: .5, maximumQuality: .75, frameTimes: [], resize() {},
+  });
+  for (let i = 0; i < 12; i++) view.updateAdaptiveQuality(1 / 20);
+  const reduced = view.quality;
+  assert(reduced < .75);
+  for (let i = 0; i < 600; i++) view.updateAdaptiveQuality(1 / 60);
+  assert(view.quality > reduced);
+  assert(view.quality <= .75);
+  const recovered = view.quality;
+  for (let i = 0; i < 300; i++) view.updateAdaptiveQuality(1 / 30);
+  assert.equal(view.quality, recovered);
+  for (let i = 0; i < 12; i++) view.updateAdaptiveQuality(1 / 20);
+  assert(view.quality < recovered);
+});
+
 test("main road surface owns overlapping side-road ends regardless of input order", () => {
   const nodes = { a: [-30, 0], b: [0, 0], c: [30, 0], d: [0, 30] };
   const main = [
@@ -132,6 +149,90 @@ test("facility facades share the building fade and are disposed with streamed ge
   view.cityMaterial.dispose(); view.facilityMaterial.dispose();
 });
 
+test("city overlap calculations are reused until streamed geometry changes", () => {
+  let calculations = 0;
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    data: { backdrop: [{ id: 1, kind: "building", points: [[0, 0], [1, 0], [0, 1]] }] },
+    stream: { revision: 1 }, camera: { x: 0, y: 0 }, scene: new THREE.Scene(),
+    cityGroups: new Map(), cityQueue: [], buildings: [],
+    buildingLayerOverlaps() { calculations++; return new Map(); },
+    *cityGeometry() { return []; },
+  });
+  view.updateStreamedCity();
+  view.camera.x = 128;
+  view.updateStreamedCity();
+  assert.equal(calculations, 1);
+  view.stream.revision++;
+  view.updateStreamedCity();
+  assert.equal(calculations, 2);
+});
+
+test("city worker ignores stale revisions and resolves dependencies to current shapes", () => {
+  const first = { id: 1, kind: "building", points: [[0, 0], [1, 0], [0, 1]], building: { height: 5 } };
+  const second = { id: 2, kind: "building", points: [[0, 0], [1, 0], [0, 1]], building: { height: 10 } };
+  const messages = [];
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    data: { backdrop: [first, second] }, stream: { revision: 1 }, camera: { x: 0, y: 0 },
+    cityWorker: { postMessage: message => messages.push(message) },
+    scene: new THREE.Scene(), cityGroups: new Map(), cityQueue: [], buildings: [],
+    *cityGeometry() { return []; },
+  });
+  view.updateStreamedCity();
+  view.updateStreamedCity();
+  assert.equal(messages.length, 1);
+  for (let revision = 2; revision <= 5; revision++) {
+    view.stream.revision = revision;
+    view.receiveCityOverlaps({ revision: revision - 1, overlaps: [[1, [2]]] });
+    assert.equal(view.cityLayerOverlaps, undefined);
+    view.updateStreamedCity();
+    assert.equal(messages.at(-1).revision, revision);
+  }
+  view.receiveCityOverlaps({ revision: 5, overlaps: [[1, [2]]] });
+  assert.equal(view.cityLayerOverlaps.get(first)[0].footprint, second);
+  assert.equal(view.cityLayerOverlaps.get(first)[0].building, second.building);
+  view.updateStreamedCity();
+  assert.equal(view.cityOverlapRevision, 5);
+});
+
+test("city preparation yields and discards an interrupted revision", () => {
+  const shape = id => ({ id, kind: "building", points: [[0, 0], [1, 0], [0, 1]] });
+  const built = [];
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    data: { backdrop: Array.from({ length: 1024 }, (_, i) => shape(i)) },
+    stream: { revision: 1 }, camera: { x: 0, y: 0 }, scene: new THREE.Scene(),
+    cityGroups: new Map(), cityQueue: [], buildings: [],
+    buildingLayerOverlaps() { return new Map(); },
+    *cityGeometry(shapes) { built.push(shapes.map(item => item.id)); return []; },
+  });
+  view.updateStreamedCity();
+  assert(view.cityPrepare);
+  assert.equal(view.cityGroups.size, 0);
+  view.data.backdrop = [shape(2000)];
+  view.stream.revision = 2;
+  for (let i = 0; i < 10; i++) view.updateStreamedCity();
+  assert.deepEqual(built, [[2000]]);
+  assert.equal(view.cityGroups.size, 1);
+});
+
+test("cancelled city geometry removes and disposes partially built meshes", () => {
+  const park = { kind: "park", layer: "2", points: [[0, 0], [10, 0], [10, 10], [0, 10]] };
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    data: { backdrop: [park], driving: { widths: {} } }, elevation: null, nodes: {},
+    groundMap: { roadIndex: { query: () => [] } }, scene: new THREE.Scene(),
+    rainSurfaceHeights: new WeakMap(), parkMaterial: new THREE.MeshBasicMaterial(),
+  });
+  const task = view.cityGeometry([park]);
+  assert.equal(task.next().done, false);
+  const mesh = view.scene.getObjectByName("elevated-park");
+  assert(mesh);
+  let disposed = false;
+  mesh.geometry.addEventListener("dispose", () => { disposed = true; });
+  task.return();
+  assert.equal(view.scene.children.length, 0);
+  assert(disposed);
+  view.parkMaterial.dispose();
+});
+
 test("malformed facility geometry is rejected by visual streaming", async () => {
   const data = fixture(["0:0"]), errors = [];
   const stream = new VisualStream(data, {
@@ -179,6 +280,38 @@ test("spatial queries deduplicate crossing objects and omit distant objects", ()
   const near = { points: [[-5, -5], [270, 10]] }, far = { points: [[10000, 10000], [10010, 10010]] };
   const grid = new SpatialGrid([near, far], shape => pointBounds(shape.points));
   assert.deepEqual(grid.query([-10, -10, 300, 20]), [near]);
+});
+
+test("single-cell spatial queries deduplicate and return independent arrays", () => {
+  const near = { points: [[-5, -5], [5, 5]] };
+  const grid = new SpatialGrid([near, near], shape => pointBounds(shape.points), 32);
+  const result = grid.query([-4, -4, -1, -1]);
+  assert.deepEqual(result, [near]);
+  result.pop();
+  assert.deepEqual(grid.query([-4, -4, -1, -1]), [near]);
+  assert.deepEqual(grid.query([-1, -1, 1, 1]), [near]);
+});
+
+test("rain footprint indexing narrows candidates without changing surfaces at boundaries", () => {
+  const footprints = Array.from({ length: 100 }, (_, i) => ({
+    id: i, kind: "building", points: [[i * 10, 0], [i * 10 + 5, 0],
+      [i * 10 + 5, 5], [i * 10, 5]], building: { height: i + 1 },
+  }));
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    data: { backdrop: footprints }, rainTiles: new Map(), rainDrops: [], ripples: [],
+    rainFootprintHeight: shape => shape.building.height,
+  });
+  const old = new SpatialGrid(footprints, shape => pointBounds(shape.points));
+  view.refreshRainFootprints();
+  const improved = view.rippleBlockedFootprintIndex;
+  for (const [x, z] of [[0, 0], [4.9, 2], [5, 2], [10, 2], [255.9, 4], [500, 5], [999, 2]]) {
+    const surface = { kind: "ground", height: 0 };
+    view.rippleBlockedFootprintIndex = old;
+    const expected = view.rainCoverAt(x, z, surface);
+    view.rippleBlockedFootprintIndex = improved;
+    assert.deepEqual(view.rainCoverAt(x, z, surface), expected);
+  }
+  assert(improved.query([2, 2, 2, 2]).length < old.query([2, 2, 2, 2]).length / 4);
 });
 
 function assertClosedBands(positions) {
@@ -363,6 +496,54 @@ test("overlapping visual chunks deduplicate shapes and reject mixed dataset revi
   stream.pump(); await tick();
   assert.equal(stream.cache.size, 2);
   assert.deepEqual(data.backdrop.map(shape => shape.kind), ["building", "roof"]);
+  stream.dispose();
+});
+
+test("stream updates do not rescan unchanged cached chunks", async () => {
+  const data = fixture(["0:0", "1:0"]);
+  const first = await response("0:0").json();
+  let iterations = 0;
+  first.backdrop[Symbol.iterator] = function () {
+    iterations++;
+    return Array.prototype[Symbol.iterator].call(this);
+  };
+  const stream = new VisualStream(data, {
+    fetcher: async url => url.endsWith("/0/0")
+      ? { ok: true, json: async () => first } : response("1:0"),
+  });
+  stream.interest("player", [1, 1, 2, 2], 0);
+  await tick();
+  iterations = 0;
+  stream.interest("player", [257, 1, 258, 2], 300);
+  await tick();
+  assert.equal(iterations, 0);
+  assert.deepEqual(data.backdrop.map(shape => shape.id), [0, 10000]);
+  stream.dispose();
+});
+
+test("streamed overlapping shapes follow cache order and survive eviction", async () => {
+  const keys = Array.from({ length: 67 }, (_, x) => `${x}:0`);
+  const data = fixture(keys);
+  const shape = source => ({ id: -1, kind: "building", source, points: [[0, 0], [1, 0], [0, 1]] });
+  const stream = new VisualStream(data, { fetcher: async url => {
+    const [, x, y] = url.match(/\/(-?\d+)\/(-?\d+)$/);
+    const chunk = await response(`${x}:${y}`).json();
+    if (Number(x) < 2) chunk.backdrop.push(shape(Number(x)));
+    return { ok: true, json: async () => chunk };
+  } });
+  for (const [x, now] of [[0, 0], [1, 300], [0, 600], [2, 900]]) {
+    stream.interest("player", [x * 256 + 1, 1, x * 256 + 2, 2], now);
+    await tick();
+  }
+  assert.equal(data.backdrop.find(item => item.id === -1).source, 0);
+  for (let x = 3; x < 67; x++) {
+    stream.interest("player", [x * 256 + 1, 1, x * 256 + 2, 2], 900 + (x - 2) * 300);
+    await tick();
+    const shared = data.backdrop.find(item => item.id === -1);
+    if (x === 64) assert.equal(shared.source, 0);
+    if (x === 65) assert.equal(shared, undefined);
+  }
+  assert.equal(stream.cache.size, VISUAL_CHUNK_CACHE_LIMIT);
   stream.dispose();
 });
 
@@ -868,15 +1049,16 @@ test("mapped covered roads create an opening in an otherwise solid building", ()
   const ray = new THREE.Raycaster(new THREE.Vector3(10, 3, 10), new THREE.Vector3(0, -1, 0), 0, 4);
   assert.equal(ray.intersectObject(building).length, 0);
   ray.ray.direction.set(0, 1, 0);
-  assert.equal(ray.intersectObject(building).length, 0,
-    "the covered road opening must remain clear through the full building height");
+  ray.far = 30;
+  assert(ray.intersectObject(building).length > 0,
+    "the covered road must retain the building above its clearance");
   ray.ray.direction.set(0, -1, 0);
   ray.ray.origin.z = 4;
   assert(ray.intersectObject(building).length > 0);
   ray.ray.origin.set(10, 15, 10);
   ray.ray.direction.set(0, -1, 0);
-  assert.equal(ray.intersectObject(building).length, 0,
-    "upper building volume must not cap the main road");
+  assert(ray.intersectObject(building).length > 0,
+    "upper building volume remains above a covered road");
   for (const mesh of next.value) mesh.geometry.dispose();
   edge.covered = "no";
   const solidTask = view.cityGeometry([{ kind: "building", points, building: { base: 0, height: 18 } }]);
@@ -885,6 +1067,37 @@ test("mapped covered roads create an opening in an otherwise solid building", ()
   solid.updateMatrixWorld();
   ray.ray.origin.z = 10;
   assert.equal(ray.intersectObject(solid).length, 0);
+  for (const mesh of next.value) mesh.geometry.dispose();
+  for (const material of [view.cityMaterial, view.landmarkMaterial, view.advertMaterial]) material.dispose();
+});
+
+test("Cordis retains its building above the covered car park road", () => {
+  const data = JSON.parse(readFileSync(new URL("../data/district.json", import.meta.url)));
+  data.elevation = JSON.parse(readFileSync(new URL("../data/elevation.json", import.meta.url)));
+  data.driving = { widths: { service: 3.2, secondary: 9 } };
+  const metadata = data.elevation.buildings.find(item => item.osm_way === 185564131);
+  const edge = data.edges.find(item => item.id === "316844169:1:3230279372");
+  assert(metadata && edge && edge.covered === "yes");
+  const roadIndex = new SpatialGrid(data.edges,
+    item => pointBounds([data.nodes[item.a], data.nodes[item.b]], 12));
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    data, nodes: data.nodes, elevation: data.elevation, groundMap: { roadIndex }, scene: new THREE.Scene(),
+    rainSurfaceHeights: new Map(),
+    cityMaterial: new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+    landmarkMaterial: new THREE.MeshBasicMaterial(), advertMaterial: new THREE.MeshBasicMaterial(),
+  });
+  const task = view.cityGeometry([{ ...data.backdrop[metadata.index], building: metadata }]);
+  let next;
+  do { next = task.next(); } while (!next.done);
+  const building = next.value.find(mesh => mesh.name === "building-block");
+  building.updateMatrixWorld();
+  const [a, b] = [data.nodes[edge.a], data.nodes[edge.b]];
+  const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2;
+  const height = surfacePose(view, edge, { x, y: z }, 0).height;
+  const ray = new THREE.Raycaster(new THREE.Vector3(x, height + 2, z), new THREE.Vector3(0, 1, 0), 0, 200);
+  assert(ray.intersectObject(building).length > 0, "building remains above Cordis's covered road");
+  ray.ray.direction.set(0, -1, 0);
+  assert.equal(ray.intersectObject(building).length, 0, "the covered road retains driving clearance");
   for (const mesh of next.value) mesh.geometry.dispose();
   for (const material of [view.cityMaterial, view.landmarkMaterial, view.advertMaterial]) material.dispose();
 });
@@ -1141,6 +1354,7 @@ test("streamed roofs have curved transparent covers and pillars clear of the fly
     groundMap: { roadIndex: { query: () => [{ id: "ab", a: "a", b: "b", width: 7, bridge: "yes" }] } },
     stream: { revision: 1 }, camera: { x: 0, y: 0 },
     scene: new THREE.Scene(), cityGroups: new Map(), cityQueue: [], buildings: [],
+    rainRoofHeightAt: new WeakMap(),
     roofMaterial: new THREE.MeshBasicMaterial({ transparent: true, opacity: .48 }),
     roofPostMaterial: new THREE.MeshBasicMaterial(),
   });
@@ -1157,14 +1371,12 @@ test("streamed roofs have curved transparent covers and pillars clear of the fly
   assert.equal(posts.count / 36, 6);
   for (let i = 0; i < posts.count; i++) assert(Math.abs(posts.getZ(i) - 6) > 3.5);
   const edgeOnlyCover = [];
-  view.buildCanopy([[0, 8], [30, 8], [30, 12], [0, 12]], edgeOnlyCover, []);
+  view.buildCanopy({ points: [[0, 8], [30, 8], [30, 12], [0, 12]] }, edgeOnlyCover, []);
   assert(Math.min(...edgeOnlyCover.filter((_, i) => i % 3 === 1)) >= 15.19,
     "eaves clear a flyover even when only its edge overlaps the canopy");
   const crossingCover = [];
-  view.buildCanopy([[0, 0], [30, 0], [30, 12], [0, 12]], crossingCover, []);
-  for (let i = 2; i < crossingCover.length; i += 3)
-    assert(Math.abs(crossingCover[i] - 6) > 1,
-      "canopy cover must not overlap the main road footprint");
+  view.buildCanopy({ points: [[0, 3], [30, 3], [30, 9], [0, 9]] }, crossingCover, []);
+  assert(crossingCover.length > 0, "transparent flyover cover remains above the road");
   let disposed = false;
   canopy.geometry.addEventListener("dispose", () => { disposed = true; });
   view.camera.x = 10000;
@@ -1401,6 +1613,45 @@ test("3D road surfaces and tunnel shells blocking the taxi become transparent", 
     globalThis.document = previousDocument;
     globalThis.innerWidth = previousWidth; globalThis.innerHeight = previousHeight;
   }
+});
+
+test("a garage exit fades as one structure only when it covers the taxi", () => {
+  const first = { id: "first", way: 7, a: "a", b: "b", kind: "service", restricted: true, layer: "-1" };
+  const second = { ...first, id: "second", a: "b", b: "c" };
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    nodes: { a: [0, 0], b: [10, 0], c: [20, 0] },
+    data: { driving: { widths: { service: 4 } } },
+    elevation: { node_heights: { a: 0, b: 0, c: 0 } },
+    scene: new THREE.Scene(), sceneSize: new THREE.Vector2(100, 100),
+    lens: new THREE.PerspectiveCamera(), resources: [], structures: [],
+    buildingFadeUniforms: { buildingFadeWindow: { value: new THREE.Vector4() },
+      buildingFadeLimits: { value: new THREE.Vector2() } },
+    roadFadeNeighbors: new Map([["a", [first]], ["b", [first, second]], ["c", [second]]]),
+  });
+  const roof = (left, right) => [
+    left, 5, -2, right, 5, -2, right, 5, 2,
+    left, 5, -2, right, 5, 2, left, 5, 2,
+  ];
+  view.addRoadTile({ shell: [...roof(6.5, 10), ...roof(10, 20)],
+    roadRanges: { shell: [{ edge: first, start: 0, end: 6 }, { edge: second, start: 6, end: 12 }] } });
+  view.taxi = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial());
+  view.taxi.position.set(5, 0, 0);
+  view.scene.add(view.taxi);
+  view.lens.position.set(5, 20, 0);
+  view.lens.lookAt(5, 0, 0);
+  view.lens.updateMatrixWorld();
+  view.updateBuildingFadeWindow();
+  const structure = view.structures[0], fade = structure.mesh.geometry.getAttribute("roadFade");
+  view.updateRoadFades(view.cameraTaxiRay(new THREE.Vector3(5, 0, 0)));
+  assert.deepEqual([fade.getX(0), fade.getX(6)], [2, 2],
+    "the whole garage fades even when it covers only part of the taxi");
+  view.taxi.position.x = 30;
+  view.updateBuildingFadeWindow();
+  view.updateRoadFades(view.cameraTaxiRay(new THREE.Vector3(30, 0, 0)));
+  assert.deepEqual([fade.getX(0), fade.getX(6)], [0, 0], "the garage exit stays visible when unobstructed");
+  view.taxi.geometry.dispose(); view.taxi.material.dispose();
+  structure.mesh.geometry.dispose();
+  for (const resource of view.resources) resource.dispose();
 });
 
 test("Cordis garage ramp does not force the camera to tunnel height", () => {

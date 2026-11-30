@@ -785,6 +785,7 @@ function frame(timestamp) {
     setExitPreview(junctionInput.preview);
   }
   const delta = Math.min((timestamp - (lastFrame || timestamp)) / 1000, 0.1); lastFrame = timestamp;
+  const closed = state && new Set(state.closed);
   if (state && !paused && (!moving || elapsed < 1.2)) {
     stepBank += delta;
     while (stepBank >= 1 / 60) {
@@ -798,7 +799,7 @@ function frame(timestamp) {
         acceleration: state.upgrades.includes("engine") ? roads.driving.upgraded_acceleration : roads.driving.acceleration,
         steeringSensitivity: preferences.steeringSensitivity / 100,
         traffic: factor,
-        fuel: state.fuel, roads, closed: new Set(state.closed),
+        fuel: state.fuel, roads, closed,
         selectedExit: state.selected_exit, selectedJunction: state.selected_junction,
       });
       controls.handbrakePressed = false;
@@ -844,7 +845,7 @@ function frame(timestamp) {
         Math.min(car.y, y) - VISUAL_STREAM_RADIUS, Math.max(car.x, x) + VISUAL_STREAM_RADIUS,
         Math.max(car.y, y) + VISUAL_STREAM_RADIUS]);
     }
-    const approach = roads.preview(car, new Set(state.closed));
+    const approach = roads.preview(car, closed);
     const preview = $("junction").open ? previewExit : null;
     visualElapsed = Math.max(visualElapsed, state.elapsed + inFlightElapsed + elapsed);
     const visualState = { ...state, elapsed: visualElapsed,
@@ -868,10 +869,15 @@ function frame(timestamp) {
   if ($("congestion-notice").hidden === congested) $("congestion-notice").hidden = !congested;
   const restricted = Boolean(currentEdge?.restricted);
   if ($("access-notice").hidden === restricted) $("access-notice").hidden = !restricted;
-  $("speed").textContent = Math.round(Math.abs(car.speed) * 3.6);
-  $("speed-needle").setAttribute("transform", `rotate(${-90 + Math.min(160, Math.abs(car.speed) * 3.6) / 160 * 180} 60 60)`);
-  $("drive-mode").hidden = car.speed >= -0.05;
-  $("drive-mode").textContent = t("reverse");
+  const speed = Math.abs(car.speed) * 3.6;
+  const speedText = String(Math.round(speed));
+  if ($("speed").textContent !== speedText) $("speed").textContent = speedText;
+  const needle = `rotate(${-90 + Math.min(160, speed) / 160 * 180} 60 60)`;
+  if ($("speed-needle").getAttribute("transform") !== needle) $("speed-needle").setAttribute("transform", needle);
+  const reverse = car.speed < -0.05;
+  if ($("drive-mode").hidden === reverse) $("drive-mode").hidden = !reverse;
+  const reverseText = t("reverse");
+  if ($("drive-mode").textContent !== reverseText) $("drive-mode").textContent = reverseText;
   sound.update({ active: Boolean(state && !paused && !document.hidden), speed: car.speed,
     gas: controls.gas, brake: controls.brake, skidding: soundSkidding,
     rain: view === map3d, fuel: state?.fuel ?? 0 });
