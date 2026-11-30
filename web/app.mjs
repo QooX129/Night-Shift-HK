@@ -1,10 +1,11 @@
-import { stepCar, RoadNetwork } from "./physics.mjs?v=fuel-coast-1";
-import { MapView } from "./map.mjs?v=official-buildings-1";
-import { en, zh } from "./i18n.mjs?v=recovery-fuel-1";
+import { stepCar, RoadNetwork } from "./physics.mjs?v=closure-barriers-1";
+import { MapView } from "./map.mjs?v=closure-stripes-3";
+import { en, zh } from "./i18n.mjs?v=sound-1";
 import { describeTraits, describeCharges } from "./citizens.mjs?v=passenger-extras-2";
 import { JunctionInput, junctionDirection, junctionShortcuts } from "./junction-input.mjs?v=junction-hud-1";
-import { SETTINGS_CATEGORIES, loadSettings, normalizeSettings, resetSettingsCategory, saveSettings } from "./settings.mjs?v=chase-distance-4";
-import { visualStream, VISUAL_STREAM_RADIUS } from "./map-stream.mjs?v=official-buildings-1";
+import { SETTINGS_CATEGORIES, loadSettings, normalizeSettings, resetSettingsCategory, saveSettings } from "./settings.mjs?v=sound-1";
+import { GameSound, soundEvents } from "./sound.mjs?v=sound-7";
+import { visualStream, VISUAL_STREAM_RADIUS } from "./map-stream.mjs?v=facilities-1";
 import { interpolateCar } from "./visual-motion.mjs";
 import { routeDistance } from "./route-distance.mjs";
 import { upcomingRoute } from "./route-guide.mjs";
@@ -31,6 +32,11 @@ let tripPanelPhase = null, tripPanelOrder = null;
 let settingsMessage = loadedPreferences.error === "read" ? "settingsLoadError"
   : loadedPreferences.error === "invalid" ? "settingsInvalidError" : null;
 let settingsOrigin = "welcome", settingsCategory = "display", preferredViewRequest = null;
+let soundSkidding = false, lastContactSound = -Infinity;
+const sound = new GameSound(error => {
+  console.error("Sound initialization failed", error);
+  $("sound-notice").hidden = false;
+});
 const junctionInput = new JunctionInput({ releaseGrace: preferences.junctionGrace });
 const controls = { gas: false, brake: false, handbrake: false, handbrakePressed: false, left: false, right: false };
 const t = key => (lang === "zh" ? zh : en)[key] || key;
@@ -41,6 +47,7 @@ const dialogs = ["welcome", "intro-dialog", "junction", "pause-dialog", "garage-
 let introTimer = null, introRevealFrame = null;
 
 function resetControls() {
+  soundSkidding = false;
   car.slip = 0;
   car.grip = 1;
   car.driftEntry = 0;
@@ -67,8 +74,9 @@ function openDialog(id) {
   resetControls();
   updateSettingsMessage();
 }
-function applyState(next, resetPosition = false) {
+function applyState(next, resetPosition = false, action = null) {
   if (mapData && next.version !== mapData.version) throw new Error("Map version changed. Reload to start a new shift.");
+  for (const event of soundEvents(state, next, action)) sound.play(event);
   const exhausted = state && state.fuel > 0 && next.fuel <= 0;
   state = next;
   if (roads) roads.queueTaxis = next.taxi_queue_taxis ?? [];
@@ -118,13 +126,17 @@ async function send(action, fields = {}) {
     });
     pending = null;
     if (action === "move") inFlightElapsed = 0;
-    if (action === "accept") {
-      if (next.command_error && next.command_error !== "pickup_unreachable") {
-        throw new Error(`Unknown order response: ${next.command_error}`);
-      }
-      orderNotice = next.command_error === "pickup_unreachable" ? "pickupUnreachable" : null;
+    if (next.command_error) {
+      const notice = {
+        pickup_unreachable: "pickupUnreachable",
+        trip_unreachable: "tripUnreachable",
+      }[next.command_error];
+      if (!notice) throw new Error(`Unknown order response: ${next.command_error}`);
+      orderNotice = notice;
+    } else if (["accept", "door", "service"].includes(action)) {
+      orderNotice = null;
     }
-    applyState(next);
+    applyState(next, false, action);
     return next;
   } catch (error) {
     if (action === "move" && error.status === 409 && error.code === "movement_boundary" && error.state) {
@@ -153,7 +165,8 @@ async function send(action, fields = {}) {
 }
 async function flush() {
   while (moving) await new Promise(resolve => setTimeout(resolve, 10));
-  if (!state || (elapsed < 0.001 && Math.hypot(car.x - state.x, car.y - state.y) < 0.05)) return;
+  if (!state || (elapsed < 0.001 && Math.hypot(car.x - state.x, car.y - state.y) < 0.05
+      && Math.abs(car.speed - state.speed) < 1e-6)) return;
   const dt = elapsed, samples = trail; elapsed = 0; trail = [];
   inFlightElapsed = dt;
   moving = true;
@@ -263,6 +276,7 @@ function showIntroFrame(index) {
   }, 3200);
 }
 function startShift() {
+  void sound.unlock();
   if (preferences.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     void resume();
     return;
@@ -363,7 +377,7 @@ function updateSettingsMessage() {
 }
 function formatSettingValue(key, value) {
   if (key === "cameraSmoothness" || key === "chaseDistance" || key === "minimapZoom"
-      || key === "junctionHudOpacity") return `${value}%`;
+      || key === "junctionHudOpacity" || key.endsWith("Volume")) return `${value}%`;
   if (key === "cameraRotationSpeed") return `${(value / 100).toFixed(1)} rad/s`;
   if (key === "steeringSensitivity") return `${(value / 100).toFixed(2)}×`;
   if (key === "junctionGrace") return `${value} ms`;
@@ -434,6 +448,7 @@ function updateHudLayout() {
 }
 function applyPreferenceEffects() {
   lang = preferences.language;
+  sound.setPreferences(preferences);
   junctionInput.releaseGrace = preferences.junctionGrace;
   document.documentElement.classList.toggle("reduce-motion", preferences.reducedMotion);
   document.documentElement.classList.toggle("hide-shortcut-hints", !preferences.shortcutHints);
@@ -667,7 +682,8 @@ function updateUI() {
     if (state.upgrades.includes(kind)) $(kind).textContent += ` · ${t("installed")}`;
   }
   let notice = performance.now() < movementRecoveryUntil ? "movementRecovered"
-    : boundary ? "boundary" : closureWarning ? "closed" : state.fuel <= 0 ? "empty" : state.warning || (state.no_route ? "noRoute" : "");
+    : boundary ? "boundary" : closureWarning ? "closed" : state.fuel <= 0 ? "empty"
+    : orderNotice === "stopFirst" ? "stopFirst" : state.warning || (state.no_route ? "noRoute" : "");
   $("notice").hidden = !notice && !queueMessage;
   $("notice").textContent = notice ? t(notice) : queueMessage;
   if ($("junction").open) renderExits();
@@ -742,7 +758,7 @@ async function toggleView() {
   await new Promise(resolve => requestAnimationFrame(resolve));
   try {
     if (!map3d) {
-      const { Map3DView } = await import("./map3d.mjs?v=rain-world-14");
+      const { Map3DView } = await import("./map3d.mjs?v=rain-ground-1");
       map3d = new Map3DView($("map-3d"), mapData, stops);
       $("road-notices").prepend(map3d.roadLabel);
       map3d.applyPreferences(preferences);
@@ -786,6 +802,12 @@ function frame(timestamp) {
         selectedExit: state.selected_exit, selectedJunction: state.selected_junction,
       });
       controls.handbrakePressed = false;
+      soundSkidding = !result.blocked && Math.abs(car.speed * Math.sin(car.slip || 0)) >= .65;
+      if ((result.blocked || result.contact || result.closed) && !(boundary || closureWarning)
+          && Math.abs(previousCar.speed) > 2 && timestamp - lastContactSound > 1000) {
+        sound.play("contact");
+        lastContactSound = timestamp;
+      }
       if (map3d && view === map3d) map3d.recordSkid(previousCar, car, result.skidding && !result.blocked);
       boundary = (result.blocked || result.contact) && !result.closed;
       closureWarning = result.closed;
@@ -850,6 +872,9 @@ function frame(timestamp) {
   $("speed-needle").setAttribute("transform", `rotate(${-90 + Math.min(160, Math.abs(car.speed) * 3.6) / 160 * 180} 60 60)`);
   $("drive-mode").hidden = car.speed >= -0.05;
   $("drive-mode").textContent = t("reverse");
+  sound.update({ active: Boolean(state && !paused && !document.hidden), speed: car.speed,
+    gas: controls.gas, brake: controls.brake, skidding: soundSkidding,
+    rain: view === map3d, fuel: state?.fuel ?? 0 });
   requestAnimationFrame(frame);
 }
 
@@ -991,10 +1016,23 @@ $("zoom-out").addEventListener("click", () => {
   else if (view) view.zoom = Math.max(0.35, view.zoom / 1.25);
 });
 $("job-action").addEventListener("click", () => perform(async () => {
-  const wasPaused = paused; paused = true; await flush();
-  await send(({ available: "accept", pickup: "service", onboard: "service", complete: "next" })[state.phase]);
-  if (state.phase === "complete" && state.accepted_orders?.length) await send("next");
-  paused = wasPaused;
+  const wasPaused = paused; paused = true;
+  try {
+    await flush();
+    if (["pickup", "onboard"].includes(state.phase)
+        && (!state.service_ready || Math.abs(car.speed) > 0.6)) {
+      orderNotice = "stopFirst";
+      return;
+    }
+    if (state.phase === "onboard") {
+      car.speed = 0;
+      resetControls();
+    }
+    await send(({ available: "accept", pickup: "service", onboard: "service", complete: "next" })[state.phase]);
+    if (state.phase === "complete" && state.accepted_orders?.length) await send("next");
+  } finally {
+    if (!$("error-dialog").open) paused = wasPaused;
+  }
 }));
 $("cancel-job").addEventListener("click", () => perform(async () => {
   const wasPaused = paused; paused = true; await flush(); await send("next"); paused = wasPaused;
@@ -1016,7 +1054,8 @@ $("retry").addEventListener("click", async () => {
     const next = await fetchJSON(`/api/sessions/${state.id}/commands`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pending),
     });
-    pending = null; applyState(next, true);
+    const action = pending.command.action;
+    pending = null; applyState(next, true, action);
     await send("pause", { paused: true });
     openDialog("pause-dialog");
   } catch (error) { showError(error, Boolean(pending)); }
@@ -1095,7 +1134,9 @@ for (const button of document.querySelectorAll("[data-control]")) {
     controls[button.dataset.control] = false; button.classList.remove("pressed");
   });
 }
-document.addEventListener("visibilitychange", () => { if (document.hidden) resetControls(); });
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { resetControls(); sound.setActive(false); }
+});
 window.addEventListener("blur", resetControls);
 window.addEventListener("resize", updateHudLayout);
 new ResizeObserver(updateHudLayout).observe(document.querySelector(".dashboard"));

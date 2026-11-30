@@ -55,6 +55,9 @@ open the map or zoom.
   boards automatically. Street hails appear in normal 3D driving view; stop
   alongside and use the door. Stop at the yellow destination marker and drop
   off the passenger. One phone pickup can wait while another passenger is aboard.
+  A valid drop-off at up to 0.6 m/s brings the taxi to a full stop. Drop-off
+  eligibility is rechecked after movement is synced; if it changed, stop near
+  the marker and try again.
   Passenger names, roles and bilingual dialogue are generated from local
   components and templates; their identity stays consistent during the trip.
 - The meter uses an arcade adaptation of Hong Kong urban taxi fares. Phone
@@ -62,8 +65,8 @@ open the map or zoom.
   Fares and pickup locations are not suitable for real-world use.
 - Routes are suggestions, but GPS routing follows the packaged road directions
   and supported turn restrictions. Wrong-way driving and restricted turns
-  remain possible with warnings. Closed roads block entry; traffic and closures
-  are simulated, not live.
+  remain possible with warnings. Closed roads block entry and appear as black-and-yellow
+  map stripes with barriers at their exposed ends; traffic and closures are simulated, not live.
 - The taxi is confined to connected road corridors. Road-edge contact can slow
   or slide it; disconnected flyovers cannot be crossed between levels. If stuck
   pause and choose **Return to rest stop**. If fuel runs out, the taxi coasts
@@ -91,6 +94,20 @@ open the map or zoom.
   direction keys preview choices and releasing them confirms the selection.
   When a direction has multiple exits, hold its key and use a side key to
   select a branch; on larger groups, tap the side key to cycle.
+- Sound starts after the player begins the shift and pauses with the game.
+  Settings provide Master, SFX, Notice and Ambience volume controls; zero mutes
+  the corresponding group. Rain audio layers the in-car and light-rain samples
+  and follows the 3D rain effect. Audio assets
+  are local, and the engine is not a verified Hong Kong taxi recording.
+  The parking-brake sound plays when stopping at a passenger pickup or destination,
+  before boarding or alighting.
+  Developers can open `/sound-tuning.html` to mix multiple sound previews and
+  export a JavaScript object to replace `SOUND_LEVELS` in `web/sound.mjs`;
+  exporting does not modify source files or player preferences. The portable
+  `web/sound-tuning-local.html` works directly from disk without a server.
+  Rebuild it with `node tools/build-sound-tuning.mjs` after changing sound code
+  or assets. Door B's opening and closing sounds play separately during
+  passenger boarding and alighting.
 
 The default view is 3D and the interface supports English and Traditional
 Chinese. Preferences are stored in the browser; shift progress is not saved.
@@ -105,6 +122,8 @@ and prewarmed rain when revealed. Only visible drops and ripples are submitted
 and their used buffer ranges uploaded; distant drops retain cached collision surfaces.
 Roads gain restrained darkening and a view-dependent sheen; driving physics
 are unchanged.
+Drops and ripple rings follow the rendered terrain triangles and road surfaces,
+including terrain lowered near roads, rather than the original elevation grid.
 Drops stop at buildings and overhead cover; ripples are excluded from building
 and roof surfaces and from covered ground. Rain blockers refresh as visual chunks
 load, independently of camera fading. The 2D map has no rain effects, and the
@@ -119,6 +138,20 @@ The packaged data includes the road graph, buildings, parks, named places,
 transport locations, road widths and elevation. The browser receives the road
 graph at startup and streams visual chunks as needed. The map popup and minimap
 share the chunk cache; chunk download errors are shown and retried.
+The 3D roadside double-yellow stripes are 6 cm wide, with their centres
+14 cm and 28 cm inside the road edge; road widths and collision boundaries
+are unchanged.
+Automatically generated roadside rails require a continuous rendered road
+footing at the matching surface height. Rails over bare ground, gaps or lower
+roads are omitted; collision boundaries and driving behaviour are unchanged.
+The elevation package preserves OSM temporary/prefabricated building flags.
+Grounded extrusions with either flag, or a guessed default height because no
+valid height or level count was mapped, are visually capped beneath genuinely
+overlapping higher-layer flyovers, using corrected road surfaces and an estimated
+0.5 m underside allowance. Slopes and overlapping flyovers use the lowest sampled
+clearance; buildings with no remaining headroom are omitted. Rain uses the fitted
+roof height. Buildings without these flags retain explicit heights or mapped
+level counts; raised floors, reference models and driving surfaces are unchanged.
 
 Widths, road boundaries, markings, most road elevations and tunnel clearances
 are estimates, not surveyed geometry or legal guidance. The elevation package
@@ -155,11 +188,68 @@ source-footprint gap and all mapped road footprints excluded. The roundabout
 support follows all adjacent elevated roads, including interior branches and
 ramps, using their runtime-corrected heights and flat road ends. Estimated
 foundations extend source towers from their actual lower-wall contours without
-moving the towers. Ordinary building bottoms also follow the road-lowered
-terrain; mapped raised/stilt clearances remain open. Central Park's platform
+moving the towers. Grounded building walls extend below the rendered,
+road-lowered terrain; mapped raised/stilt clearances remain open. Where
+grounded footprints overlap, including ground-level and same-layer buildings,
+the taller building supplies the shared solid geometry; equal-height overlaps
+use map layer and stable feature ID to choose one owner. Repeated same-facing
+triangles are omitted without removing opposite-facing raised-floor surfaces.
+Central Park's platform
 and the original tower positions remain unchanged; no new drivable connections
 are added. Mapped
 parks remain green; individual trees/planting are not included in the current extract.
+
+### Facility facade visuals
+
+The offline facility package attaches mapped businesses and services to short
+segments of existing building-footprint walls; it does not replace buildings or
+change the driving graph. Each attachment is
+`{id, kind, wall: [[x1, y1], [x2, y2]]}` on its backdrop building. The wall is
+the nearest eligible footprint edge, centered as closely as that edge permits
+to the mapped location, 0.5–6 m long. Features more than 15 m from a
+non-replaced building facade are omitted. These are estimated visual
+associations, not surveyed storefront positions.
+Raised signs and window frames add shallow visual depth without changing
+building or driving collisions.
+The renderer also skips attachments on buildings with elevated floors, road
+openings, unsuitable heights, or platform/podium geometry, so the attached
+counts below are not a guarantee that every facade is displayed.
+
+`data/facility-source.osm.json` retains the bounded original Overpass snapshot
+for 22.304–22.324°N, 114.161–114.178°E (OSM timestamp
+2026-07-15T15:22:01Z). The build recognized 639 applicable facilities and
+attached 511 to 426 existing buildings: 70 were unsuitable (44 had explicit
+private, indoor or non-ground-level tags, and 26 were roadside parking tagged
+`parking=street_side` or `parking=lane`), 2 were outside the district, 33 lacked a
+suitable nearby facade, and 23 overlapping attachments were omitted.
+Roadside parking is not represented as a car-park building entrance.
+Overlaps on the same building wall are resolved deterministically: mapped
+Circle K and 7-Eleven features are processed first, then all other features;
+ties are ordered by OSM element type and numeric ID. No shifting to invented
+storefront positions is performed. Total and per-kind overlap omissions are
+recorded as `coverage.excluded.overlap` and `coverage.overlap_by_kind`.
+The attached counts are Circle K 20, 7-Eleven 64, generic
+convenience 19, mall 15, restaurant 317, marketplace 12, fuel 7, parking 9,
+multi-storey parking 16, hospital 2, clinic 13, worship 13, temple 1, fire
+station 2, and police 1. No `shop=street_vendor` features were present, so none
+are invented. Circle K and 7-Eleven are distinguished only from mapped OSM
+brand/name tags; other convenience shops stay generic. Untagged floor/access
+details cannot be inferred from this snapshot.
+
+The source and derived package are OpenStreetMap-derived data, attributed to
+OpenStreetMap contributors and distributed under ODbL-1.0. The package records
+the source timestamp and hashes for the source, district and building-model
+inputs. LF/CRLF-only differences in these inputs do not make the facility
+package stale; other content changes require rebuilding.
+Rebuild offline after preparing the district and building models:
+
+```sh
+python -X utf8 -m tools.prepare_facilities
+```
+
+Download the original supplemental snapshot at `/api/facility-source` and the
+derived package at `/api/facilities`; `/api/source` contains only the original
+district extract, not this supplemental source.
 
 ### Rebuild the data
 
@@ -172,6 +262,7 @@ python -m pip install -r requirements-map.txt
 python -X utf8 tools/prepare_map.py
 python -X utf8 tools/prepare_elevation.py
 python -X utf8 -m tools.prepare_building_models
+python -X utf8 -m tools.prepare_facilities
 ```
 
 `prepare_map.py` rebuilds the district graph, road widths and places from the
@@ -194,7 +285,9 @@ python -X utf8 tools/prepare_transport.py
 ```
 
 `tools/prepare_places.py` and `tools/prepare_road_widths.py` can rebuild those
-individual derived packages from the existing source. UTF-8 mode makes source
+individual derived packages from the existing source. Facility facades are
+derived offline from `data/facility-source.osm.json`; see [facility facade
+visuals](#facility-facade-visuals) for coverage and attribution. UTF-8 mode makes source
 text decoding consistent on Windows. Review dataset versions, provenance and
 attribution after refreshing; restart the server and reload the page. A fresh
 OSM download may differ from the checked-in supplemented extract.

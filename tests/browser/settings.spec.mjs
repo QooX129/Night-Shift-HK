@@ -82,7 +82,7 @@ test("settings tabs are keyboard-accessible and adapt to mobile layout", async (
   await page.goto("/");
   await page.locator("#welcome-settings").click();
   const tabs = page.locator(".settings-tab");
-  await expect(tabs).toHaveCount(5);
+  await expect(tabs).toHaveCount(6);
   await tabs.first().focus();
   await page.keyboard.press("ArrowRight");
   await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");

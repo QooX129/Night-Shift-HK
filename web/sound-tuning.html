@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sound tuning · Night Shift HK</title>
+  <style>
+    body { background: #14212a; color: #eef2ed; font: 16px/1.5 system-ui; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+    a { color: #f5c65a; } button { padding: .5rem; } input { width: 100%; }
+    .sound-row { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(8rem, 2fr) 4rem auto; gap: .75rem; align-items: center; margin: .7rem 0; }
+    textarea { box-sizing: border-box; width: 100%; min-height: 18rem; }
+    @media (max-width: 550px) { .sound-row { grid-template-columns: 1fr 4rem auto; } .sound-row label { grid-column: 1 / -1; } }
+  </style>
+</head>
+<body>
+  <a id="back-to-game" href="/">← Back to game</a>
+  <h1>Sound tuning</h1>
+  <p>Play multiple sounds together to test the mix. Loop buttons toggle each sound on or off; effects play once. Sliders adjust active loops immediately. Category and master volumes are set to 100% here.</p>
+  <p>Export and copy the values into <code>SOUND_LEVELS</code> in <code>web/sound.mjs</code>. This page does not change the game or save settings.</p>
+  <div id="error" role="alert" hidden></div>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div id="sounds"></div>
+  <h2>Door alternatives</h2>
+  <p>Synthesized door sketches using the opening and closing sliders above. The game uses Door B.</p>
+  <button type="button" data-door-sample="0">Door A — solid</button>
+  <button type="button" data-door-sample="1">Door B — sharp</button>
+  <button type="button" data-door-sample="2">Door C — heavy</button>
+  <button id="stop" type="button">Stop all</button>
+  <button id="export" type="button">Export values</button>
+  <label for="output">Exported JavaScript object</label>
+  <textarea id="output" readonly spellcheck="false"></textarea>
+  <script type="module" src="/sound-tuning.mjs?v=sound-7"></script>
+</body>
+</html>

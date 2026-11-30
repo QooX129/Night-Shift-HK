@@ -17,6 +17,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   junctionHudOpacity: 70,
   shortcutHints: true,
   junctionSelector: false,
+  masterVolume: 70,
+  sfxVolume: 70,
+  noticeVolume: 70,
+  ambienceVolume: 70,
 });
 
 export const SETTINGS_CATEGORIES = Object.freeze({
@@ -25,6 +29,7 @@ export const SETTINGS_CATEGORIES = Object.freeze({
   controls: Object.freeze(["steeringSensitivity", "junctionGrace"]),
   interface: Object.freeze(["minimapVisible", "minimapSize", "minimapZoom", "minimapRefreshRate", "junctionHudOpacity", "shortcutHints", "junctionSelector"]),
   language: Object.freeze(["language"]),
+  sound: Object.freeze(["masterVolume", "sfxVolume", "noticeVolume", "ambienceVolume"]),
 });
 
 const enums = {
@@ -43,6 +48,10 @@ const ranges = {
   junctionGrace: [0, 500],
   minimapZoom: [50, 200],
   junctionHudOpacity: [40, 100],
+  masterVolume: [0, 100],
+  sfxVolume: [0, 100],
+  noticeVolume: [0, 100],
+  ambienceVolume: [0, 100],
 };
 
 const steps = {
@@ -53,6 +62,10 @@ const steps = {
   junctionGrace: 25,
   minimapZoom: 5,
   junctionHudOpacity: 5,
+  masterVolume: 5,
+  sfxVolume: 5,
+  noticeVolume: 5,
+  ambienceVolume: 5,
 };
 
 const booleanKeys = ["reducedMotion", "minimapVisible", "shortcutHints", "junctionSelector"];

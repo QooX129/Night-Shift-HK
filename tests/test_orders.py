@@ -595,6 +595,45 @@ class OrderTests(unittest.TestCase):
             with self.assertRaises(NoReachableTrip):
                 self.game.make_order(self.session)
 
+    def test_dropoff_stops_the_taxi_at_the_allowed_speed_limit(self):
+        self.phone_pickup()
+        self.at_stop(self.session.destination)
+        self.session.speed = .6
+        response = self.cmd("service")
+        self.assertEqual(response["speed"], 0)
+        self.assertEqual(response["phase"], "complete")
+        self.assertTrue(response["boarding"]["alighting"])
+
+    def test_dropoff_stops_the_taxi_when_reversing_slowly(self):
+        self.phone_pickup()
+        self.at_stop(self.session.destination)
+        self.session.speed = -.6
+        response = self.cmd("service")
+        self.assertEqual(response["speed"], 0)
+        self.assertEqual(response["phase"], "complete")
+
+    def test_dropoff_does_not_force_a_stop_outside_the_allowed_conditions(self):
+        self.phone_pickup()
+        self.at_stop(self.session.destination)
+        point, edge = self.session.point, self.session.edge
+        other = next(e.id for e in self.game.roads.edges.values()
+                     if e.way != self.game.roads.edges[edge].way)
+        money, trips = self.session.money, self.session.trips
+        for speed, position, road in (
+            (.600001, point, edge),
+            (-.600001, point, edge),
+            (.5, (point[0] + 13.01, point[1]), edge),
+            (.5, point, other),
+        ):
+            with self.subTest(speed=speed, position=position, road=road):
+                self.session.speed, self.session.point, self.session.edge = speed, position, road
+                with self.assertRaisesRegex(RuleError, "marked roadside point"):
+                    self.cmd("service")
+                self.assertEqual(self.session.speed, speed)
+                self.assertEqual(self.session.phase, "onboard")
+                self.assertIsNone(self.session.boarding)
+                self.assertEqual((self.session.money, self.session.trips), (money, trips))
+
     def test_dropoff_plays_alighting_animation_that_holds_the_taxi(self):
         self.phone_pickup()
         self.game.offer(self.session)
@@ -822,6 +861,26 @@ class OrderTests(unittest.TestCase):
         self.advance(2)
         with self.assertRaisesRegex(RuleError, "current passenger"):
             self.cmd("door", citizen=citizen.id)
+
+    def test_unreachable_street_hail_keeps_the_passenger_waiting(self):
+        citizen = self.citizen()
+        with patch.object(self.game, "make_order", side_effect=NoReachableTrip("No reachable trip")):
+            result = self.cmd("door", citizen=citizen.id)
+        self.assertEqual(result["command_error"], "trip_unreachable")
+        self.assertEqual(result["phase"], "available")
+        self.assertIsNone(result["boarding"])
+        self.assertIn(citizen, self.session.citizens)
+
+    def test_unreachable_taxi_stand_pickup_keeps_the_taxi_in_queue(self):
+        bay = self.at_taxi_bay()
+        self.session.taxi_queue = bay["id"]
+        with patch.object(self.game, "target", return_value=None), \
+             patch.object(self.game, "board_taxi_stand", side_effect=NoReachableTrip("No reachable trip")):
+            result = self.cmd("service")
+        self.assertEqual(result["command_error"], "trip_unreachable")
+        self.assertEqual(result["phase"], "available")
+        self.assertEqual(self.session.taxi_queue, bay["id"])
+        self.assertIsNone(result["boarding"])
 
     def test_citizens_walk_spawn_and_stay_alive_while_nearby(self):
         citizen = self.citizen(hailing=False)

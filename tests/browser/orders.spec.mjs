@@ -6,7 +6,7 @@ test("alighting passenger and open door project to the taxi left in the 3D chase
   await page.goto("/");
   const results = await page.evaluate(async () => {
     const [{ Map3DView }, THREE] = await Promise.all([
-      import("/map3d.mjs?v=rain-world-14"), import("/vendor/three/three.module.min.js"),
+      import("/map3d.mjs?v=rain-ground-1"), import("/vendor/three/three.module.min.js"),
     ]);
     const view = Object.assign(Object.create(Map3DView.prototype), {
       data: { driving: { taxi_width: 1.7 } },
@@ -49,7 +49,7 @@ test("alighting passenger and open door project to the taxi left in the 3D chase
 test("citizens and passengers stand on their road level after elevation is enabled", async ({ page }) => {
   await page.goto("/");
   const heights = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const ground = { id: "ground", a: "a", b: "b" };
     const bridge = { id: "bridge", a: "c", b: "d" };
@@ -97,7 +97,7 @@ test("citizens and passengers stand on their road level after elevation is enabl
 test("3D accessories persist through boarding and pooled citizens reset their seated pose", async ({ page }, testInfo) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const view = Object.assign(Object.create(Map3DView.prototype), {
       data: { driving: { taxi_width: 1.7 } },
@@ -236,6 +236,7 @@ async function dispatchFixture(page, moveDelay = 0, exhaustFuel = false, guideRo
     else if (command.action === "move") {
       state.elapsed += command.dt;
       state.x = command.x; state.y = command.y; state.speed = command.speed;
+      if (state.invalidateServiceOnMove) state.service_ready = false;
       if (exhaustFuel && !exhausted && command.speed > 0) {
         state.fuel = 0;
         exhausted = true;
@@ -269,6 +270,7 @@ async function dispatchFixture(page, moveDelay = 0, exhaustFuel = false, guideRo
         state.boarding = { point: state.customer, starts: state.elapsed, ends: state.elapsed + 1.8 };
         state.customer = null;
       } else {
+        state.speed = 0;
         state.phase = "complete"; state.trips += 1; state.money += 60;
         state.boarding = { point: [200, 7], starts: state.elapsed, ends: state.elapsed + 1.8, alighting: true };
       }
@@ -276,6 +278,11 @@ async function dispatchFixture(page, moveDelay = 0, exhaustFuel = false, guideRo
       state.phase = state.accepted_orders.length ? "pickup" : "available";
       state.active_order = state.accepted_orders[0]?.id ?? null;
     } else if (command.action === "door") {
+      if (state.rejectStreetTrip) {
+        state.command_error = "trip_unreachable";
+        await route.fulfill({ json: state });
+        return;
+      }
       state.phase = "boarding"; state.order_source = "street"; state.active_order = "street";
       state.boarding = { point: [55, 6], starts: state.elapsed, ends: state.elapsed + 1.8 };
       state.destination = ""; state.citizens = []; state.dialogue = "boarding";
@@ -877,13 +884,25 @@ test("unreachable phone pickup is declined without interrupting the current trip
   expect(fixture.state.accepted_orders).toHaveLength(0);
 });
 
+test("unreachable street-hail destinations leave the passenger waiting without an error dialog", async ({ page }) => {
+  const fixture = await dispatchFixture(page);
+  fixture.state.rejectStreetTrip = true;
+  await page.locator("#door").click();
+  await expect(page.locator("#order-notice")).toContainText("passenger is still waiting");
+  await expect(page.locator("#error-dialog")).not.toBeVisible();
+  await expect(page.locator("#door")).toBeEnabled();
+  expect(fixture.state.phase).toBe("available");
+  expect(fixture.state.boarding).toBeNull();
+  expect(fixture.state.citizens).toHaveLength(1);
+});
+
 test("randomized order points drive the trip distance and 3D marker", async ({ page }) => {
   const fixture = await dispatchFixture(page);
   fixture.state.pickup_point = [75, 0];
   fixture.state.offers[0].pickup_point = [75, 0];
   fixture.state.destination_point = [230, 0];
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const render = Map3DView.prototype.render;
     Map3DView.prototype.render = function (...args) {
       window.randomPointView = this;
@@ -978,6 +997,28 @@ test("E drops off the passenger at the destination", async ({ page }) => {
   await expect.poll(() => fixture.state.boarding).toBeNull();
 });
 
+test("drop-off rechecks readiness after flushing movement without an error dialog", async ({ page }) => {
+  const fixture = await dispatchFixture(page);
+  await page.locator("#phone-toggle").click();
+  await page.locator(".order-accept").first().click();
+  await expect.poll(() => fixture.state.phase).toBe("onboard");
+  await expect(page.locator("#street-dropoff")).toBeEnabled();
+  const services = fixture.commands.filter(command => command.action === "service").length;
+  fixture.state.invalidateServiceOnMove = true;
+  await page.locator("#job-action").dispatchEvent("click");
+  await expect(page.locator("#order-notice")).toHaveText("Stop near the roadside marker first.");
+  await expect(page.locator("#notice")).toBeVisible();
+  await expect(page.locator("#notice")).toHaveText("Stop near the roadside marker first.");
+  await expect(page.locator("#error-dialog")).not.toBeVisible();
+  expect(fixture.commands.filter(command => command.action === "service")).toHaveLength(services);
+  expect(fixture.state.phase).toBe("onboard");
+  expect(fixture.state.trips).toBe(0);
+  expect(fixture.state.boarding).toBeNull();
+  await expect(page.locator("#street-dropoff")).toBeDisabled();
+  const elapsed = fixture.state.elapsed;
+  await expect.poll(() => fixture.state.elapsed).toBeGreaterThan(elapsed);
+});
+
 test("P toggles the taller phone while Tab still navigates inside it", async ({ page }) => {
   await dispatchFixture(page);
   const toggle = page.locator("#phone-toggle");
@@ -1046,7 +1087,7 @@ test("restricted access reminder follows the current road and preserves other no
   const reminder = page.locator("#access-notice");
   await expect(reminder).toBeHidden();
   await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=official-buildings-1");
+    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
     const render = MapView.prototype.render;
     MapView.prototype.render = function (...args) {
       this.edges.get("road").restricted = Boolean(window.restrictedRoad);
@@ -1085,7 +1126,7 @@ test("only normal empty-taxi 3D view reports visible walkers for hailing", async
 test("passenger animation never rewinds while movement acknowledgements are delayed", async ({ page }) => {
   const fixture = await dispatchFixture(page, 350);
   await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=official-buildings-1");
+    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
     const render = MapView.prototype.render;
     window.passengerTimes = [];
     MapView.prototype.render = function (car, state, ...rest) {

@@ -3,6 +3,9 @@ import { surfacePose, surfaceSegments } from "./elevation.mjs?v=tunnel-clearance
 import { straightJoin } from "./straight-lines.mjs";
 import { bayIntervals } from "./taxi-bays.mjs";
 import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
+import { subtractIntervals } from "./intervals.mjs";
+
+export { subtractIntervals } from "./intervals.mjs";
 
 const mapLines = new WeakMap();
 export const COLLISION_LINE_WIDTH = .25;
@@ -39,14 +42,6 @@ export function capsuleIntervals(a, b, roads, edge, inset = 0) {
     const root = Math.sqrt(discriminant);
     const low = Math.max(0, (-bb - root) / (2 * aa)), high = Math.min(1, (-bb + root) / (2 * aa));
     if (high > low) intervals.push([low, high]);
-  }
-  return intervals;
-}
-
-export function subtractIntervals(intervals, cuts) {
-  for (const [low, high] of cuts) {
-    intervals = intervals.flatMap(([a, b]) => high <= a || low >= b ? [[a, b]]
-      : [...(low > a ? [[a, low]] : []), ...(high < b ? [[high, b]] : [])]);
   }
   return intervals;
 }

@@ -7,7 +7,7 @@ test.use({ trace: "off" });
 test("weather tiles cover the scene immediately and preserve world-space drops", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const view = Object.assign(Object.create(Map3DView.prototype), {
       lens: new THREE.OrthographicCamera(-200, 200, 200, -200, .3, 5000),
@@ -17,6 +17,7 @@ test("weather tiles cover the scene immediately and preserve world-space drops",
       scene: new THREE.Scene(),
       rainSurfaceAt: () => ({ kind: "ground", height: 0, road: null, footprint: null }),
       rainCoverAt: (x, z, surface) => surface,
+      rainGroundSurfaceAt: () => ({ height: 0 }),
       rippleCovered: () => false,
       rippleBlockedFootprintIndex: { query: () => [] },
     });
@@ -82,7 +83,7 @@ test("weather tiles cover the scene immediately and preserve world-space drops",
 test("rain culls off-screen work and uploads only visible particles", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     let samples = 0;
     const view = Object.assign(Object.create(Map3DView.prototype), {
@@ -94,6 +95,7 @@ test("rain culls off-screen work and uploads only visible particles", async ({ p
         return { kind: "ground", height: 0, road: null, footprint: null };
       },
       rainCoverAt: (x, z, surface) => surface,
+      rainGroundSurfaceAt: () => ({ height: 0 }),
       rippleCovered: () => false,
       rippleBlockedFootprintIndex: { query: () => [] },
     });
@@ -157,10 +159,99 @@ test("rain culls off-screen work and uploads only visible particles", async ({ p
   expect(result.drawn).toBeLessThan(result.total * .5);
 });
 
+test("rain impacts and ripple vertices follow rendered terrain and lower roads", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const THREE = await import("/vendor/three/three.module.min.js");
+    const geometry = new THREE.PlaneGeometry(40, 40, 2, 2);
+    geometry.rotateX(-Math.PI / 2);
+    const vertices = geometry.getAttribute("position");
+    for (let i = 0; i < vertices.count; i++)
+      vertices.setY(i, [-2, 1, 0, 2, -1, 3, 0, 4, 1][i]);
+    const material = new THREE.MeshBasicMaterial();
+    const ground = new THREE.Mesh(geometry, material);
+    ground.position.set(100, 2, -50);
+    ground.updateMatrixWorld();
+    const roads = [];
+    const view = Object.assign(Object.create(Map3DView.prototype), {
+      ground, scene: new THREE.Scene(),
+      lens: new THREE.OrthographicCamera(-30, 30, 30, -30, .1, 200),
+      data: { bounds: [80, -70, 120, -30], driving: { widths: { residential: 8 } } },
+      elevation: {
+        terrain: { origin: [80, -70], spacing: 40, width: 2, height: 2, values: [9, 9, 9, 9] },
+        node_heights: { a: 4, b: 6 },
+      },
+      nodes: { a: [80, -50], b: [120, -50] },
+      groundMap: { roadIndex: { query: () => roads } },
+      rippleBlockedFootprintIndex: { query: () => [] },
+      quality: 1, reducedMotion: false,
+    });
+    view.lens.position.set(100, 60, -50);
+    view.lens.lookAt(100, 0, -50);
+    view.buildRain();
+    view.lens.updateMatrixWorld();
+    view.rainFrustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(
+      view.lens.projectionMatrix, view.lens.matrixWorldInverse));
+    const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+    const renderedHeight = (x, z) => {
+      ray.set(new THREE.Vector3(x, 100, z), down);
+      const hit = ray.intersectObject(ground)[0];
+      if (!hit) throw new Error(`No rendered ground at ${x},${z}`);
+      return hit.point.y;
+    };
+    const rippleError = expected => {
+      view.updateRipples(0, true);
+      if (view.rippleMesh.geometry.drawRange.count !== 32)
+        throw new Error("Expected one visible ripple for ground-height probe");
+      const positions = view.rippleMesh.geometry.getAttribute("position");
+      let error = 0;
+      for (let i = 0; i < view.rippleMesh.geometry.drawRange.count; i++)
+        error = Math.max(error, Math.abs(positions.getY(i)
+          - expected(positions.getX(i), positions.getZ(i)) - .08));
+      return error;
+    };
+    try {
+      let terrainError = 0;
+      for (const [x, z] of [[84, -66], [97, -57], [103, -63], [113, -37], [80, -70], [120, -30]])
+        terrainError = Math.max(terrainError, Math.abs(view.rainSurfaceAt(x, z).height - renderedHeight(x, z)));
+      const groundSurface = view.rainSurfaceAt(96, -60);
+      view.spawnRipple({ x: 96, z: -60 }, groundSurface);
+      const terrainRippleError = rippleError(renderedHeight);
+      const road = { id: "ab", a: "a", b: "b", kind: "residential", length: 40 };
+      roads.push(road);
+      const roadSurface = view.rainSurfaceAt(100, -50);
+      view.ripples.forEach(ripple => { ripple.active = false; });
+      view.spawnRipple({ x: 100, z: -50 }, roadSurface);
+      const roadRippleError = rippleError(x => 4 + (x - 80) / 20);
+      view.ripples.forEach(ripple => { ripple.active = false; });
+      const edgeSurface = view.rainSurfaceAt(100, -46.2);
+      view.spawnRipple({ x: 100, z: -46.2 }, edgeSurface);
+      const edgeRippleError = rippleError((x, z) => Math.abs(z + 50) <= 4
+        ? Math.max(renderedHeight(x, z), 4 + (x - 80) / 20) : renderedHeight(x, z));
+      return {
+        terrainError, terrainRippleError, roadKind: roadSurface.kind,
+        roadHeight: roadSurface.height, roadRippleError, edgeRippleError,
+      };
+    } finally {
+      geometry.dispose(); material.dispose();
+      for (const mesh of [view.rainMesh, view.rippleMesh]) {
+        mesh.geometry.dispose(); mesh.material.dispose();
+      }
+    }
+  });
+  expect(result.terrainError).toBeLessThan(.0001);
+  expect(result.terrainRippleError).toBeLessThan(.0001);
+  expect(result.roadKind).toBe("road");
+  expect(result.roadHeight).toBeCloseTo(5, 5);
+  expect(result.roadRippleError).toBeLessThan(.0001);
+  expect(result.edgeRippleError).toBeLessThan(.0001);
+});
+
 test("wet-road shading darkens asphalt without dimming road markings", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const canvas = document.createElement("canvas");
     const renderer = new THREE.WebGLRenderer({ canvas });
@@ -215,7 +306,7 @@ test("world-space rain creates exposed-surface ripples in 3D only", async ({ pag
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const render = Map3DView.prototype.render;
     Map3DView.prototype.render = function (...args) {
       window.threeView = this;
@@ -363,7 +454,7 @@ test("world-space rain creates exposed-surface ripples in 3D only", async ({ pag
 test("faded road junctions do not stack transparent surfaces", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const render = (bridge, branch, short = false, mixed = false) => {
       const nodes = { a: [-30, 0], b: [0, 0], c: [short ? 1 : 30, 0], d: [0, 30], e: [30, 0] };
@@ -446,7 +537,7 @@ test("faded road junctions do not stack transparent surfaces", async ({ page }) 
 test("connected visible roads fade gradually and recover with the blocking road", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const nodes = { a: [-80, 0], b: [0, 0], c: [40, 0], d: [100, 0],
       e: [200, 0], f: [300, 0], g: [60, 30], h: [90, 30] };
@@ -529,7 +620,7 @@ test("connected visible roads fade gradually and recover with the blocking road"
 test("translucent canopy occludes only the road boundaries behind it", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const canvas = document.body.appendChild(document.createElement("canvas"));
     const view = new Map3DView(canvas, {
@@ -580,7 +671,7 @@ test("chase camera keeps the taxi centered and clear of the dashboard", async ({
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const render = Map3DView.prototype.render;
     Map3DView.prototype.render = function (...args) {
@@ -597,6 +688,8 @@ test("chase camera keeps the taxi centered and clear of the dashboard", async ({
       window.taxiFraming = {
         x: (position.x + 1) * innerWidth / 2, y: (1 - position.y) * innerHeight / 2,
         distance: this.lens.position.distanceTo(this.taxi.position),
+        angle: Math.atan2(this.lens.position.y - this.lookAt.y,
+          Math.hypot(this.lens.position.x - this.lookAt.x, this.lens.position.z - this.lookAt.z)),
         bottom: Math.max(...corners.map(point => (1 - point.y) * innerHeight / 2)),
         dashboardTop: document.querySelector(".dashboard").getBoundingClientRect().top,
       };
@@ -605,6 +698,9 @@ test("chase camera keeps the taxi centered and clear of the dashboard", async ({
   await page.locator("#start").click();
   await toggleDrivingView(page);
   await expect.poll(() => page.evaluate(() => window.cameraView?.chaseDistanceScale)).toBe(.7);
+  const angle = await page.evaluate(() => window.taxiFraming.angle);
+  expect(angle).toBeGreaterThan(.46);
+  expect(angle).toBeLessThan(.52);
   const check = async () => {
     await expect.poll(() => page.evaluate(() => Boolean(window.taxiFraming))).toBe(true);
     const framing = await page.evaluate(() => window.taxiFraming);
@@ -646,7 +742,7 @@ test("right drag orbits around the taxi, clamps the low angle and eases back on 
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const render = Map3DView.prototype.render;
     Map3DView.prototype.render = function (...args) {
       render.apply(this, args);
@@ -690,7 +786,7 @@ test("right-click preserves the visible chase angle and returns smoothly", async
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const render = Map3DView.prototype.render;
     Map3DView.prototype.render = function (...args) {
       render.apply(this, args);
@@ -764,7 +860,7 @@ test("a brake tap stays clean; sustained braking draws tracks that fade", async 
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const render = Map3DView.prototype.render;
     const updateSkids = Map3DView.prototype.updateSkids;
     Map3DView.prototype.updateSkids = function (now) {
@@ -818,7 +914,7 @@ test("3D minimap follows the taxi, fits around the HUD, and hides in 2D", async 
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=official-buildings-1");
+    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
     const render = MapView.prototype.render;
     MapView.prototype.render = function (...args) {
       const result = render.apply(this, args);
@@ -892,7 +988,7 @@ test("3D minimap follows the taxi, fits around the HUD, and hides in 2D", async 
 test("chase heading eases turns, takes the shortest angle, and resets on activation", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const simulate = hz => {
       const view = Object.create(Map3DView.prototype);
       view.updateCameraHeading(0, 0);
@@ -927,7 +1023,7 @@ test("chase heading eases turns, takes the shortest angle, and resets on activat
 test("GPS route progress reuses traffic geometry and completed route segments", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const view = Object.create(Map3DView.prototype);
     view.nodes = { a: [0, 0], b: [20, 0], c: [40, 0], d: [60, 0] };
@@ -974,7 +1070,7 @@ test("GPS route progress reuses traffic geometry and completed route segments", 
 test("congestion markings stop before the crossing road at a junction", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const nodes = { a: [-40, 0], b: [0, 0], c: [0, 30] };
     const edges = [
       { id: "main", a: "a", b: "b", way: 1, width: 12, layer: "0" },
@@ -1000,6 +1096,83 @@ test("congestion markings stop before the crossing road at a junction", async ({
   expect(result.minZ).toBe(-6);
   expect(result.maxZ).toBe(6);
   expect(result.routeMax).toBeGreaterThanOrEqual(0);
+});
+
+test("closed roads have striped barriers at exposed ends outside junctions", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const THREE = await import("/vendor/three/three.module.min.js");
+    const nodes = { a: [-40, 0], b: [-20, 0], c: [40, 0], d: [0, -30], e: [0, 30] };
+    const edges = [
+      { id: "one", a: "a", b: "b", way: 1, width: 12 },
+      { id: "one-reverse", a: "b", b: "a", way: 1, width: 12 },
+      { id: "two", a: "b", b: "c", way: 1, width: 12 },
+      { id: "cross", a: "d", b: "e", way: 2, width: 10 },
+    ];
+    const view = Object.assign(Object.create(Map3DView.prototype), {
+      nodes, data: { nodes, edges, driving: { widths: {} } },
+      edges: new Map(edges.map(edge => [edge.id, edge])), overlays: new THREE.Group(),
+      elevation: { node_heights: { a: 0, b: 2, c: 8, d: 4, e: 4 } },
+    });
+    const state = { closed: [1], traffic: {}, route: null, phase: "available" };
+    view.updateOverlays(state, null, null);
+    const layer = view.overlayLayers.get("closed"), geometry = layer.mesh.geometry;
+    const position = geometry.getAttribute("position"), color = geometry.getAttribute("color");
+    const xs = [...new Set(Array.from({ length: position.count }, (_, i) => position.getX(i)))].sort((a, b) => a - b);
+    const ys = Array.from({ length: position.count }, (_, i) => position.getY(i) - (position.getX(i) + 40) / 10);
+    const colors = new Set(Array.from({ length: color.count }, (_, i) =>
+      [color.getX(i), color.getY(i), color.getZ(i)].join(",")));
+    const ids = layer.ids, vertexColors = layer.mesh.material.vertexColors;
+    view.updateOverlays({ ...state, closed: [] }, null, null);
+    return { xs, minY: Math.min(...ys), maxY: Math.max(...ys), colors: colors.size, ids,
+      vertexColors, removed: !view.overlayLayers.has("closed") };
+  });
+  expect(result.xs).toEqual([-40, -5, 5, 40]);
+  expect(result.minY).toBeCloseTo(.45, 5);
+  expect(result.maxY).toBeCloseTo(1.15, 5);
+  expect(result.colors).toBe(2);
+  expect(result.ids).toEqual(["one", "two"]);
+  expect(result.vertexColors && result.removed).toBe(true);
+});
+
+test("closure barriers render alternating yellow and black stripes", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const THREE = await import("/vendor/three/three.module.min.js");
+    const nodes = { a: [0, 0], b: [20, 0] };
+    const edges = [{ id: "road", a: "a", b: "b", way: 1, width: 12 }];
+    const renderer = new THREE.WebGLRenderer({ alpha: true });
+    renderer.setSize(320, 80);
+    const depth = new THREE.WebGLRenderTarget(320, 80, { depthTexture: new THREE.DepthTexture(320, 80) });
+    const output = new THREE.WebGLRenderTarget(320, 80);
+    const camera = new THREE.OrthographicCamera(-8, 8, 2, -2, .1, 100);
+    camera.position.set(-10, .8, 0); camera.lookAt(0, .8, 0);
+    const view = Object.assign(Object.create(Map3DView.prototype), {
+      nodes, data: { nodes, edges, driving: { widths: {} } },
+      edges: new Map(edges.map(edge => [edge.id, edge])), overlays: new THREE.Group(),
+      sceneTarget: depth, outputSize: new THREE.Vector2(320, 80), sceneSize: new THREE.Vector2(320, 80),
+    });
+    view.updateOverlays({ closed: [1], traffic: {}, route: null, phase: "available" }, null, null);
+    const scene = new THREE.Scene();
+    scene.add(view.overlays);
+    try {
+      renderer.setRenderTarget(depth); renderer.clear();
+      renderer.setRenderTarget(output); renderer.clear(); renderer.render(scene, camera);
+      const pixels = new Uint8Array(320 * 4);
+      renderer.readRenderTargetPixels(output, 0, 40, 320, 1, pixels);
+      const lit = Array.from({ length: 240 }, (_, i) => pixels[(i + 40) * 4]);
+      return { min: Math.min(...lit), max: Math.max(...lit),
+        transitions: lit.slice(1).filter((value, i) => (value > 100) !== (lit[i] > 100)).length };
+    } finally {
+      for (const mesh of view.overlays.children) { mesh.geometry.dispose(); mesh.material.dispose(); }
+      depth.dispose(); output.dispose(); renderer.dispose(); renderer.forceContextLoss();
+    }
+  });
+  expect(result.max).toBeGreaterThan(100);
+  expect(result.min).toBeLessThan(50);
+  expect(result.transitions).toBeGreaterThanOrEqual(19);
 });
 
 test("junction clipping preserves road continuations and grade-separated crossings", async ({ page }) => {
@@ -1030,7 +1203,7 @@ test("junction clipping preserves road continuations and grade-separated crossin
 test("congestion chevrons follow the road surface and exclude closed and duplicate edges", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const nodes = { a: [0, 0], b: [40, 0], c: [80, 0], d: [120, 0] };
     const edges = [
@@ -1069,7 +1242,7 @@ test("congestion chevrons follow the road surface and exclude closed and duplica
 test("congestion material renders distinct chevrons and a translucent background", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const nodes = { a: [0, 0], b: [40, 0] };
     const edge = { id: "road", a: "a", b: "b", way: 1, width: 3.2 };
@@ -1107,7 +1280,7 @@ test("congestion material renders distinct chevrons and a translucent background
 test("real passenger GPS progress does not rebuild geometry at road transitions", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const data = await (await fetch("/api/map")).json();
     const session = await (await fetch("/api/sessions", { method: "POST" })).json();
@@ -1161,7 +1334,7 @@ test("real passenger GPS progress does not rebuild geometry at road transitions"
 test("3D guides retain routes and selected previews without current-road or available-exit ribbons", async ({ page }) => {
   await page.goto("/");
   const results = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const edge = { id: "in", a: "a", b: "b", way: 1 };
     const exit = { id: "exit", a: "b", b: "c", way: 2 };
@@ -1216,7 +1389,7 @@ test("legacy flat 3D fallback renders locally and toggles without resetting the 
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const render = Map3DView.prototype.render;
     Map3DView.prototype.render = function (...args) {
       window.threeView = this;
@@ -1405,7 +1578,7 @@ test("3D boundary detail preserves physical edges and refreshes without accumula
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-world-14");
+    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const data = {
       nodes: { a: [-100, 0], b: [0, 0], c: [100, 0], d: [0, 100] },

@@ -89,7 +89,7 @@ test("narrow-road outlines mark physical boundaries independently of the old cir
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   const results = await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=official-buildings-1");
+    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
     const { RoadNetwork } = await import("/physics.mjs");
     const results = [];
     for (const width of [8, 10, 16]) {
@@ -128,7 +128,7 @@ test("collider outline follows the joined junction perimeter without blocking it
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   const pixels = await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=official-buildings-1");
+    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
     const data = {
       nodes: { a: [-20, 0], b: [0, 0], c: [20, 0], d: [0, 20] },
       edges: [["a", "b"], ["b", "c"], ["b", "d"]].map(([a, b], i) => ({
@@ -153,7 +153,7 @@ test("rendered taxi body and stroke use the collider dimensions at every zoom", 
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   const results = await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=official-buildings-1");
+    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
     const { RoadNetwork } = await import("/physics.mjs");
     const data = {
       nodes: { a: [0, 0], b: [100, 0] },
@@ -196,7 +196,7 @@ test("road arrows show only legal directions with left-side opposing arrows on t
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   const arrows = await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=official-buildings-1");
+    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
     const edges = [
       { a: "a", b: "b", way: 1, kind: "residential", length: 100 },
       { a: "b", b: "a", way: 1, kind: "residential", length: 100, wrongway: true },
@@ -226,7 +226,7 @@ test("road arrows show only legal directions with left-side opposing arrows on t
 test("road-direction arrows do not overlap a same-level crossing", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=official-buildings-1");
+    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
     const nodes = { a: [0, 0], b: [100, 0], c: [50, -50], d: [50, 50] };
     const edges = [
       { id: "main", a: "a", b: "b", way: 1, width: 10, length: 100 },
@@ -245,7 +245,7 @@ test("2D guides keep routes and selected exits without normal road guidance", as
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   const { results, closedColors } = await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=official-buildings-1");
+    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
     const edges = [
       { id: "in", a: "a", b: "b", way: 1, kind: "residential", width: 14, length: 100, name: "Local road", layer: "0" },
       { id: "exit", a: "b", b: "c", way: 2, kind: "residential", length: 100, name: "Local road", layer: "0" },
@@ -317,14 +317,70 @@ test("2D guides keep routes and selected exits without normal road guidance", as
     expect(strokes).not.toContain("#b5e3d780");
     if (phase === "pickup") expect(strokes).not.toContain("#f5c65a");
   }
-  expect(closedColors).toContain("#ed8879");
+  expect(closedColors).toContain("#1a1d1b");
+  expect(closedColors).toContain("#edc653");
   expect(closedColors).not.toContain("#ff975e");
+});
+
+test("2D diagonal closure stripes cover the road but stop at junctions", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
+    const edges = [
+      { id: "main", a: "a", b: "b", way: 1, width: 12, kind: "residential" },
+      { id: "cross", a: "c", b: "d", way: 2, width: 10, kind: "residential" },
+    ];
+    const view = new MapView(document.createElement("canvas"), {
+      nodes: { a: [-40, 0], b: [40, 0], c: [0, -30], d: [0, 30] }, edges, backdrop: [],
+      bounds: [-80, -60, 80, 60], driving: { widths: { residential: 10 } },
+    }, []);
+    view.zoom = 4;
+    const strokes = [], clips = [], hatch = [], stroke = view.ctx.stroke.bind(view.ctx);
+    view.ctx.stroke = function (...args) {
+      if (["#1a1d1b", "#edc653"].includes(this.strokeStyle))
+        strokes.push({ color: this.strokeStyle, width: this.lineWidth, dash: this.getLineDash() });
+      if (this.strokeStyle !== "#edc653") return stroke(...args);
+      const sample = (x, y) => {
+        const point = this.getTransform().transformPoint({ x, y });
+        return [...this.getImageData(Math.round(point.x), Math.round(point.y), 1, 1).data];
+      };
+      const before = sample(40, 0);
+      const result = stroke(...args);
+      hatch.push({ yellow: sample(20, 1), black: sample(20, -.5), junctionBefore: before, junctionAfter: sample(40, 0) });
+      return result;
+    };
+    const path = [];
+    for (const method of ["moveTo", "lineTo"]) {
+      const original = view.ctx[method].bind(view.ctx);
+      view.ctx[method] = function (x, y) {
+        if (this.lineWidth === 12 && this.lineCap === "butt") path.push([x, y]);
+        return original(x, y);
+      };
+    }
+    const rect = view.ctx.rect.bind(view.ctx);
+    view.ctx.rect = function (...args) {
+      if (this.lineWidth === 12 && this.lineCap === "butt") clips.push(args);
+      return rect(...args);
+    };
+    view.render({ x: 0, y: 0, heading: 0, edge: "main" },
+      { closed: [1], traffic: {}, route: null, phase: "available" }, "en");
+    return { strokes, path, clips, hatch };
+  });
+  expect(result.path).toEqual([[-40, 0], [-5, 0], [5, 0], [40, 0]]);
+  expect(result.clips).toEqual([[0, -6, 35, 12], [45, -6, 35, 12]]);
+  expect(result.strokes[0]).toEqual({ color: "#1a1d1b", width: 12, dash: [] });
+  expect(result.strokes[1].color).toBe("#edc653");
+  expect(result.strokes[1].width).toBeCloseTo(1.5 / Math.SQRT2);
+  expect(result.strokes[1].dash).toEqual([]);
+  expect(result.hatch[0].yellow[0]).toBeGreaterThan(180);
+  expect(result.hatch[0].black[0]).toBeLessThan(80);
+  expect(result.hatch[0].junctionAfter).toEqual(result.hatch[0].junctionBefore);
 });
 
 test("2D congestion patterns stop at junction edges while the GPS stays continuous", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=official-buildings-1");
+    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
     const edges = [
       { id: "main", a: "a", b: "b", way: 1, kind: "residential", width: 12, length: 40, name: "Local road" },
       { id: "cross", a: "b", b: "c", way: 2, kind: "residential", width: 10, length: 30, name: "Local road" },

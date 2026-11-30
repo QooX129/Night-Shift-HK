@@ -1,21 +1,22 @@
 import * as THREE from "./vendor/three/three.module.min.js";
-import { MapView, TRANSPORT_STYLES, roadAreaLabel } from "./map.mjs?v=official-buildings-1";
+import { MapView, TRANSPORT_STYLES, roadAreaLabel } from "./map.mjs?v=closure-stripes-3";
 import { doorSide, peopleOnMap, drawHailBubble, HAIL_BUBBLE } from "./citizens.mjs?v=passenger-extras-2";
 import { en, zh } from "./i18n.mjs?v=passenger-extras-1";
 import polygonClipping from "./vendor/polygon-clipping/polygon-clipping.mjs";
-import { surfacePose, surfaceSegments, terrainHeight, isElevatedRoad, isGroundRoad, isTunnelRoad }
+import { surfacePose, surfaceSegments, terrainHeight, roadLayer, isElevatedRoad, isGroundRoad, isTunnelRoad }
   from "./elevation.mjs?v=tunnel-clearance-1";
 import { staticCollisionLines, COLLISION_LINE_WIDTH, capsuleIntervals, subtractIntervals }
-  from "./collision-lines.mjs?v=hk-streets-2";
+  from "./collision-lines.mjs?v=closure-barriers-1";
 import { roadWidth } from "./road-width.mjs";
-import { roadMarkingRanges } from "./road-markings.mjs";
+import { closureBarriers, roadMarkingRanges } from "./road-markings.mjs?v=closure-barriers-1";
 import { WORLD_SCALE } from "./world-scale.mjs";
 import { mergeStraightSegments, straightJoin } from "./straight-lines.mjs";
 import { project } from "./physics.mjs?v=tunnel-clearance-1";
-import { visualStream } from "./map-stream.mjs?v=official-buildings-1";
+import { visualStream } from "./map-stream.mjs?v=facilities-1";
 import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
+import { facilityTexture, appendFacilityFacade } from "./facility-facades.mjs";
 
-const CHASE_PITCH = Math.atan2(.6, .9);
+const CHASE_PITCH = Math.atan2(.52, .9);
 const MIN_CHASE_PITCH = Math.PI / 10;
 const MAX_CHASE_PITCH = Math.PI * .4;
 const MIN_CHASE_GRADE = Math.tan(MIN_CHASE_PITCH);
@@ -49,6 +50,13 @@ const ROAD_TINTS = {
   tertiary: "#334347", tertiary_link: "#334247", residential: "#303e40",
   living_street: "#39463e", unclassified: "#313f3f", service: "#2d393b",
 };
+// Keep surface ownership aligned with elevation.py's road_priority.
+const ROAD_PRIORITY = ["motorway", "trunk", "primary", "secondary", "tertiary",
+  "unclassified", "residential", "service"];
+function roadPriority(edge) {
+  const kind = edge.kind.replace(/_link$/, ""), rank = ROAD_PRIORITY.indexOf(kind);
+  return (rank < 0 ? ROAD_PRIORITY.length : rank) * 2 + Number(edge.kind.endsWith("_link"));
+}
 // Confirmed location from the supplied street image; dimensions use mapped road widths.
 const VERIFIED_YELLOW_BOXES = [
   { road: "Argyle Street", crossing: "Nathan Road", nodes: ["1151084860", "308473424"] },
@@ -96,6 +104,13 @@ function pointInFootprint(point, polygon) {
         && point[0] < (px - x) * (point[1] - y) / (py - y) + x) inside = !inside;
   }
   return inside;
+}
+
+function cameraInsideBuilding(view, car) {
+  if (!view.data?.backdrop) return false;
+  return view.data.backdrop.some(shape => shape.kind === "building"
+    && shape.points?.length >= 3
+    && pointInFootprint([car.x, car.y], shape.points));
 }
 
 function canopyRainCeiling(view, points) {
@@ -266,7 +281,7 @@ export class Map3DView {
       this.boundaryScene.add(this.overlays);
       this.overlayKey = null;
       this.buildMarkers();
-      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=official-buildings-8", import.meta.url), { type: "module" });
+      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=rain-ground-1", import.meta.url), { type: "module" });
       this.curbWorkerPending = Boolean(this.roadBuildTask);
       this.detailWorker.postMessage({ type: "init", map: this.data,
         edges: this.elevation ? this.groundMap.unique.filter(isSurfaceRoad)
@@ -617,6 +632,7 @@ export class Map3DView {
       return [x, height + .12, y];
     };
     const positions = [];
+    const insets = [.14, .28], halfWidth = .03;
     const strip = (a, b, c, d) => positions.push(...a, ...b, ...c, ...a, ...c, ...d);
     for (const polygon of pavement) for (const ring of polygon) {
       const segments = [], first = sample(ring[0]);
@@ -640,9 +656,9 @@ export class Map3DView {
       }
       for (let i = 0; i < segments.length; i++) {
         const { a, b, normal } = segments[i];
-        for (const inset of [.35, .65])
-          strip(vertex(a, inset - .06, normal), vertex(a, inset + .06, normal),
-            vertex(b, inset + .06, normal), vertex(b, inset - .06, normal));
+        for (const inset of insets)
+          strip(vertex(a, inset - halfWidth, normal), vertex(a, inset + halfWidth, normal),
+            vertex(b, inset + halfWidth, normal), vertex(b, inset - halfWidth, normal));
         if (i % 256 === 0) yield;
       }
       for (let i = 0; i < segments.length; i++) {
@@ -650,7 +666,7 @@ export class Map3DView {
         const [nx, ny] = segments[i].normal, [ox, oy] = segments[(i + 1) % segments.length].normal;
         const angle = Math.atan2(nx * oy - ny * ox, nx * ox + ny * oy);
         const steps = Math.abs(angle) < 1e-7 ? 0 : Math.ceil(Math.abs(angle) / (Math.PI / 24));
-        for (const inset of [.35, .65]) for (let step = 0; step < steps; step++) {
+        for (const inset of insets) for (let step = 0; step < steps; step++) {
           const normal = i => {
             if (i === 0) return [nx, ny];
             if (i === steps) return [ox, oy];
@@ -658,8 +674,8 @@ export class Map3DView {
             return [nx * Math.cos(a) - ny * Math.sin(a), nx * Math.sin(a) + ny * Math.cos(a)];
           };
           const first = normal(step), last = normal(step + 1);
-          strip(vertex(endpoint, inset - .06, first), vertex(endpoint, inset + .06, first),
-            vertex(endpoint, inset + .06, last), vertex(endpoint, inset - .06, last));
+          strip(vertex(endpoint, inset - halfWidth, first), vertex(endpoint, inset + halfWidth, first),
+            vertex(endpoint, inset + halfWidth, last), vertex(endpoint, inset - halfWidth, last));
         }
         if (i % 256 === 0) yield;
       }
@@ -670,7 +686,9 @@ export class Map3DView {
     const tiles = new Map(), nodeRadii = new Map(), elevatedNodes = new Set(), nodeSurfaces = new Map();
     const junctions = new Map();
     this.roadFadeNeighbors = new Map();
-    const edges = this.groundMap.unique, edgeOrder = new Map(edges.map((edge, i) => [edge, i]));
+    const edges = this.groundMap.unique;
+    const edgeOrder = new Map([...edges].sort((a, b) => roadPriority(a) - roadPriority(b))
+      .map((edge, i) => [edge, i]));
     const snapped = point => point.map(value => Math.round(value * 1000) / 1000);
     const footprints = new Map();
     for (const edge of edges) {
@@ -858,6 +876,19 @@ export class Map3DView {
       const tile = tiles.get(key);
       const starts = Object.fromEntries(Object.keys(tile.roadRanges).map(kind => [kind, tile[kind].length / 3]));
       const bridge = isElevatedRoad(edge), tunnel = hasTunnelShell(edge);
+      const along = ([x, y]) => ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / length;
+      const shellBlockIntervals = tunnel ? roadIndex.query(footprints.get(edge).bounds)
+        .filter(other => other !== edge && !hasTunnelShell(other))
+        .flatMap(other => polygonClipping.intersection(footprints.get(edge).polygon, footprints.get(other).polygon)
+          .map(polygon => {
+            const heightDifferences = polygon.flatMap(ring => ring.slice(0, -1).map(([x, y]) =>
+              surfacePose(this, other, { x, y }, 0).height - surfacePose(this, edge, { x, y }, 0).height));
+            if (Math.min(...heightDifferences) > WORLD_SCALE.tunnelClearance || Math.max(...heightDifferences) < 0)
+              return null;
+            const distances = polygon.flatMap(ring => ring.slice(0, -1).map(along));
+            return [Math.max(0, Math.min(...distances) - .05), Math.min(length, Math.max(...distances) + .05)];
+          }))
+        .filter(interval => interval && interval[1] > interval[0]) : [];
       const deckKind = bridge ? "elevatedDeck" : "deck";
       const tint = roadTint(edge);
       const lower = p => [p[0], p[1] - WORLD_SCALE.bridgeDeckThickness, p[2]];
@@ -873,7 +904,8 @@ export class Map3DView {
           ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / length);
         const first = Math.min(...distances), last = Math.max(...distances);
         return [first - 8, first, last, last + 8].filter(value => value > 0 && value < length);
-      }).sort((first, last) => first - last);
+      }).concat(shellBlockIntervals.flatMap(([first, last]) => [first, last]))
+        .sort((first, last) => first - last);
       const lateralBreaks = earlier.flatMap(item => item.overlap.map(p =>
         ((p[0] - a[0]) * nx + (p[1] - a[1]) * ny) / r))
         .filter(value => value > -1 + 1e-6 && value < 1 - 1e-6);
@@ -914,7 +946,10 @@ export class Map3DView {
           quad(tile.shell, al, bl, lower(bl), lower(al));
           quad(tile.shell, ar, br, lower(br), lower(ar));
         }
-        if (tunnel) {
+        const sectionMiddle = (along(start) + along(end)) / 2;
+        const shellBlocked = shellBlockIntervals.some(([first, last]) =>
+          sectionMiddle >= first && sectionMiddle <= last);
+        if (tunnel && !shellBlocked) {
           quad(tile.shell, al, bl, upper(bl), upper(al));
           quad(tile.shell, ar, br, upper(br), upper(ar));
           quad(tile.shell, upper(al), upper(ar), upper(br), upper(bl));
@@ -1021,6 +1056,23 @@ export class Map3DView {
             }
             for (const [first, last] of intervals) {
               for (let from = first * lineLength + 4; from + 3 <= last * lineLength - 4; from += 3) {
+                const start = at(from / lineLength, .8, 0), end = at((from + 3) / lineLength, .8, 0);
+                const middle = at((from + 1.5) / lineLength, .8, 0);
+                const footing = [[start[0] + nx * .035, start[2] + ny * .035],
+                  [end[0] + nx * .035, end[2] + ny * .035],
+                  [end[0] - nx * .035, end[2] - ny * .035],
+                  [start[0] - nx * .035, start[2] - ny * .035]];
+                footing.push(footing[0]);
+                const bounds = pointBounds(footing);
+                const supports = other => sameSurface(edge, other, [middle[0], middle[2]])
+                  && [start, middle, end].every(([x, height, y]) =>
+                    Math.abs(surfacePose(this, other, { x, y }, 0).height - height) <= .35);
+                const surfaces = [
+                  ...roadIndex.query(bounds).filter(supports).map(other => footprints.get(other).polygon),
+                  ...nodeIndex.query(bounds).filter(item => supports(item.edge)).map(item => caps.get(item.node)),
+                ];
+                // An offset collision boundary is not necessarily above a rendered road surface.
+                if (!surfaces.length || polygonClipping.difference([footing], ...surfaces).length) continue;
                 for (const height of [.5, 1]) quad(tile.railing,
                   at(from / lineLength, .8, height), at((from + 3) / lineLength, .8, height),
                   at((from + 3) / lineLength, .8, height + .07), at(from / lineLength, .8, height + .07));
@@ -1991,6 +2043,7 @@ export class Map3DView {
       const platform = building.userData.cityPlatform || building.userData.cityPodium;
       const material = building.userData.cityPlatform ? this.platformMaterial
         : building.name === "elevated-park" ? this.parkMaterial
+        : building.userData.cityFacility ? this.facilityMaterial
         : building.userData.cityAdvertisement ? this.advertMaterial
           : building.userData.cityLandmark ? this.landmarkMaterial : this.cityMaterial;
       const fade = this.buildingFadeMaterials?.get(material);
@@ -2132,6 +2185,14 @@ export class Map3DView {
     this.fadedAdvertMaterial.transparent = true;
     this.fadedAdvertMaterial.opacity = .12;
     this.fadedAdvertMaterial.depthWrite = false;
+    const facilityMap = facilityTexture();
+    facilityMap.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    this.resources.push(facilityMap);
+    this.facilityMaterial = new THREE.MeshBasicMaterial({ map: facilityMap, side: THREE.DoubleSide });
+    this.fadedFacilityMaterial = this.facilityMaterial.clone();
+    this.fadedFacilityMaterial.transparent = true;
+    this.fadedFacilityMaterial.opacity = .12;
+    this.fadedFacilityMaterial.depthWrite = false;
     // The full-resolution road overlay samples scene depth, including translucent roofs.
     this.roofMaterial = new THREE.MeshBasicMaterial({ color: "#9cc2c5", transparent: true,
       opacity: .48, side: THREE.DoubleSide, forceSinglePass: true });
@@ -2147,6 +2208,7 @@ export class Map3DView {
     this.buildingFadeMaterials = new Map();
     for (const [opaque, faded] of [[this.cityMaterial, this.fadedCityMaterial],
       [this.landmarkMaterial, this.fadedLandmarkMaterial], [this.advertMaterial, this.fadedAdvertMaterial],
+      [this.facilityMaterial, this.fadedFacilityMaterial],
       [this.parkMaterial, this.fadedParkMaterial],
       [this.platformMaterial, this.fadedPlatformMaterial]]) this.configureBuildingFade(opaque, faded);
     this.resources.push(this.roofMaterial, this.roofPostMaterial, this.parkMaterial, this.fadedParkMaterial);
@@ -2173,6 +2235,85 @@ export class Map3DView {
     }
     return height;
   }
+  renderedGroundHeight(x, z) {
+    const { geometry, position } = this.ground;
+    const { width, height, widthSegments, heightSegments } = geometry.parameters;
+    const u = THREE.MathUtils.clamp((x - position.x + width / 2) * widthSegments / width, 0, widthSegments);
+    const v = THREE.MathUtils.clamp((z - position.z + height / 2) * heightSegments / height, 0, heightSegments);
+    const col = Math.min(Math.floor(u), widthSegments - 1), row = Math.min(Math.floor(v), heightSegments - 1);
+    const dx = u - col, dz = v - row, a = row * (widthSegments + 1) + col, b = a + widthSegments + 1;
+    const vertices = geometry.getAttribute("position");
+    const h00 = vertices.getY(a), h10 = vertices.getY(a + 1), h01 = vertices.getY(b), h11 = vertices.getY(b + 1);
+    // Match the rendered cell's two triangles, not bilinear interpolation of the original elevation grid.
+    return position.y + (dx + dz <= 1
+      ? h00 + (h10 - h00) * dx + (h01 - h00) * dz
+      : h11 + (h01 - h11) * (1 - dx) + (h10 - h11) * (1 - dz));
+  }
+  buildingGround([left, top, right, bottom]) {
+    const { geometry, position } = this.ground;
+    const { width, height, widthSegments, heightSegments } = geometry.parameters;
+    const col = x => Math.max(0, Math.min(widthSegments, (x - position.x + width / 2) * widthSegments / width));
+    const row = y => Math.max(0, Math.min(heightSegments, (y - position.z + height / 2) * heightSegments / height));
+    const vertices = geometry.getAttribute("position");
+    // Include every terrain cell under the footprint so even long walls cannot bridge over a dip.
+    let low = Infinity;
+    for (let j = Math.floor(row(top)); j <= Math.ceil(row(bottom)); j++)
+      for (let i = Math.floor(col(left)); i <= Math.ceil(col(right)); i++)
+        low = Math.min(low, vertices.getY(j * (widthSegments + 1) + i));
+    return low + position.y;
+  }
+  buildingHeight(footprint, metadata) {
+    let height = metadata?.height ?? WORLD_SCALE.fallbackBuildingHeight;
+    if (metadata?.model || (metadata?.min_height ?? 0) !== 0
+        || !(metadata?.temporary === true || metadata?.prefabricated === true
+          || metadata?.quality === "estimated-default-18m")) return height;
+    this.underFlyoverHeights ??= new WeakMap();
+    if (this.underFlyoverHeights.has(footprint)) return this.underFlyoverHeights.get(footprint);
+    const points = footprint.points, base = metadata?.base ?? 0;
+    for (const edge of this.groundMap.roadIndex.query(pointBounds(points))) {
+      if (!isElevatedRoad(edge) || isTunnelRoad(edge)
+          || roadLayer(edge) <= (Number(metadata?.building_layer) || 0)) continue;
+      const road = roadFootprint(this, edge);
+      if (!road) continue;
+      const sample = (x, y) => {
+        // Leave 0.5 m for the estimated bridge underside, including the extrusion's 0.05 m offset.
+        height = Math.min(height, surfacePose(this, edge, { x, y }, 0).height - base - .55);
+      };
+      for (const polygon of polygonClipping.intersection([points], [road])) {
+        for (const ring of polygon) for (let i = 1; i < ring.length; i++)
+          for (const segment of surfaceSegments(this, edge, ring[i - 1], ring[i]))
+            for (const [x, y] of segment) sample(x, y);
+        const [left, top, right, bottom] = pointBounds(polygon[0]);
+        for (let x = Math.ceil(left); x <= right; x++) for (let y = Math.ceil(top); y <= bottom; y++)
+          if (pointInFootprint([x, y], polygon[0]) && !polygon.slice(1).some(hole => pointInFootprint([x, y], hole)))
+            sample(x, y);
+      }
+    }
+    height = Math.max(0, height);
+    this.underFlyoverHeights.set(footprint, height);
+    return height;
+  }
+  buildingLayerOverlaps(footprints, metadata) {
+    const layered = footprints.flatMap((footprint, i) => {
+      if (footprint.kind !== "building" || footprint.model_replaced || footprint.points.length < 3) return [];
+      const building = metadata(footprint, i), layer = Number(building?.building_layer) || 0;
+      if (building?.model || (building?.min_height ?? 0) !== 0) return [];
+      const height = this.buildingHeight(footprint, building);
+      if (height <= 0) return [];
+      return [{ footprint, building, bounds: pointBounds(footprint.points), layer,
+        order: footprint.id ?? building?.index ?? i,
+        roof: (building?.base ?? 0) + height }];
+    });
+    const index = new SpatialGrid(layered, item => item.bounds, 60), overlaps = new Map();
+    for (const { footprint, bounds: [left, top, right, bottom], layer, roof, order } of layered) {
+      const blockers = index.query([left, top, right, bottom]).filter(other =>
+        (other.roof > roof || other.roof === roof && (other.layer > layer
+          || other.layer === layer && other.order > order))
+        && left < other.bounds[2] && right > other.bounds[0] && top < other.bounds[3] && bottom > other.bounds[1]);
+      if (blockers.length) overlaps.set(footprint, blockers);
+    }
+    return overlaps;
+  }
   buildCanopy(footprint, cover, posts) {
     const points = footprint.points;
     const ring = points[0][0] === points.at(-1)[0] && points[0][1] === points.at(-1)[1]
@@ -2187,7 +2328,6 @@ export class Map3DView {
     const bounds = new THREE.Box2().setFromPoints(local);
     const { x: span, y: width } = bounds.getSize(new THREE.Vector2());
     if (span < .1 || width < .1) return;
-    const triangles = THREE.ShapeUtils.triangulateShape(local, []);
     const world = (u, v) => ({ x: u * ux - v * uz, y: u * uz + v * ux });
     const cuts = u => {
       const intersections = [];
@@ -2228,6 +2368,13 @@ export class Map3DView {
         }
       }
     }
+    const roadPolygons = roads.map(edge => roadFootprint(this, edge)).filter(Boolean);
+    const visibleFootprint = roadPolygons.length
+      ? polygonClipping.difference([ring], ...roadPolygons.map(polygon => [polygon]))
+      : [[ring]];
+    const containsVisible = ([x, z]) => visibleFootprint.some(polygon =>
+      pointInFootprint([x, z], polygon[0])
+      && !polygon.slice(1).some(hole => pointInFootprint([x, z], hole)));
     const heightAt = v => eave + Math.min(1.8, width * .14) * (1 - (2 * (v - bounds.min.y) / width - 1) ** 2);
     this.rainRoofHeightAt.set(footprint, ({ x, z }) => heightAt(z * ux - x * uz));
     const split = (a, b, c, depth) => {
@@ -2242,8 +2389,17 @@ export class Map3DView {
       split(a, ab, ca, depth - 1); split(ab, b, bc, depth - 1);
       split(ca, bc, c, depth - 1); split(ab, bc, ca, depth - 1);
     };
-    for (const [a, b, c] of triangles) split(local[a], local[b], local[c], 2);
-    if (!triangles.length) return;
+    let visibleTriangles = 0;
+    for (const polygon of visibleFootprint) {
+      const outer = polygon[0].map(([x, z]) => new THREE.Vector2(x * ux + z * uz, z * ux - x * uz));
+      const holes = polygon.slice(1).map(ring =>
+        ring.map(([x, z]) => new THREE.Vector2(x * ux + z * uz, z * ux - x * uz)));
+      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(outer, holes)) {
+        split(outer[a], outer[b], outer[c], 2);
+        visibleTriangles += 1;
+      }
+    }
+    if (!visibleTriangles) return;
     const rows = Math.max(2, Math.min(20, Math.ceil(span / 12)));
     for (let row = 0; row < rows; row++) {
       const u = bounds.min.x + span * (row + .5) / rows, limits = cuts(u);
@@ -2252,7 +2408,7 @@ export class Map3DView {
       const inset = Math.min(.5, (last - first) * .14);
       for (const v of [first + inset, last - inset]) {
         const point = world(u, v);
-        if (!contains([point.x, point.y]) || roads.some(edge =>
+        if (!containsVisible([point.x, point.y]) || roads.some(edge =>
           project(point, this.nodes[edge.a], this.nodes[edge.b]).distance <= roadWidth(this.data.driving, edge) / 2 + .4)) continue;
         const base = terrainHeight(this.elevation, point.x, point.y);
         const height = heightAt(v) - base, size = Math.min(.45, Math.max(.12, width * .05));
@@ -2266,11 +2422,13 @@ export class Map3DView {
       }
     }
   }
-  *cityGeometry(footprints) {
+  *cityGeometry(footprints, layerOverlaps) {
     const tiles = new Map();
     const cover = [], posts = [], parkPosts = [];
     const meshes = [];
     const buildingMetadata = new Map((this.elevation?.buildings || []).map(b => [b.index, b]));
+    const metadataFor = (footprint, index) => footprint.building ?? buildingMetadata.get(footprint.id ?? index);
+    layerOverlaps ??= this.buildingLayerOverlaps(footprints, metadataFor);
     const parks = (this.data.backdrop ?? footprints).filter(shape => shape.kind === "park" && Number(shape.layer) > 0);
     const parkBottoms = new Map();
     const parkBottom = park => {
@@ -2280,6 +2438,37 @@ export class Map3DView {
         this.rainSurfaceHeights.set(park, bottom + .8);
       }
       return parkBottoms.get(park);
+    };
+    const openingsFor = (points, metadata, base, minHeight, height) => {
+      const openings = [];
+      let top = minHeight;
+      // shortcut: openings use sampled road heights and estimated clearance until surveyed geometry is available.
+      for (const edge of this.groundMap.roadIndex.query(pointBounds(points))) {
+        const roadLevel = Math.max(Number(edge.layer) || 0, isElevatedRoad(edge) ? 1 : 0);
+        if (!isSurfaceRoad(edge) && (hasTunnelShell(edge) || !isElevatedRoad(edge)
+            || !(Number(metadata?.building_layer) > roadLevel))) continue;
+        const road = roadFootprint(this, edge);
+        if (!road) continue;
+        const overlap = polygonClipping.intersection([points], [road]);
+        if (!overlap.length) continue;
+        openings.push([road]);
+        for (const polygon of overlap) for (const ring of polygon) for (const [x, y] of ring)
+          top = Math.max(top, surfacePose(this, edge, { x, y }, 0).height + 5.2 - base);
+      }
+      if (Number(metadata?.building_layer) > 0 && minHeight === 0) {
+        for (const park of parks) {
+          if (base + height > parkBottom(park) + .8) continue;
+          if (!polygonClipping.intersection([points], [park.points]).length) continue;
+          openings.push([park.points]);
+          top = height;
+        }
+      }
+      return { openings, top: Math.min(height, top) };
+    };
+    const shapeFor = polygon => {
+      const shape = new THREE.Shape(polygon[0].map(([x, y]) => new THREE.Vector2(x, -y)));
+      for (const ring of polygon.slice(1)) shape.holes.push(new THREE.Path(ring.map(([x, y]) => new THREE.Vector2(x, -y))));
+      return shape;
     };
     for (const [index, footprint] of footprints.entries()) {
       if (footprint.model_replaced) continue;
@@ -2352,7 +2541,7 @@ export class Map3DView {
       const points = footprint.points;
       const cx = points.reduce((sum, p) => sum + p[0], 0) / points.length;
       const cy = points.reduce((sum, p) => sum + p[1], 0) / points.length;
-      const metadata = footprint.building ?? buildingMetadata.get(footprint.id ?? index);
+      const metadata = metadataFor(footprint, index);
       if (metadata?.visual_type !== undefined && !["building", "platform", "podium"].includes(metadata.visual_type))
         throw new Error("Invalid building visual type");
       const landmark = [65259283, 102411832].includes(metadata?.osm_way);
@@ -2363,29 +2552,51 @@ export class Map3DView {
       if ((platform || podium) && !metadata.model) throw new Error("Open platform requires prepared source geometry");
       const key = `${Math.floor(cx / 60)}:${Math.floor(cy / 60)}:${landmark}:${platform}:${podium}`;
       if (!tiles.has(key)) tiles.set(key, { landmark, platform, podium, features: [],
-        positions: [], normals: [], colors: [], uvs: [], adverts: [], advertUvs: [] });
+        triangles: new Set(), positions: [], normals: [], colors: [], uvs: [],
+        adverts: [], advertUvs: [], facilities: [], facilityUvs: [] });
       const tile = tiles.get(key);
-      tile.features.push({ start: tile.positions.length / 3, advertStart: tile.adverts.length / 3, faded: false });
+      tile.features.push({ start: tile.positions.length / 3, advertStart: tile.adverts.length / 3,
+        facilityStart: tile.facilities.length / 3, faded: false });
       const seed = Math.abs(Math.round(cx * 13 + cy * 7));
-      const height = metadata?.height ?? WORLD_SCALE.fallbackBuildingHeight;
+      let height = metadata?.height ?? WORLD_SCALE.fallbackBuildingHeight;
       const minHeight = metadata?.min_height ?? 0;
       if (minHeight >= height) throw new Error(`Building ${metadata?.osm_way ?? footprint.id} has invalid height metadata`);
+      height = this.buildingHeight(footprint, metadata);
+      if (height <= minHeight) continue;
       const base = metadata?.base ?? 0;
       const tint = BUILDING_TINTS[metadata?.building_type] ?? BUILDING_TINTS[metadata?.building_use];
       const color = platform ? new THREE.Color("#8b978c") : landmark ? new THREE.Color("#81a4ac") : tint
         ? new THREE.Color(tint).offsetHSL(0, 0, (seed % 5 - 2) * .012)
         : new THREE.Color().setHSL(0.10 + seed % 8 / 100, 0.10, 0.54 + seed % 8 / 100);
-      const appendGeometry = (geometry, offset, facadeBase) => {
+      const appendGeometry = (geometry, offset, facadeBase, omitTopCap = false) => {
         const position = geometry.getAttribute("position"), normal = geometry.getAttribute("normal");
-        for (let i = 0; i < position.count; i++) {
-          tile.positions.push(position.getX(i), position.getY(i) + offset, position.getZ(i));
-          tile.normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
-          const shade = normal.getY(i) > 0.5 ? (platform ? 1 : 0.7)
-            : 0.7 + 0.3 * Math.max(0, -normal.getX(i) * 0.5 - normal.getZ(i) * 0.8);
-          tile.colors.push(color.r * shade, color.g * shade, color.b * shade);
-          tile.uvs.push(normal.getY(i) > 0.5 ? 0.03
-            : (Math.abs(normal.getX(i)) > 0.5 ? position.getZ(i) : position.getX(i)) / WORLD_SCALE.facadeBayWidth,
-          normal.getY(i) > 0.5 ? 0.97 : (position.getY(i) - facadeBase) / WORLD_SCALE.floorHeight);
+        let top = -Infinity;
+        if (omitTopCap) for (let i = 0; i < position.count; i++) top = Math.max(top, position.getY(i));
+        for (let i = 0; i < position.count; i += 3) {
+          if (omitTopCap && normal.getY(i) > 0.5 && normal.getY(i + 1) > 0.5 && normal.getY(i + 2) > 0.5
+              && Math.abs(position.getY(i) - top) < 1e-5
+              && Math.abs(position.getY(i + 1) - top) < 1e-5
+              && Math.abs(position.getY(i + 2) - top) < 1e-5) continue;
+          const vertices = [0, 1, 2].map(j => [position.getX(i + j), position.getY(i + j) + offset,
+            position.getZ(i + j)].map(Math.fround).join(","));
+          const start = vertices[0] <= vertices[1] && vertices[0] <= vertices[2] ? 0
+            : vertices[1] <= vertices[2] ? 1 : 2;
+          // Preserve winding: opposite-facing surfaces are not duplicate draw faces.
+          const key = [vertices[start], vertices[(start + 1) % 3], vertices[(start + 2) % 3]].join("|");
+          if (tile.triangles.has(key)) continue;
+          tile.triangles.add(key);
+          for (let j = 0; j < 3; j++) {
+            const vertex = i + j;
+            tile.positions.push(position.getX(vertex), position.getY(vertex) + offset, position.getZ(vertex));
+            tile.normals.push(normal.getX(vertex), normal.getY(vertex), normal.getZ(vertex));
+            const shade = normal.getY(vertex) > 0.5 ? (platform ? 1 : 0.7)
+              : 0.7 + 0.3 * Math.max(0, -normal.getX(vertex) * 0.5 - normal.getZ(vertex) * 0.8);
+            tile.colors.push(color.r * shade, color.g * shade, color.b * shade);
+            tile.uvs.push(normal.getY(vertex) > 0.5 ? 0.03
+              : (Math.abs(normal.getX(vertex)) > 0.5 ? position.getZ(vertex) : position.getX(vertex))
+                / WORLD_SCALE.facadeBayWidth,
+            normal.getY(vertex) > 0.5 ? 0.97 : (position.getY(vertex) - facadeBase) / WORLD_SCALE.floorHeight);
+          }
         }
         geometry.dispose();
       };
@@ -2400,62 +2611,64 @@ export class Map3DView {
         yield;
         continue;
       }
-      const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, -y)));
-      const openings = [];
-      let openingTop = minHeight;
-      // shortcut: openings use sampled road heights and estimated clearance until surveyed geometry is available.
-      for (const edge of this.groundMap.roadIndex.query(pointBounds(points))) {
-        const roadLevel = Math.max(Number(edge.layer) || 0, isElevatedRoad(edge) ? 1 : 0);
-        if (!isSurfaceRoad(edge) && (hasTunnelShell(edge) || !isElevatedRoad(edge)
-            || !(Number(metadata?.building_layer) > roadLevel))) continue;
-        const road = roadFootprint(this, edge);
-        if (!road) continue;
-        const overlap = polygonClipping.intersection([points], [road]);
-        if (!overlap.length) continue;
-        openings.push([road]);
-        for (const polygon of overlap) for (const ring of polygon) for (const [x, y] of ring)
-          openingTop = Math.max(openingTop, surfacePose(this, edge, { x, y }, 0).height + 5.2 - base);
-      }
-      if (Number(metadata?.building_layer) > 0 && minHeight === 0) {
-        for (const park of parks) {
-          if (base + height > parkBottom(park) + .8) continue;
-          if (!polygonClipping.intersection([points], [park.points]).length) continue;
-          openings.push([park.points]);
-          openingTop = height;
-        }
-      }
-      openingTop = Math.min(height, openingTop);
+      const { openings, top: openingTop } = openingsFor(points, metadata, base, minHeight, height);
+      // Layer tags alone do not raise these buildings: both volumes extend down to the same terrain.
+      const blockers = (layerOverlaps.get(footprint) ?? []).flatMap(({ footprint: other, building }) => {
+        const shared = polygonClipping.intersection([points], [other.points]);
+        if (!shared.length) return [];
+        const { openings, top } = openingsFor(other.points, building, building?.base ?? 0, 0,
+          building?.height ?? WORLD_SCALE.fallbackBuildingHeight);
+        return top > 0 ? polygonClipping.difference([other.points], ...openings) : [[other.points]];
+      });
+      const shell = blockers.length ? polygonClipping.difference([points], ...blockers) : [[points]];
+      if (!shell.length) continue;
+      const hasWall = ([ax, ay], [bx, by]) => !blockers.length || shell.some(([ring]) => ring.some((a, i) => {
+        const b = ring[(i + 1) % ring.length];
+        return (a[0] !== b[0] || a[1] !== b[1]) && project({ x: ax, y: ay }, a, b).distance < .001
+          && project({ x: bx, y: by }, a, b).distance < .001;
+      }));
       const parts = [];
       if (openings.length && openingTop > minHeight) {
-        for (const polygon of polygonClipping.difference([points], ...openings)) {
-          const lower = new THREE.Shape(polygon[0].map(([x, y]) => new THREE.Vector2(x, -y)));
-          for (const ring of polygon.slice(1))
-            lower.holes.push(new THREE.Path(ring.map(([x, y]) => new THREE.Vector2(x, -y))));
-          parts.push({ shape: lower, bottom: minHeight, depth: openingTop - minHeight });
-        }
+        for (const polygon of polygonClipping.difference(shell, ...openings))
+          parts.push({ shape: shapeFor(polygon), bottom: minHeight, depth: openingTop - minHeight,
+            omitTopCap: height > openingTop });
       }
-      if (height > openingTop) parts.push({ shape, bottom: openingTop, depth: height - openingTop });
+      if (height > openingTop) {
+        const upper = openings.length
+          ? polygonClipping.difference(shell, ...openings)
+          : shell;
+        for (const polygon of upper)
+          parts.push({ shape: shapeFor(polygon), bottom: openingTop, depth: height - openingTop });
+      }
+      const floor = this.ground && minHeight === 0 ? this.buildingGround(pointBounds(points)) : null;
       for (const part of parts) {
-        const geometry = new THREE.ExtrudeGeometry(part.shape, { depth: part.depth, bevelEnabled: false, steps: 1 });
+        const foundation = floor !== null && part.bottom === 0 ? Math.min(0, floor - base - .1) : 0;
+        const geometry = new THREE.ExtrudeGeometry(part.shape, {
+          depth: part.depth - foundation, bevelEnabled: false, steps: 1,
+        });
         geometry.rotateX(-Math.PI / 2);
-        if (this.elevation?.terrain && part.bottom === 0 && Number(metadata?.building_layer ?? 0) <= 0) {
-          const position = geometry.getAttribute("position");
-          for (let i = 0; i < position.count; i++) {
-            if (Math.abs(position.getY(i)) > 1e-5) continue;
-            const x = position.getX(i), y = position.getZ(i);
-            const edges = this.groundMap.roadIndex.query([x - 20, y - 20, x + 20, y + 20]);
-            position.setY(i, Math.min(0, this.groundSurfaceHeight(x, y, edges) - base - .05));
-          }
-          geometry.computeVertexNormals();
-        }
-        appendGeometry(geometry, base + part.bottom + .05, minHeight - part.bottom);
+        appendGeometry(geometry, base + part.bottom + .05 + foundation,
+          minHeight - part.bottom - foundation, part.omitTopCap);
       }
-      if ((seed % 3 === 0 || metadata?.osm_way === 102411832) && height - openingTop >= 7) {
+      if (!platform && !podium && minHeight === 0 && openingTop < .25 && height >= 3) {
+        for (const facility of footprint.facilities ?? []) {
+          const [[ax, ay], [bx, by]] = facility.wall;
+          if (!hasWall(...facility.wall)) continue;
+          const x = (ax + bx) / 2, y = (ay + by) / 2;
+          const nearby = this.groundMap.roadIndex.query([x - 20, y - 20, x + 20, y + 20]);
+          const ground = this.elevation ? this.groundSurfaceHeight(x, y, nearby) : base;
+          const bottom = Math.min(base, ground) + .1;
+          const facadeHeight = Math.min(3.8, base + height - bottom - .2);
+          if (facadeHeight > 1) appendFacilityFacade(tile.facilities, tile.facilityUvs, facility, points, bottom, facadeHeight);
+        }
+      }
+      const hasFacilityFacades = tile.facilities.length / 3 > tile.features.at(-1).facilityStart;
+      if (!hasFacilityFacades && (seed % 3 === 0 || metadata?.osm_way === 102411832) && height - openingTop >= 7) {
         let best = null;
         for (let i = 0; i < points.length; i++) {
           const a = points[i], b = points[(i + 1) % points.length];
           const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
-          if (length < 4) continue;
+          if (length < 4 || !hasWall(a, b)) continue;
           const center = { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 };
           for (const edge of this.groundMap.roadIndex.query([center.x - 25, center.y - 25, center.x + 25, center.y + 25])) {
             if (!isSurfaceRoad(edge)) continue;
@@ -2509,6 +2722,7 @@ export class Map3DView {
       yield;
     }
     for (const tile of tiles.values()) {
+      if (!tile.positions.length) continue;
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.Float32BufferAttribute(tile.positions, 3));
       geometry.setAttribute("normal", new THREE.Float32BufferAttribute(tile.normals, 3));
@@ -2516,10 +2730,11 @@ export class Map3DView {
       geometry.setAttribute("uv", new THREE.Float32BufferAttribute(tile.uvs, 2));
       geometry.computeBoundingBox();
       geometry.computeBoundingSphere();
-      const ranges = (geometry, adverts) => tile.features.flatMap((feature, i) => {
-        const start = adverts ? feature.advertStart : feature.start;
+      const ranges = (geometry, kind) => tile.features.flatMap((feature, i) => {
+        const key = kind === "advert" ? "advertStart" : kind === "facility" ? "facilityStart" : "start";
+        const start = feature[key];
         const next = tile.features[i + 1];
-        const end = next ? (adverts ? next.advertStart : next.start) : geometry.getAttribute("position").count;
+        const end = next ? next[key] : geometry.getAttribute("position").count;
         if (end === start) return [];
         const bounds = new THREE.Box3(), point = new THREE.Vector3();
         for (let j = start; j < end; j++) bounds.expandByPoint(point.fromBufferAttribute(geometry.getAttribute("position"), j));
@@ -2531,7 +2746,7 @@ export class Map3DView {
       mesh.userData.cityLandmark = tile.landmark;
       mesh.userData.cityPlatform = tile.platform;
       mesh.userData.cityPodium = tile.podium;
-      mesh.userData.cityFadeRanges = ranges(geometry, false);
+      mesh.userData.cityFadeRanges = ranges(geometry, "building");
       this.scene.add(mesh);
       meshes.push(mesh);
       if (tile.adverts.length) {
@@ -2543,9 +2758,23 @@ export class Map3DView {
         const advert = new THREE.Mesh(advertGeometry, this.advertMaterial);
         advert.name = "city-advertisements";
         advert.userData.cityAdvertisement = true;
-        advert.userData.cityFadeRanges = ranges(advertGeometry, true);
+        advert.userData.cityFadeRanges = ranges(advertGeometry, "advert");
         this.scene.add(advert);
         meshes.push(advert);
+      }
+      if (tile.facilities.length) {
+        const facilityGeometry = new THREE.BufferGeometry();
+        facilityGeometry.setAttribute("position", new THREE.Float32BufferAttribute(tile.facilities, 3));
+        facilityGeometry.setAttribute("uv", new THREE.Float32BufferAttribute(tile.facilityUvs, 2));
+        facilityGeometry.computeBoundingBox();
+        facilityGeometry.computeBoundingSphere();
+        const facility = new THREE.Mesh(facilityGeometry, this.facilityMaterial);
+        facility.name = "city-facilities";
+        facility.userData.cityFacility = true;
+        facility.userData.cityAdvertisement = true;
+        facility.userData.cityFadeRanges = ranges(facilityGeometry, "facility");
+        this.scene.add(facility);
+        meshes.push(facility);
       }
     }
     for (const [positions, material, name] of [[posts, this.roofPostMaterial, "canopy-pillars"],
@@ -2581,13 +2810,17 @@ export class Map3DView {
         groups.get(key).push(shape);
       }
       const parks = this.data.backdrop.filter(shape => shape.kind === "park" && Number(shape.layer) > 0);
+      const layerOverlaps = this.buildingLayerOverlaps(this.data.backdrop, shape => shape.building);
       const signatureFor = shapes => {
-        const relevant = parks.filter(park => shapes.some(shape => {
+        const blockers = [...new Set(shapes.flatMap(shape => layerOverlaps.get(shape) ?? [])
+          .map(({ footprint }) => footprint))];
+        const dependencies = [...shapes, ...blockers];
+        const relevant = parks.filter(park => dependencies.some(shape => {
           if (shape.kind !== "building" || !(Number(shape.building?.building_layer) > 0)) return false;
           const a = pointBounds(shape.points), b = pointBounds(park.points);
           return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
         }));
-        return `${shapes.map(shape => shape.id).join(",")}|${relevant.map(park => park.id).join(",")}`;
+        return `${shapes.map(shape => shape.id).join(",")}|${relevant.map(park => park.id).join(",")}|${blockers.map(shape => shape.id).join(",")}`;
       };
       this.cityTask = null;
       this.cityQueue = [];
@@ -2599,7 +2832,7 @@ export class Map3DView {
         }
       }
       for (const [key, shapes] of groups) {
-        if (!this.cityGroups.has(key)) this.cityQueue.push({ key, shapes, signature: signatureFor(shapes) });
+        if (!this.cityGroups.has(key)) this.cityQueue.push({ key, shapes, signature: signatureFor(shapes), layerOverlaps });
       }
       this.cityQueue.sort((a, b) => {
         const distance = group => {
@@ -2616,7 +2849,7 @@ export class Map3DView {
       if (!this.cityTask) {
         const group = this.cityQueue.shift();
         if (!group) break;
-        this.cityTask = { ...group, generator: this.cityGeometry(group.shapes) };
+        this.cityTask = { ...group, generator: this.cityGeometry(group.shapes, group.layerOverlaps) };
       }
       const next = this.cityTask.generator.next();
       if (next.done) {
@@ -3102,6 +3335,34 @@ export class Map3DView {
     };
     return material;
   }
+  closureGeometry(edges) {
+    const positions = [], colors = [], coverage = [];
+    const yellow = new THREE.Color("#edc653"), black = new THREE.Color("#1a1d1b");
+    for (const { edge, fraction } of closureBarriers(this.data, edges)) {
+      const a = this.nodes[edge.a], b = this.nodes[edge.b];
+      const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+      if (!length) continue;
+      const width = roadWidth(this.data.driving, edge), count = Math.ceil(width / .6);
+      const centerX = a[0] + dx * fraction, centerY = a[1] + dy * fraction;
+      const vertex = (side, height, color) => {
+        const x = centerX - dy / length * side, y = centerY + dx / length * side;
+        positions.push(x, surfacePose(this, edge, { x, y }, 0).height + height, y);
+        colors.push(color.r, color.g, color.b);
+        coverage.push(1, 1, 1);
+      };
+      for (let i = 0; i < count; i++) {
+        const left = -width / 2 + width * i / count, right = -width / 2 + width * (i + 1) / count;
+        const color = i % 2 ? black : yellow;
+        vertex(left, .45, color); vertex(right, .45, color); vertex(right, 1.15, color);
+        vertex(left, .45, color); vertex(right, 1.15, color); vertex(left, 1.15, color);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+    geometry.setAttribute("boundaryCoord", new THREE.Float32BufferAttribute(coverage, 3));
+    return geometry;
+  }
   updateOverlays(state, approach, previewExit) {
     this.overlayLayers ??= new Map();
     const suffixOffset = (original, ids) => {
@@ -3118,7 +3379,9 @@ export class Map3DView {
         this.overlayLayers.delete(name);
       }
       if (!geometry) return;
-      const mesh = new THREE.Mesh(geometry, name === "traffic" ? this.trafficMaterial(color) : this.smoothLineMaterial(color));
+      const material = name === "traffic" ? this.trafficMaterial(color) : this.smoothLineMaterial(color);
+      if (name === "closed") material.vertexColors = true;
+      const mesh = new THREE.Mesh(geometry, material);
       mesh.renderOrder = Math.round(height * 100);
       this.overlays.add(mesh);
       this.overlayLayers.set(name, { key: JSON.stringify([ids, color]), ids: [...ids], color, mesh });
@@ -3178,11 +3441,19 @@ export class Map3DView {
       }
       const edges = ids.map(id => this.edges.get(id));
       replaceLayer(name, ids, color, height, ids.length
-        ? name === "traffic" ? this.trafficGeometry(edges, height) : this.ribbonGeometry(edges, width, height)
+        ? name === "traffic" ? this.trafficGeometry(edges, height)
+          : name === "closed" ? this.closureGeometry(edges) : this.ribbonGeometry(edges, width, height)
         : null);
     };
     const closed = new Set(state.closed);
-    updateLayer("closed", [...this.edges.values()].filter(e => closed.has(e.way)).map(e => e.id), "#ed8879", 3, 0.12);
+    const seenClosed = new Set();
+    const closedEdges = [...this.edges.values()].filter(edge => {
+      const key = `${edge.way}:${[edge.a, edge.b].sort().join(":")}`;
+      if (!closed.has(edge.way) || seenClosed.has(key)) return false;
+      seenClosed.add(key);
+      return true;
+    });
+    updateLayer("closed", closedEdges.map(edge => edge.id), "#ffffff", 0, 0.12);
     const seenTraffic = new Set();
     const traffic = [...this.edges.values()].filter(edge => {
       if (closed.has(edge.way) || !state.traffic[edge.way]) return false;
@@ -3383,7 +3654,9 @@ export class Map3DView {
   rainFootprintHeight(footprint, x, z) {
     if (footprint.kind === "building") {
       const metadata = footprint.building ?? this.rainBuildingMetadata.get(footprint.id);
-      return (metadata?.base ?? 0) + (metadata?.height ?? WORLD_SCALE.fallbackBuildingHeight) + .05;
+      const height = this.buildingHeight(footprint, metadata);
+      return height > (metadata?.min_height ?? 0) ? (metadata?.base ?? 0) + height + .05
+        : terrainHeight(this.elevation, x, z);
     }
     if (footprint.kind === "roof") {
       const heightAt = this.rainRoofHeightAt.get(footprint);
@@ -3401,9 +3674,9 @@ export class Map3DView {
     }
     return height;
   }
-  rainSurfaceAt(x, z) {
+  rainGroundSurfaceAt(x, z) {
     if (!this.groundMap.roadIndex) this.groundMap.spatialIndexes();
-    let surface = { kind: "ground", height: terrainHeight(this.elevation, x, z), road: null, footprint: null };
+    let surface = { kind: "ground", height: this.renderedGroundHeight(x, z), road: null, footprint: null };
     for (const edge of this.groundMap.roadIndex.query([x - 2, z - 2, x + 2, z + 2])) {
       if (hasTunnelShell(edge)) continue;
       const closest = project({ x, y: z }, this.nodes[edge.a], this.nodes[edge.b]);
@@ -3411,7 +3684,10 @@ export class Map3DView {
       const height = surfacePose(this, edge, { x, y: z }, 0).height;
       if (height > surface.height) surface = { kind: "road", height, road: edge, footprint: null };
     }
-    return this.rainCoverAt(x, z, surface);
+    return surface;
+  }
+  rainSurfaceAt(x, z) {
+    return this.rainCoverAt(x, z, this.rainGroundSurfaceAt(x, z));
   }
   rainCoverAt(x, z, surface) {
     for (const footprint of this.rippleBlockedFootprintIndex.query([x, z, x, z])) {
@@ -3552,23 +3828,22 @@ export class Map3DView {
       const centerZ = ripple.active ? ripple.z : 0;
       const firstVertex = vertices;
       vertices += RAIN_RIPPLE_SEGMENTS * 2;
-      for (let segment = 0; segment < RAIN_RIPPLE_SEGMENTS; segment++) {
+      const footprint = ripple.surface?.footprint;
+      const ring = Array.from({ length: RAIN_RIPPLE_SEGMENTS }, (_, segment) => {
         const angle = segment * Math.PI * 2 / RAIN_RIPPLE_SEGMENTS;
-        const nextAngle = (segment + 1) * Math.PI * 2 / RAIN_RIPPLE_SEGMENTS;
-        const points = [angle, nextAngle].map(theta => ({
-          x: centerX + Math.cos(theta) * radius,
-          z: centerZ + Math.sin(theta) * radius,
-        }));
-        const footprint = ripple.active ? ripple.surface?.footprint : null;
+        const x = centerX + Math.cos(angle) * radius, z = centerZ + Math.sin(angle) * radius;
+        const height = footprint?.kind === "roof"
+          ? this.rainRoofHeightAt.get(footprint)?.({ x, z }) ?? ripple.height
+          : footprint ? ripple.height : this.rainGroundSurfaceAt(x, z).height;
+        return { x, z, height };
+      });
+      for (let segment = 0; segment < RAIN_RIPPLE_SEGMENTS; segment++) {
+        const points = [ring[segment], ring[(segment + 1) % RAIN_RIPPLE_SEGMENTS]];
         const midpoint = { x: (points[0].x + points[1].x) / 2, z: (points[0].z + points[1].z) / 2 };
         const segmentVisible = !footprint || [...points, midpoint].every(point =>
           pointInFootprint([point.x, point.z], footprint.points));
         for (const [endpoint, point] of points.entries()) {
-          const height = !ripple.active || !segmentVisible ? 0 : ripple.road
-            ? surfacePose(this, ripple.road, { x: point.x, y: point.z }, 0).height
-            : footprint?.kind === "roof"
-              ? this.rainRoofHeightAt.get(footprint)?.(point) ?? ripple.height
-              : footprint ? ripple.height : terrainHeight(this.elevation, point.x, point.z);
+          const height = segmentVisible ? point.height : 0;
           const vertex = firstVertex + segment * 2 + endpoint;
           position.setXYZ(vertex, ripple.active ? point.x : 0,
             ripple.active && segmentVisible ? height + .08 : 0,
@@ -3591,7 +3866,10 @@ export class Map3DView {
     const now = document.timeline?.currentTime ?? performance.now();
     const dt = this.lastRender ? Math.min((now - this.lastRender) / 1000, 0.1) : 1;
     this.updateCameraHeading(car.heading, dt);
-    if (!this.cameraDrag) {
+    const edge = this.edges.get(car.edge);
+    const insideInterior = cameraInsideBuilding(this, car)
+      || (edge?.kind === "service" && edge.restricted && hasTunnelShell(edge));
+    if (!this.cameraDrag && !insideInterior) {
       const remaining = this.reducedMotion ? 0 : Math.exp(-5 * dt);
       this.orbitYaw *= remaining;
       this.orbitPitch = CHASE_PITCH + (this.orbitPitch - CHASE_PITCH) * remaining;
@@ -3630,15 +3908,16 @@ export class Map3DView {
     const distance = Math.min(150 * 5 / 7, DEFAULT_CHASE_DISTANCE * 1.65 / this.zoom) * this.chaseDistanceScale;
     const target = position.clone();
     target.y = pose.height + 1;
-    const inTunnel = this.elevation && hasTunnelShell(this.edges.get(car.edge));
+    const inTunnel = this.elevation && hasTunnelShell(edge);
+    const tunnelCameraLimited = inTunnel && !insideInterior;
     const heading = this.cameraHeading + this.orbitYaw;
-    const radius = inTunnel ? Math.min(5.9, 3.3 / Math.sin(this.orbitPitch)) : distance * Math.hypot(.9, .6);
+    const radius = tunnelCameraLimited ? Math.min(5.9, 3.3 / Math.sin(this.orbitPitch)) : distance * Math.hypot(.9, .6);
     const rise = radius * Math.sin(this.orbitPitch);
     const horizontal = Math.min(radius * Math.cos(this.orbitPitch),
-      inTunnel ? (rise - 1.4) / MIN_CHASE_GRADE : Infinity);
+      tunnelCameraLimited ? (rise - 1.4) / MIN_CHASE_GRADE : Infinity);
     const eye = new THREE.Vector3(position.x - Math.cos(heading) * horizontal,
       position.y + rise, position.z - Math.sin(heading) * horizontal);
-    if (inTunnel && !this.overview) target.set(position.x, position.y + 1.4, position.z);
+    if (tunnelCameraLimited && !this.overview) target.set(position.x, position.y + 1.4, position.z);
     if (this.elevation) {
       this.ground.material.transparent = Boolean(inTunnel && !this.overview);
       this.ground.material.opacity = inTunnel && !this.overview ? .08 : 1;
@@ -3676,7 +3955,7 @@ export class Map3DView {
     this.chaseCameraSmoothed = smoothCamera && !this.overview;
     this.lens.position.lerp(eye, smoothCamera ? positionEase : 1);
     this.lookAt.lerp(target, this.overview && smoothCamera ? targetEase : 1);
-    if (!this.overview && !inTunnel) {
+    if (!this.overview && !inTunnel && !insideInterior) {
       const eye = this.lens.position;
       eye.y = Math.max(eye.y, this.lookAt.y + Math.hypot(eye.x - this.lookAt.x, eye.z - this.lookAt.z) * MIN_CHASE_GRADE);
     }
@@ -3765,7 +4044,6 @@ export class Map3DView {
         }
       }
     }
-    const edge = this.edges.get(car.edge);
     const segment = edge && this.nodes[edge.a] && this.nodes[edge.b]
       ? [this.nodes[edge.a], this.nodes[edge.b]] : [[car.x, car.y], [car.x, car.y]];
     const labels = this.mapLabelIndex?.query(pointBounds(segment)) ?? this.data.mapLabels;

@@ -1,5 +1,5 @@
-import { Map3DView } from "./map3d.mjs?v=official-buildings-8";
-import { MapView } from "./map.mjs?v=official-buildings-1";
+import { Map3DView } from "./map3d.mjs?v=rain-ground-1";
+import { MapView } from "./map.mjs?v=closure-stripes-3";
 
 let view;
 let revision = 0;

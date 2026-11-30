@@ -2,6 +2,7 @@ import { surfacePose, slopeSpeedLimit } from "./elevation.mjs?v=tunnel-clearance
 import { roadWidth } from "./road-width.mjs";
 import { colliderSegments } from "./straight-lines.mjs";
 import { pointInBay, taxiQueueClear } from "./taxi-bays.mjs";
+import { closureBarriers } from "./road-markings.mjs?v=closure-barriers-1";
 
 export function angleDifference(a, b) {
   return Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -25,6 +26,7 @@ export function project(point, a, b) {
 
 export class RoadNetwork {
   constructor(data) {
+    this.data = data;
     this.nodes = data.nodes;
     this.elevation = data.elevation;
     this.edges = new Map(data.edges.map(e => [e.id, e]));
@@ -60,6 +62,67 @@ export class RoadNetwork {
         <= this.driving.taxi_length + this.driving.taxi_width + .3
       && Math.abs(height - surfacePose(this, this.edges.get(taxi.edge), point, heading).height) <= .35);
     return taxiQueueClear(point, heading, taxis, this.driving);
+  }
+  closureBarriers(closed) {
+    const key = [...closed].sort().join(",");
+    if (this.closureKey === key) return this.closureLines;
+    this.closureKey = key;
+    const seen = new Set();
+    const edges = [...this.edges.values()].filter(edge => {
+      const id = `${edge.way}:${[edge.a, edge.b].sort().join(":")}`;
+      if (!closed.has(edge.way) || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+    this.closureLines = closureBarriers(this.data, edges).map(({ edge, fraction, direction }) => {
+      const a = this.nodes[edge.a], b = this.nodes[edge.b];
+      const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+      const x = a[0] + dx * fraction, y = a[1] + dy * fraction;
+      const nx = dx / length, ny = dy / length, half = roadWidth(this.driving, edge) / 2;
+      return { edge, x, y, nx: nx * direction, ny: ny * direction,
+        a: [x - ny * half, y + nx * half], b: [x + ny * half, y - nx * half] };
+    });
+    return this.closureLines;
+  }
+  closureBlocked(old, point, heading, previous, barriers, oldHeading = heading) {
+    const halfLength = (this.driving.taxi_length ?? this.driving.taxi_radius * 2) / 2;
+    const halfWidth = (this.driving.taxi_width ?? this.driving.taxi_radius * 2) / 2;
+    const intersects = (position, angle, barrier) => {
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const local = ([x, y]) => [(x - position.x) * cos + (y - position.y) * sin,
+        -(x - position.x) * sin + (y - position.y) * cos];
+      const a = local(barrier.a), b = local(barrier.b);
+      let first = 0, last = 1;
+      for (const [axis, half] of [[0, halfLength], [1, halfWidth]]) {
+        const delta = b[axis] - a[axis];
+        if (Math.abs(delta) < 1e-10) {
+          if (Math.abs(a[axis]) >= half) return false;
+        } else {
+          const t1 = (-half - a[axis]) / delta, t2 = (half - a[axis]) / delta;
+          first = Math.max(first, Math.min(t1, t2));
+          last = Math.min(last, Math.max(t1, t2));
+          if (first >= last) return false;
+        }
+      }
+      return true;
+    };
+    for (const barrier of barriers) {
+      if (barrier.edge.way === previous.way) continue;
+      if (Math.hypot(point.x - barrier.x, point.y - barrier.y)
+          > roadWidth(this.driving, barrier.edge) / 2 + Math.hypot(halfLength, halfWidth)) continue;
+      if (this.elevation && Math.abs(surfacePose(this, previous, point, heading).height
+          - surfacePose(this, barrier.edge, point, heading).height) > .35) continue;
+      if (!intersects(point, heading, barrier)) continue;
+      const front = (position, angle) => (position.x - barrier.x) * barrier.nx
+        + (position.y - barrier.y) * barrier.ny
+        + halfLength * Math.abs(Math.cos(angle) * barrier.nx + Math.sin(angle) * barrier.ny)
+        + halfWidth * Math.abs(-Math.sin(angle) * barrier.nx + Math.cos(angle) * barrier.ny);
+      const before = front(old, oldHeading), after = front(point, heading);
+      if (oldHeading !== heading && intersects(old, oldHeading, barrier)) continue;
+      const oldCenter = (old.x - barrier.x) * barrier.nx + (old.y - barrier.y) * barrier.ny;
+      if (after > before + 1e-8 || (!intersects(old, oldHeading, barrier) && oldCenter <= 0)) return true;
+    }
+    return false;
   }
   bodyFits(point, heading, previous, padding = 0, allowance = 0) {
     if (!this.driving.taxi_length) return true;
@@ -180,6 +243,7 @@ export class RoadNetwork {
       && Math.cos(heading - this.angle(previous)) > 0.35;
     const allowance = this.driving.taxi_length ? this.penetration(old, heading, previous) : 0;
     const desiredFits = this.driving.taxi_length && this.bodyFits(desired, heading, previous, 0, allowance);
+    const barriers = closed.size ? this.closureBarriers(closed) : [];
     let best = null, sawClosed = false;
     const consider = (point, spacing = 0.4) => {
       if (!inBounds(point)) return;
@@ -192,6 +256,10 @@ export class RoadNetwork {
         const sample = { x: old.x + (point.x - old.x) * i / steps,
           y: old.y + (point.y - old.y) * i / steps };
         if (!this.queueClear(sample, heading, current)) return;
+        if (this.closureBlocked(cursor, sample, heading, current, barriers)) {
+          sawClosed = true;
+          return;
+        }
         const tolerance = this.driving.taxi_length ? this.penetration(cursor, heading, current) : 0;
         match = this.match(sample, heading, current, selectedExit, selectedJunction, tolerance, blockedWays);
         if (!match) {
@@ -386,6 +454,7 @@ export function stepCar(car, input, dt, {
     car.steeringElapsed = to;
   }
   const previous = roads?.edges.get(car.edge);
+  const previousHeading = car.heading;
   if (Math.abs(car.speed) > 0.05) {
     let manualSteering = steeringTravel * steeringSensitivity * car.grip
       * Math.max(-1, Math.min(1, car.speed / 3));
@@ -427,6 +496,18 @@ export function stepCar(car, input, dt, {
     car.heading += yaw;
     slip -= yaw;
     car.driftEntry = direction * next;
+  }
+  if (roads && closed.size && car.heading !== previousHeading) {
+    const barriers = roads.closureBarriers(closed);
+    const change = angleDifference(car.heading, previousHeading);
+    const steps = Math.max(1, Math.ceil(Math.abs(change) / .02));
+    for (let i = 1; i <= steps; i++) {
+      const before = previousHeading + change * (i - 1) / steps, after = previousHeading + change * i / steps;
+      if (roads.closureBlocked(car, car, after, previous, barriers, before)) {
+        car.heading = before;
+        break;
+      }
+    }
   }
   const lateralSpeed = car.speed * Math.abs(Math.sin(slip));
   car.slip = car.driftEntry || lateralSpeed >= .25 ? slip : 0;

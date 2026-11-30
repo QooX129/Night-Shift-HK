@@ -18,6 +18,27 @@ The preparation scripts are included with the project as <code>tools/prepare_map
 <code>tools/prepare_places.py</code> and <code>tools/prepare_transport.py</code>.</p>
 <p>本遊戲的道路、目的地、建築物及公園資料來自 OpenStreetMap，並經過處理。
 經處理的區域資料庫亦以 ODbL 1.0 提供。你可以使用以上連結下載原始資料及經處理的資料庫。</p>
+<h2>Facility facades / 設施外牆</h2>
+<p>Facility locations and brand/name classification are derived from a separate bounded
+OpenStreetMap snapshot (22.304–22.324°N, 114.161–114.178°E;
+OSM timestamp 2026-07-15T15:22:01Z), © OpenStreetMap contributors, under ODbL 1.0.
+Download the <a href="/api/facility-source" download="facility-source.osm.json">original facility OSM extract</a>
+or <a href="/api/facilities" download="facilities.json">derived facade package</a>.
+This supplemental extract is not included in <code>/api/source</code>.
+Rebuild offline with <code>python -m tools.prepare_facilities</code>.
+Facade associations and 0.5–6 m wall segments are estimates, not surveyed storefronts.
+Overlapping attachments are omitted deterministically, preferring mapped Circle K and
+7-Eleven features; omitted counts are recorded in the package. Buildings and driving
+geometry are unchanged. Untagged indoor/access/floor details cannot be inferred.</p>
+<h2>Sound recordings / 音效素材</h2>
+<p>Engine: <a href="https://opengameart.org/content/car-engine-loop-96khz-4s">Car Engine Loop 96kHz, 4s</a>
+by qubodup, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>;
+crossfaded and playback pitch adjusted. Skid: <a href="https://opengameart.org/content/car-tire-squeal-skid-loop">Car tire squeal skid loop</a>
+by qubodup, CC BY 3.0; loop crossfaded during playback.
+Rain: <a href="https://opengameart.org/content/rain-on-window-loop">Rain on Window Loop</a>
+by alxl, CC0; filtered, reduced and crossfaded. Parking brake:
+<a href="https://opengameart.org/content/car-sound-effects-pack-low-quality">Car Sound Effects Pack</a>, CC0;
+converted to WAV. Other effects are synthesized.</p>
 <h2>Not a real navigation service / 並非實際導航服務</h2>
 <p>The experimental 3D renderer uses locally packaged Three.js under the
 <a href="/vendor/three/LICENSE">MIT licence</a>. Building footprints come from

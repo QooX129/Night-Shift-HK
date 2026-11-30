@@ -51,6 +51,16 @@ class ElevationTests(unittest.TestCase):
         self.assertEqual(metadata[102411832]["building_use"], tags[102411832]["shop"])
         self.assertEqual(metadata[26379391]["building_layer"], tags[26379391]["layer"])
 
+    def test_under_flyover_site_office_preserves_temporary_and_prefabricated_tags(self):
+        source = json.loads((ROOT / "data/source.osm.json").read_text())
+        elevation = json.loads((ROOT / "data/elevation.json").read_text())
+        tags = next(item["tags"] for item in source["elements"]
+                    if item["type"] == "way" and item["id"] == 640289316)
+        building = next(item for item in elevation["buildings"] if item["osm_way"] == 640289316)
+        self.assertEqual(building["temporary"], tags.get("temporary") == "yes")
+        self.assertEqual(building["prefabricated"], tags.get("building:prefabricated") == "yes")
+        self.assertEqual(building["height"], 6.4)
+
     def test_road_lane_and_surface_tags_reach_the_render_dataset(self):
         source = json.loads((ROOT / "data/source.osm.json").read_text())
         district = json.loads((ROOT / "data/district.json").read_text())

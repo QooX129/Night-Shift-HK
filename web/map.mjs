@@ -1,10 +1,10 @@
 import { doorSide, peopleOnMap, drawHailBubble, drawCitizen, HAIL_BUBBLE } from "./citizens.mjs?v=passenger-extras-2";
 import { en, zh } from "./i18n.mjs?v=passenger-extras-1";
-import { staticCollisionLines, COLLISION_LINE_WIDTH } from "./collision-lines.mjs?v=hk-streets-2";
+import { staticCollisionLines, COLLISION_LINE_WIDTH } from "./collision-lines.mjs?v=closure-barriers-1";
 import { roadWidth } from "./road-width.mjs";
-import { roadMarkingRanges } from "./road-markings.mjs";
+import { roadMarkingRanges } from "./road-markings.mjs?v=closure-barriers-1";
 import { WORLD_SCALE } from "./world-scale.mjs";
-import { visualStream } from "./map-stream.mjs?v=official-buildings-1";
+import { visualStream } from "./map-stream.mjs?v=facilities-1";
 import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
 import { roadLayer, isElevatedRoad, isTunnelRoad } from "./elevation.mjs?v=tunnel-clearance-1";
 
@@ -415,8 +415,30 @@ export class MapView {
       for (const e of this.unique) {
         if (!closed.has(e.way) && !state.traffic[e.way]) continue;
         if (closed.has(e.way)) {
-          c.strokeStyle = "#ed8879"; c.lineWidth = 5 / Math.max(zoom, 0.8);
-          c.beginPath(); this.roadPath(c, e); c.stroke();
+          const a = this.data.nodes[e.a], b = this.data.nodes[e.b];
+          const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+          if (!length) continue;
+          const width = roadWidth(this.data.driving, e), halfWidth = width / 2;
+          const ranges = roadMarkingRanges(this.data, e);
+          c.save(); c.lineCap = "butt"; c.lineWidth = width;
+          c.beginPath();
+          for (const [first, last] of ranges) {
+            c.moveTo(a[0] + dx * first, a[1] + dy * first);
+            c.lineTo(a[0] + dx * last, a[1] + dy * last);
+          }
+          c.strokeStyle = "#1a1d1b"; c.stroke();
+          c.translate(...a); c.rotate(Math.atan2(dy, dx));
+          c.beginPath();
+          for (const [first, last] of ranges) c.rect(length * first, -halfWidth, length * (last - first), width);
+          c.clip();
+          c.strokeStyle = "#edc653"; c.lineWidth = 1.5 / Math.SQRT2; c.beginPath();
+          const extent = halfWidth + 2;
+          for (let distance = -extent; distance < length + extent; distance += 3) {
+            c.moveTo(distance - extent, -extent);
+            c.lineTo(distance + extent, extent);
+          }
+          c.stroke();
+          c.restore();
           continue;
         }
         const a = this.data.nodes[e.a], b = this.data.nodes[e.b];

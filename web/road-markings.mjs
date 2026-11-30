@@ -1,5 +1,5 @@
 import { isElevatedRoad, isTunnelRoad, roadLayer, surfacePose } from "./elevation.mjs?v=tunnel-clearance-1";
-import { subtractIntervals } from "./collision-lines.mjs?v=hk-streets-2";
+import { subtractIntervals } from "./intervals.mjs";
 import { roadWidth } from "./road-width.mjs";
 import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
 
@@ -83,4 +83,24 @@ export function roadMarkingRanges(data, edge) {
   }
   cache.ranges.set(edge, ranges);
   return ranges;
+}
+
+export function closureBarriers(data, edges) {
+  const connections = new Map();
+  const ranges = new Map(edges.map(edge => [edge, roadMarkingRanges(data, edge)]));
+  for (const edge of edges) for (const node of [edge.a, edge.b]) {
+    const key = `${edge.way}:${node}`;
+    if (!connections.has(key)) connections.set(key, []);
+    connections.get(key).push(edge);
+  }
+  const barriers = [];
+  for (const edge of edges) for (const [first, last] of ranges.get(edge)) {
+    for (const [fraction, direction] of [[first, 1], [last, -1]]) {
+      const node = fraction === 0 ? edge.a : fraction === 1 ? edge.b : null;
+      if (node && connections.get(`${edge.way}:${node}`).some(other => other !== edge
+          && ranges.get(other).some(([start, end]) => other.a === node ? start === 0 : end === 1))) continue;
+      barriers.push({ edge, fraction, direction });
+    }
+  }
+  return barriers;
 }

@@ -88,6 +88,7 @@
     <div id="view-error" class="view-error panel" role="alert" hidden></div>
     <div id="map-stream-error" class="view-error panel" role="alert" hidden></div>
     <div id="settings-notice" class="settings-notice" role="alert" aria-live="assertive" hidden></div>
+    <div id="sound-notice" class="settings-notice" role="alert" aria-live="assertive" data-i18n="soundError" hidden></div>
     <div class="district-label">九龍 <span>KOWLOON</span></div>
     <div id="road-notices" class="road-notices">
       <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
@@ -202,6 +203,7 @@
       <button id="settings-tab-controls" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settings-controls" data-category="controls" data-i18n="settingsControls">Controls</button>
       <button id="settings-tab-interface" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settings-interface" data-category="interface" data-i18n="settingsInterface">Interface</button>
       <button id="settings-tab-language" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settings-language" data-category="language" data-i18n="settingsLanguage">Language</button>
+      <button id="settings-tab-sound" type="button" class="settings-tab" role="tab" aria-selected="false" aria-controls="settings-sound" data-category="sound" data-i18n="settingsSound">Sound</button>
     </nav>
     <div class="settings-content">
       <section id="settings-display" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-display" data-panel="display">
@@ -272,6 +274,20 @@
           </select>
         </label>
       </section>
+      <section id="settings-sound" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-sound" data-panel="sound" hidden>
+        <label class="setting-row range-setting" for="setting-master-volume"><span data-i18n="masterVolume">Master</span><output for="setting-master-volume"></output>
+          <input id="setting-master-volume" data-setting="masterVolume" type="range" min="0" max="100" step="5">
+        </label>
+        <label class="setting-row range-setting" for="setting-sfx-volume"><span data-i18n="sfxVolume">SFX</span><output for="setting-sfx-volume"></output>
+          <input id="setting-sfx-volume" data-setting="sfxVolume" type="range" min="0" max="100" step="5">
+        </label>
+        <label class="setting-row range-setting" for="setting-notice-volume"><span data-i18n="noticeVolume">Notice</span><output for="setting-notice-volume"></output>
+          <input id="setting-notice-volume" data-setting="noticeVolume" type="range" min="0" max="100" step="5">
+        </label>
+        <label class="setting-row range-setting" for="setting-ambience-volume"><span data-i18n="ambienceVolume">Ambience</span><output for="setting-ambience-volume"></output>
+          <input id="setting-ambience-volume" data-setting="ambienceVolume" type="range" min="0" max="100" step="5">
+        </label>
+      </section>
       <div id="settings-message" class="settings-message" role="status" aria-live="polite" hidden></div>
       <footer class="settings-footer"><button id="settings-reset" class="secondary" data-i18n="settingsReset">Reset category</button></footer>
     </div>
@@ -292,6 +308,6 @@
     <button id="error-close" class="secondary" data-i18n="dismiss">Dismiss and stay paused</button>
     <button id="restart" class="text-button" data-i18n="restart">Start a new shift (lose progress)</button>
   </dialog>
-  <script type="module" src="/app.mjs?v=recovery-fuel-1"></script>
+  <script type="module" src="/app.mjs?v=sound-7"></script>
 </body>
 </html>

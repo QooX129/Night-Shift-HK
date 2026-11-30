@@ -691,6 +691,50 @@ test("head-on closure contact blocks entry without disabling steering or reverse
   assert.equal(roads.edges.get(car.edge).way, 1);
 });
 
+test("the taxi body stops before the visible barrier at a closed junction exit", () => {
+  const roads = network({ body: true }), car = carAt(60);
+  car.speed = 8;
+  for (let i = 0; i < 60; i++) stepCar(car, { gas: true }, 1 / 60, { roads, closed: new Set([2]) });
+  assert.ok(car.x + roads.driving.taxi_length / 2 <= 65 + 1e-6,
+    `taxi front ${car.x + roads.driving.taxi_length / 2} crossed the barrier at x=65`);
+});
+
+test("closure barriers stop reversing entry but leave the crossing road clear", () => {
+  const roads = network({ body: true }), closed = new Set([2]);
+  const reverse = { ...carAt(60), heading: Math.PI, speed: -4 };
+  for (let i = 0; i < 120; i++) stepCar(reverse, { brake: true }, 1 / 60, { roads, closed });
+  assert.ok(reverse.x + roads.driving.taxi_length / 2 <= 65 + 1e-6);
+  const crossing = { ...carAt(60, 25), edge: "bd", heading: -Math.PI / 2, speed: 5 };
+  for (let i = 0; i < 90; i++) stepCar(crossing, { gas: true }, 1 / 60, { roads, closed });
+  assert.ok(crossing.y < 15, "the open crossing remains driveable");
+});
+
+test("rotating a taxi into a closure barrier is blocked", () => {
+  const roads = network({ body: true }), closed = new Set([2]), edge = roads.edges.get("ab");
+  const barriers = roads.closureBarriers(closed), car = { x: 63.5, y: 0 };
+  assert.equal(roads.closureBlocked(car, car, 0, edge, barriers, Math.PI / 2), true);
+  assert.equal(roads.closureBlocked(car, car, Math.PI / 2, edge, barriers, 0), false);
+  const turning = { ...carAt(63.5), heading: Math.PI / 2, speed: 2 };
+  for (let i = 0; i < 15; i++) stepCar(turning, { left: true }, 1 / 60, { roads, closed });
+  const front = Math.abs(Math.cos(turning.heading)) * roads.driving.taxi_length / 2
+    + Math.abs(Math.sin(turning.heading)) * roads.driving.taxi_width / 2;
+  assert.ok(turning.x + front <= 65 + 1e-6);
+});
+
+test("closure barriers do not obstruct roads at a different elevation", () => {
+  const nodes = { a: [0, 0], b: [100, 0], c: [60, 0], d: [100, 0] };
+  const edges = [
+    { id: "open", a: "a", b: "b", way: 1, kind: "residential" },
+    { id: "closed", a: "c", b: "d", way: 2, kind: "residential" },
+  ];
+  const data = { nodes, edges, bounds: [-10, -10, 110, 10], driving: network({ body: true }).driving,
+    elevation: { node_heights: { a: 10, b: 10, c: 0, d: 0 } } };
+  const roads = new RoadNetwork(data), barriers = roads.closureBarriers(new Set([2]));
+  assert.equal(roads.closureBlocked({ x: 57, y: 0 }, { x: 58, y: 0 }, 0, edges[0], barriers), false);
+  roads.elevation.node_heights.a = roads.elevation.node_heights.b = 0;
+  assert.equal(roads.closureBlocked({ x: 57, y: 0 }, { x: 58, y: 0 }, 0, edges[0], barriers), true);
+});
+
 test("closures block entry but a taxi already on a newly closed way can drive out", () => {
   const roads = network({ body: true }), car = carAt(20);
   const closed = new Set([1]);

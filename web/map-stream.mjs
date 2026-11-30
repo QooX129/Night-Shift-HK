@@ -11,6 +11,14 @@ function validModel(model) {
     && indices.every(i => Number.isInteger(i) && i >= 0 && i < positions.length / 3);
 }
 
+function validFacilities(facilities) {
+  return facilities === undefined || Array.isArray(facilities) && facilities.every(facility =>
+    typeof facility.id === "string" && typeof facility.kind === "string"
+    && Array.isArray(facility.wall) && facility.wall.length === 2
+    && facility.wall.every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite))
+    && Math.hypot(facility.wall[0][0] - facility.wall[1][0], facility.wall[0][1] - facility.wall[1][1]) >= .5);
+}
+
 export class VisualStream {
   constructor(data, { fetcher = (...args) => fetch(...args), onError = error => console.error(error), onRecovery = () => {} } = {}) {
     this.data = data;
@@ -89,7 +97,7 @@ export class VisualStream {
       if (!chunk.backdrop.every(shape => Number.isInteger(shape.id)
           && ["building", "park", "roof"].includes(shape.kind) && Array.isArray(shape.points) && shape.points.length >= 3
           && shape.points.every(point => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite))
-          && validModel(shape.building?.model)))
+          && validModel(shape.building?.model) && validFacilities(shape.facilities)))
         throw new Error(`Invalid visual shapes in chunk ${key}.`);
       if (controller.signal.aborted || this.disposed || !this.desired.has(key)) return;
       this.cache.set(key, chunk);

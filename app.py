@@ -16,11 +16,13 @@ from game import Game, MovementBoundaryError, RuleError
 from roads import DRIVING, RoadMap
 from map_streaming import VisualMap
 from building_models import apply_building_models
+from facilities import apply_facilities
 
 ROOT = Path(__file__).resolve().parent
 mimetypes.add_type("text/javascript", ".mjs")
 roads = RoadMap(ROOT / "data" / "district.json")
 apply_building_models(roads.document, ROOT / "data")
+apply_facilities(roads.document, ROOT / "data")
 game = Game(roads)
 game_lock = RLock()
 visual_map = VisualMap(roads.document)
@@ -121,6 +123,18 @@ def map_source() -> FileResponse:
 @app.get("/api/places")
 def places_source() -> FileResponse:
     return FileResponse(ROOT / "data" / "places.json", media_type="application/json", filename="places.json")
+
+
+@app.get("/api/facility-source")
+def facility_source() -> FileResponse:
+    return FileResponse(ROOT / "data/facility-source.osm.json", media_type="application/json",
+                        filename="facility-source.osm.json")
+
+
+@app.get("/api/facilities")
+def facilities_source() -> FileResponse:
+    return FileResponse(ROOT / "data/facilities.json", media_type="application/json",
+                        filename="facilities.json")
 
 
 @app.get("/api/transport")

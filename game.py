@@ -1283,7 +1283,10 @@ class Game:
         elif action == "door":
             if session.fuel <= 0:
                 raise RuleError("Out of fuel. Call recovery before picking up a passenger.")
-            self.open_door(session, payload["citizen"])
+            try:
+                self.open_door(session, payload["citizen"])
+            except NoReachableTrip:
+                command_error = "trip_unreachable"
         elif action == "service":
             if session.fuel <= 0:
                 raise RuleError("Out of fuel. Let the taxi stop first.")
@@ -1293,7 +1296,10 @@ class Game:
             if target is None and session.phase == "available" and (
                 session.taxi_queue or self.roads.bay_at(session.point, self.roads.edges[session.edge])
             ):
-                self.board_taxi_stand(session)
+                try:
+                    self.board_taxi_stand(session)
+                except NoReachableTrip:
+                    command_error = "trip_unreachable"
             elif target is None or not self.stop_valid(session, target):
                 if target and session.phase == "pickup" and target.id in self.taxi_bays:
                     raise RuleError("Join the rear of the taxi queue and wait until you reach its front.")
@@ -1309,6 +1315,7 @@ class Game:
                     "traits": session.traits.data(),
                 }
             elif session.phase == "onboard":
+                session.speed = 0
                 session.money = round(session.money + session.fare, 1)
                 session.trips += 1
                 session.phase = "complete"
