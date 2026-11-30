@@ -11,6 +11,22 @@ class MapStreamingTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
 
+    def test_static_cache_policy_revalidates_html_and_immutably_caches_fingerprints(self):
+        html = self.client.get("/")
+        self.assertEqual(html.status_code, 200)
+        self.assertIn("no-cache", html.headers["cache-control"])
+        asset = self.client.get("/app.mjs?v=cache-test")
+        self.assertEqual(asset.status_code, 200)
+        self.assertIn("immutable", asset.headers["cache-control"])
+        plain_asset = self.client.get("/app.mjs")
+        self.assertIn("max-age=3600", plain_asset.headers["cache-control"])
+
+    def test_session_count_is_exposed_with_the_active_limit(self):
+        response = self.client.get("/api/sessions/count")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["limit"], 200)
+        self.assertGreaterEqual(response.json()["active"], 0)
+
     def test_bootstrap_preserves_all_driving_and_elevation_data(self):
         response = self.client.get("/api/map?stream=true")
         self.assertEqual(response.status_code, 200)

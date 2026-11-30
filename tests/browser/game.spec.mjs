@@ -61,7 +61,7 @@ test("the complete story fades to black and pulls the 3D camera back before star
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=road-end-1");
     const render = Map3DView.prototype.render;
     window.introCameraDistances = [];
     Map3DView.prototype.render = function (...args) {
@@ -252,6 +252,41 @@ test("losing focus clears controls without opening pause and explicit pause stil
   await expect(page.locator("#pause-dialog")).toBeVisible();
 });
 
+test("pause preserves moving speed through resume while garage still stops the taxi", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("night-shift-hk.settings.v1", JSON.stringify({
+    defaultView: "2d",
+  })));
+  const pauseResponse = paused => page.waitForResponse(response => {
+    const request = response.request();
+    if (!request.url().includes("/commands")) return false;
+    const command = request.postDataJSON()?.command;
+    return command?.action === "pause" && command.paused === paused;
+  });
+  await page.goto("/");
+  await expect(page.locator("#start")).toBeEnabled();
+  await page.locator("#start").click();
+  await page.keyboard.down("w");
+  await expect.poll(async () => Number(await page.locator("#speed").textContent())).toBeGreaterThan(5);
+  const [pausedResponse] = await Promise.all([pauseResponse(true), page.keyboard.press("Escape")]);
+  await page.keyboard.up("w");
+  await expect(page.locator("#pause-dialog")).toBeVisible();
+  const pausedState = await pausedResponse.json();
+  expect(pausedState.speed).toBeGreaterThan(1);
+  const speed = await page.locator("#speed").textContent();
+  expect(Number(speed)).toBeGreaterThan(0);
+  const clock = await page.locator("#clock").textContent();
+  await page.waitForTimeout(500);
+  await expect(page.locator("#speed")).toHaveText(speed);
+  await expect(page.locator("#clock")).toHaveText(clock);
+  const [resumedResponse] = await Promise.all([pauseResponse(false), page.locator("#resume").click()]);
+  expect((await resumedResponse.json()).speed).toBe(pausedState.speed);
+  await expect(page.locator("#pause-dialog")).not.toBeVisible();
+
+  const [garageResponse] = await Promise.all([pauseResponse(true), page.locator("#garage").click()]);
+  await expect(page.locator("#garage-dialog")).toBeVisible();
+  expect((await garageResponse.json()).speed).toBe(0);
+});
+
 test("start, manual driving, pause, language, and garage", async ({ page }) => {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -277,6 +312,7 @@ test("start, manual driving, pause, language, and garage", async ({ page }) => {
   await expect(page.locator("#status")).toContainText("上車點");
   await page.locator("#garage").click();
   await expect(page.locator("#garage-dialog")).toBeVisible();
+  await expect(page.locator("#phone-toggle")).toHaveAttribute("aria-expanded", "false");
   await page.locator("#recover").click();
   await expect(page.locator("#money")).toHaveText("$100");
   await expect(page.locator("#efficiency")).toBeEnabled();

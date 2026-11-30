@@ -3,6 +3,7 @@ import json
 import logging
 import mimetypes
 import time
+import asyncio
 from threading import RLock
 from typing import Annotated, Literal
 
@@ -29,6 +30,60 @@ visual_map = VisualMap(roads.document)
 app = FastAPI(title="Night Shift HK", docs_url=None, redoc_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 logger = logging.getLogger(__name__)
+
+SESSION_TTL_SECONDS = 3600
+
+
+def cleanup_expired_sessions() -> int:
+    now = time.monotonic()
+    expired = [
+        session_id for session_id, session in game.sessions.items()
+        if now - session.last_seen >= SESSION_TTL_SECONDS
+    ]
+    for session_id in expired:
+        del game.sessions[session_id]
+    return len(expired)
+
+
+async def session_cleanup_loop() -> None:
+    while True:
+        await asyncio.sleep(60)
+        with game_lock:
+            cleanup_expired_sessions()
+
+
+@app.on_event("startup")
+async def start_session_cleanup() -> None:
+    app.state.session_cleanup_task = asyncio.create_task(session_cleanup_loop())
+
+
+@app.on_event("shutdown")
+async def stop_session_cleanup() -> None:
+    task = getattr(app.state, "session_cleanup_task", None)
+    if task:
+        task.cancel()
+
+
+@app.get("/api/sessions/count")
+def session_count() -> dict:
+    with game_lock:
+        cleanup_expired_sessions()
+        return {"active": len(game.sessions), "limit": 200}
+
+
+@app.middleware("http")
+async def static_cache_policy(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/api/"):
+        return response
+    if path == "/" or path.endswith(".html") or not path:
+        response.headers["Cache-Control"] = "no-cache"
+    elif request.url.query:
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    else:
+        response.headers["Cache-Control"] = "public, max-age=3600"
+    return response
 
 
 class StrictModel(BaseModel):
@@ -164,6 +219,7 @@ def building_model_source() -> FileResponse:
 def create_session() -> dict:
     try:
         with game_lock:
+            cleanup_expired_sessions()
             return game.create()
     except RuleError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error

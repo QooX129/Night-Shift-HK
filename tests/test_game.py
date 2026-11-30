@@ -185,7 +185,7 @@ class GameTests(unittest.TestCase):
         self.session.history = (edge.way,)
         self.cmd("pause", paused=False)
         maximum = DRIVING["max_speed"]
-        self.assertEqual(maximum * 3.6, 150)
+        self.assertEqual(maximum * 3.6, 160)
         x, y = self.session.point
         distance = maximum * 0.75
         self.cmd("move", x=x + math.cos(self.session.heading) * distance,

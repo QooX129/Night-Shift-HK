@@ -14,7 +14,7 @@ test("sound events follow successful transitions rather than repeated snapshots"
   assert.deepEqual(soundEvents(state, boarding, "service"), ["doorOpen"]);
   assert.deepEqual(soundEvents(boarding, boarding, "move"), []);
   const onboard = { ...boarding, phase: "onboard", boarding: null };
-  assert.deepEqual(soundEvents(boarding, onboard, "move"), ["doorClose"]);
+  assert.deepEqual(soundEvents(boarding, onboard, "move"), ["doorClose", "meter"]);
   assert.deepEqual(soundEvents(onboard, onboard, "move"), []);
   const complete = { ...boarding, phase: "complete", boarding: { alighting: true }, trips: 1 };
   assert.deepEqual(soundEvents(onboard, complete, "service"), ["doorOpen", "fare"]);
@@ -25,6 +25,21 @@ test("sound events follow successful transitions rather than repeated snapshots"
     ["doorClose"]);
   assert.deepEqual(soundEvents(state, { ...state, command_error: "pickup_unreachable" }, "accept"), []);
   assert.deepEqual(soundEvents(state, state, "accept"), ["accepted"]);
+});
+
+test("meter beeps at trip start and fare increments without replaying snapshots", () => {
+  const boarding = { ...state, phase: "boarding", boarding: {}, meter: null };
+  const onboard = { ...state, phase: "onboard", active_order: "trip", meter: 29 };
+  assert.deepEqual(soundEvents(boarding, onboard, "move"), ["doorClose", "meter"]);
+  assert.deepEqual(soundEvents(onboard, onboard, "move"), []);
+  const counted = { ...onboard, meter: 31.1 };
+  assert.deepEqual(soundEvents(onboard, counted, "move"), ["meter"]);
+  assert.deepEqual(soundEvents(counted, counted, "move"), []);
+  assert.deepEqual(soundEvents(counted, { ...counted, fare: 50, extra_fare: 10 }, "accept"), ["accepted"]);
+  assert.deepEqual(soundEvents(counted, { ...counted, meter: 29 }, "move"), []);
+  assert.deepEqual(soundEvents(onboard, { ...counted, active_order: "another" }, "move"), []);
+  assert.deepEqual(soundEvents(onboard, { ...counted, phase: "complete", boarding: {} }, "service"), ["doorOpen"]);
+  assert.deepEqual(soundEvents({ ...boarding, boarding: { alighting: true } }, onboard, "move"), ["doorClose"]);
 });
 
 test("parking brake sounds when stopping at a pickup or destination, not on service", () => {

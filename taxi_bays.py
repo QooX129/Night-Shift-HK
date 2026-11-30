@@ -32,7 +32,7 @@ def build_taxi_bays(roads: "RoadMap", features: list[dict]) -> list[dict]:
                and (edge.layer, edge.bridge, edge.tunnel) == ("0", "no", "no")
                and edge.kind not in {"motorway", "trunk", "motorway_link", "trunk_link"}]
     bays = []
-    buildings = [shape["points"] for shape in roads.document["backdrop"] if shape["kind"] == "building"]
+    buildings = [shape["points"] for shape in roads.document.get("backdrop", []) if shape["kind"] == "building"]
 
     def overlaps(first: list, second: list) -> bool:
         return (any(inside(point, second) for point in first)

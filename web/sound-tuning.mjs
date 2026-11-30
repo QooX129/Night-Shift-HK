@@ -1,4 +1,4 @@
-import { GameSound, SOUND_GROUPS, SOUND_LEVELS } from "./sound.mjs?v=sound-7";
+import { GameSound, SOUND_GROUPS, SOUND_LEVELS } from "./sound.mjs?v=sound-13";
 import { playDoorSample } from "./door-samples.mjs?v=sound-5";
 
 if (location.protocol === "file:") document.getElementById("back-to-game").hidden = true;

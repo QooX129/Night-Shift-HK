@@ -102,6 +102,7 @@ class RoadMap:
         self.version: str = self.document["version"]
         places_path = path.with_name("places.json")
         self.places = []
+        self.map_labels = []
         self.taxi_stands = []
         self.no_stopping_ways: set[int] = set()
         self.no_stopping_points: list[Point] = []
@@ -112,6 +113,7 @@ class RoadMap:
             if not {"places", "taxi_stands", "no_stopping_ways", "no_stopping_points"} <= places.keys():
                 raise ValueError("Place package lacks stop metadata; rebuild tools/prepare_places.py")
             self.places = places["places"]
+            self.map_labels = places.get("map_labels", [])
             if any(
                 not isinstance(place.get("popularity"), (int, float))
                 or not math.isfinite(place["popularity"])

@@ -14,7 +14,8 @@ export const NARROW_ROAD_ASSIST_SECONDS = 0.25;
 export const BOUNDARY_DRAG = 1;
 const DRIFT_GRIP_SECONDS = .60;
 const DRIFT_ENTRY_SECONDS = .20;
-const DRIFT_ENTRY_YAW = .30;
+const DRIFT_ENTRY_YAW = .40;
+const DRIFT_STEERING_MULTIPLIER = 1.4;
 const BRAKE_GRIP = .65;
 const HANDBRAKE_GRIP = .30;
 export function project(point, a, b) {
@@ -403,7 +404,9 @@ export function stepCar(car, input, dt, {
   if (handbrake) {
     car.speed = Math.sign(car.speed) * Math.max(0, Math.abs(car.speed) - 28 * step);
   } else if (input.brake) {
-    car.speed = car.speed > 0 ? Math.max(0, car.speed - 19 * step) : fuel > 0 ? Math.max(-4 * traffic, car.speed - 3 * step) : 0;
+    car.speed = car.speed > 0 ? Math.max(0, car.speed - 19 * step)
+      : car.speed < 0 ? Math.max(-4 * traffic, car.speed - 3 * step)
+      : fuel > 0 ? -3 * step : 0;
   } else if (input.gas && fuel > 0) {
     car.speed = car.speed < 0 ? Math.min(0, car.speed + 19 * step) : Math.min(maxSpeed * traffic, car.speed + acceleration * step);
   } else {
@@ -456,7 +459,9 @@ export function stepCar(car, input, dt, {
   const previous = roads?.edges.get(car.edge);
   const previousHeading = car.heading;
   if (Math.abs(car.speed) > 0.05) {
-    let manualSteering = steeringTravel * steeringSensitivity * car.grip
+    const drifting = handbrake || Math.abs(car.slip ?? 0) >= .02 || Boolean(car.driftEntry);
+    let manualSteering = steeringTravel * steeringSensitivity
+      * (drifting ? DRIFT_STEERING_MULTIPLIER : 1) * car.grip
       * Math.max(-1, Math.min(1, car.speed / 3));
     if (previous && roadWidth(roads.driving, previous) <= roads.driving.taxi_width * 2) {
       const a = roads.nodes[previous.a], b = roads.nodes[previous.b];
@@ -517,7 +522,7 @@ export function stepCar(car, input, dt, {
   const skidding = lateralSpeed >= .65 || car.brakeTime >= .2 - 1e-9;
   const old = { x: car.x, y: car.y };
   const touching = roads?.driving.taxi_length && !roads.bodyFits(car, car.heading, previous, 0.02);
-  if (touching) car.speed *= Math.exp(-BOUNDARY_DRAG * step);
+  if (touching) car.speed *= Math.exp(-BOUNDARY_DRAG * step * (car.speed < 0 ? 2 : 1));
   const travelHeading = car.heading + car.slip;
   const desired = { x: car.x + Math.cos(travelHeading) * car.speed * step,
     y: car.y + Math.sin(travelHeading) * car.speed * step };
@@ -559,7 +564,7 @@ export function stepCar(car, input, dt, {
   const contact = touching || (roads?.driving.taxi_length
     && !roads.bodyFits(car, car.heading, roads.edges.get(car.edge), 0.02));
   if (roads?.driving.taxi_length && !touching && (contact || constrained.blocked) && !constrained.closed) {
-    car.speed *= Math.exp(-BOUNDARY_DRAG * step);
+    car.speed *= Math.exp(-BOUNDARY_DRAG * step * (car.speed < 0 ? 2 : 1));
   }
   if (constrained.blocked) {
     car.slip = 0;

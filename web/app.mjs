@@ -1,14 +1,15 @@
 import { stepCar, RoadNetwork } from "./physics.mjs?v=closure-barriers-1";
-import { MapView } from "./map.mjs?v=closure-stripes-3";
+import { MapView } from "./map.mjs?v=citizen-preload-1";
 import { en, zh } from "./i18n.mjs?v=sound-1";
 import { describeTraits, describeCharges } from "./citizens.mjs?v=passenger-extras-2";
 import { JunctionInput, junctionDirection, junctionShortcuts } from "./junction-input.mjs?v=junction-hud-1";
 import { SETTINGS_CATEGORIES, loadSettings, normalizeSettings, resetSettingsCategory, saveSettings } from "./settings.mjs?v=sound-1";
-import { GameSound, soundEvents } from "./sound.mjs?v=sound-7";
+import { GameSound, soundEvents } from "./sound.mjs?v=sound-13";
 import { visualStream, VISUAL_STREAM_RADIUS } from "./map-stream.mjs?v=facilities-1";
 import { interpolateCar } from "./visual-motion.mjs";
 import { routeDistance } from "./route-distance.mjs";
 import { upcomingRoute } from "./route-guide.mjs";
+import { surfacePose, slopeSpeedLimit } from "./elevation.mjs?v=tunnel-clearance-1";
 
 const $ = id => document.getElementById(id);
 const loadedPreferences = loadSettings();
@@ -28,6 +29,9 @@ let previewExit = null;
 let movementRecoveryUntil = 0;
 let phoneTab = "available";
 let orderNotice = null;
+let cachedPreviewKey = null;
+let cachedPreview = null;
+const dialogOrigins = new Map();
 let tripPanelPhase = null, tripPanelOrder = null;
 let settingsMessage = loadedPreferences.error === "read" ? "settingsLoadError"
   : loadedPreferences.error === "invalid" ? "settingsInvalidError" : null;
@@ -69,6 +73,8 @@ function setExitPreview(edge) {
 }
 function openDialog(id) {
   setMapOpen(false);
+  setPhoneOpen(false);
+  dialogOrigins.set(id, document.activeElement);
   for (const other of dialogs) if (other !== id) $(other).close();
   if (!$(id).open) $(id).showModal();
   resetControls();
@@ -136,7 +142,8 @@ async function send(action, fields = {}) {
     } else if (["accept", "door", "service"].includes(action)) {
       orderNotice = null;
     }
-    applyState(next, false, action);
+    if (action === "move" && next.taxi_collision) stepBank = 0;
+    applyState(next, action === "move" && Boolean(next.taxi_collision), action);
     return next;
   } catch (error) {
     if (action === "move" && error.status === 409 && error.code === "movement_boundary" && error.state) {
@@ -202,17 +209,24 @@ async function pauseTo(id) {
   await perform(async () => {
     paused = true;
     await flush();
-    if (state.fuel > 0) car.speed = 0;
-    await send("pause", { paused: true });
+    const preserveSpeed = id === "pause-dialog";
+    if (!preserveSpeed && state.fuel > 0) car.speed = 0;
+    await send("pause", { paused: true, preserve_speed: preserveSpeed });
     openDialog(id);
   });
 }
 async function resume() {
   await perform(async () => {
-    await send("pause", { paused: false });
+    await send("pause", { paused: false, preserve_speed: $("pause-dialog").open });
+    const openOrigins = dialogs
+      .filter(id => $(id).open)
+      .map(id => dialogOrigins.get(id))
+      .filter(Boolean);
     dialogs.forEach(id => $(id).close());
     updateSettingsMessage();
     paused = false; lastFrame = performance.now(); stepBank = 0; previousCar = null; resetControls();
+    const origin = openOrigins.find(element => element.isConnected);
+    origin?.focus({ preventScroll: true });
   });
 }
 function finishIntro() {
@@ -758,7 +772,7 @@ async function toggleView() {
   await new Promise(resolve => requestAnimationFrame(resolve));
   try {
     if (!map3d) {
-      const { Map3DView } = await import("./map3d.mjs?v=rain-ground-1");
+      const { Map3DView } = await import("./map3d.mjs?v=road-end-1");
       map3d = new Map3DView($("map-3d"), mapData, stops);
       $("road-notices").prepend(map3d.roadLabel);
       map3d.applyPreferences(preferences);
@@ -845,7 +859,16 @@ function frame(timestamp) {
         Math.min(car.y, y) - VISUAL_STREAM_RADIUS, Math.max(car.x, x) + VISUAL_STREAM_RADIUS,
         Math.max(car.y, y) + VISUAL_STREAM_RADIUS]);
     }
-    const approach = roads.preview(car, closed);
+    const previewKey = JSON.stringify([
+      Math.round(car.x * 2) / 2, Math.round(car.y * 2) / 2,
+      Math.round(car.heading * 100) / 100, car.edge,
+      [...closed].sort(),
+    ]);
+    if (previewKey !== cachedPreviewKey) {
+      cachedPreviewKey = previewKey;
+      cachedPreview = roads.preview(car, closed);
+    }
+    const approach = cachedPreview;
     const preview = $("junction").open ? previewExit : null;
     visualElapsed = Math.max(visualElapsed, state.elapsed + inFlightElapsed + elapsed);
     const visualState = { ...state, elapsed: visualElapsed,
@@ -879,6 +902,8 @@ function frame(timestamp) {
   const reverseText = t("reverse");
   if ($("drive-mode").textContent !== reverseText) $("drive-mode").textContent = reverseText;
   sound.update({ active: Boolean(state && !paused && !document.hidden), speed: car.speed,
+    maxSpeed: currentEdge ? slopeSpeedLimit(roads.driving.max_speed,
+      surfacePose(roads, currentEdge, car, car.heading).grade) * (trafficFactor || 1) : Infinity,
     gas: controls.gas, brake: controls.brake, skidding: soundSkidding,
     rain: view === map3d, fuel: state?.fuel ?? 0 });
   requestAnimationFrame(frame);

@@ -9,14 +9,14 @@ import time
 from uuid import uuid4
 
 from roads import DRIVING, Edge, Point, RoadMap, project
-from pedestrians import Sidewalks, advance_walk, path_pose
+from pedestrians import CITIZEN_CELL_SIZE, Sidewalks, advance_walk, path_pose
 from passenger_profiles import generate_passenger
 from taxi_bays import TaxiQueue, DEPARTURE_SECONDS, QUEUE_SPACING, point_in_bay, taxi_overlap
 
 CITIZEN_RADIUS = 220
-CITIZEN_LIMIT = 100
 CITIZEN_SPAWN_INTERVAL = 0.5
-CITIZEN_SPAWN_BATCH = 5
+# Keep the preload edge beyond the 2D fade and normal 3D fog while driving.
+CITIZEN_PRELOAD_RADIUS = 400
 CITIZEN_HAIL_PROBABILITY = 0.04
 CITIZEN_TWO_LUGGAGE_HAIL_PROBABILITY = 0.20
 CITIZEN_HAIL_COOLDOWN = 300
@@ -162,7 +162,9 @@ class Citizen:
     hail_until: float | None = None
     resume_walk: tuple[tuple[Point, ...], float, int] | None = None
     returning_to_walk: bool = False
+    path_length: float = 0
     traits: PassengerTraits = field(default_factory=PassengerTraits)
+    cell: tuple[int, int] | None = None
 
 
 @dataclass
@@ -208,6 +210,9 @@ class Session:
     queue: list[Order] = field(default_factory=list)
     order: Order | None = None
     citizens: list[Citizen] = field(default_factory=list)
+    citizen_cells: dict[tuple[int, int], list[Citizen | None]] = field(default_factory=dict)
+    active_citizen_cells: set[tuple[int, int]] = field(default_factory=set)
+    citizen_cell_updated: dict[tuple[int, int], float] = field(default_factory=dict)
     rng: random.Random = field(default_factory=random.Random)
     next_offer: float = 0
     next_citizen: float = 0
@@ -519,8 +524,7 @@ class Game:
             session.traffic[way] = 0.48
         self.offer(session)
         session.next_offer = session.rng.uniform(120, 180)
-        for _ in range(CITIZEN_LIMIT):
-            self.spawn_citizen(session)
+        self.sync_citizens(session)
         session.next_citizen = CITIZEN_SPAWN_INTERVAL
         self.sessions[session.id] = session
         return self.snapshot(session)
@@ -675,10 +679,11 @@ class Game:
             if session.offers:
                 self.display_order(session, session.offers[0], "available", "offer")
 
-    def spawn_citizen(self, session: Session) -> None:
-        candidates = self.sidewalks.nearby(session.point, CITIZEN_RADIUS)
+    def spawn_citizen(self, session: Session, candidates: list | None = None) -> Citizen | None:
+        if candidates is None:
+            candidates = self.sidewalks.nearby(session.point, CITIZEN_RADIUS)
         if not candidates:
-            return
+            return None
         edge, side, path, low, high = session.rng.choices(
             candidates, weights=[high - low for _, _, _, low, high in candidates], k=1
         )[0]
@@ -687,22 +692,23 @@ class Game:
             self.stops[key] = Stop(
                 key, edge.name, edge.zh, edge.id, self.midpoint(edge)
             )
-        session.citizens.append(
-            Citizen(
-                uuid4().hex,
-                key,
-                0.5,
-                session.rng.choice([-1, 1]),
-                generate_passenger(session.rng),
-                session.elapsed + session.rng.uniform(80, 150),
-                False,
-                path=path,
-                distance=session.rng.uniform(low, high),
-                speed=session.rng.uniform(0.85, 1.35),
-                side=side,
-                traits=PassengerTraits.generate(session.rng),
-            )
+        citizen = Citizen(
+            uuid4().hex,
+            key,
+            0.5,
+            session.rng.choice([-1, 1]),
+            generate_passenger(session.rng),
+            session.elapsed + session.rng.uniform(80, 150),
+            False,
+            path=path,
+            distance=session.rng.uniform(low, high),
+            speed=session.rng.uniform(0.85, 1.35),
+            side=side,
+            traits=PassengerTraits.generate(session.rng),
+            path_length=sum(math.dist(a, b) for a, b in zip(path, path[1:])),
         )
+        session.citizens.append(citizen)
+        return citizen
 
     def curb_point(self, stop: Stop, fraction: float | None = None) -> Point:
         edge = self.roads.edges[stop.edge]
@@ -721,22 +727,101 @@ class Game:
             return path_pose(citizen.path, citizen.distance)
         return self.curb_point(self.stops[citizen.stop], citizen.fraction)
 
-    def limit_local_citizens(self, session: Session) -> int:
-        nearby = []
-        retained = []
-        for citizen in session.citizens:
-            distance = math.dist(session.point, self.citizen_point(citizen))
-            if distance <= CITIZEN_RADIUS:
-                nearby.append((distance, citizen))
-                retained.append(citizen)
-            elif citizen.expires > session.elapsed:
-                retained.append(citizen)
-        if len(nearby) > CITIZEN_LIMIT:
-            nearby.sort(key=lambda entry: (not entry[1].hailing, entry[0]))
-            excess = {citizen.id for _, citizen in nearby[CITIZEN_LIMIT:]}
-            retained = [citizen for citizen in retained if citizen.id not in excess]
-        session.citizens = retained
-        return min(len(nearby), CITIZEN_LIMIT)
+    def sync_citizens(self, session: Session) -> None:
+        x, y = session.point
+        radius = CITIZEN_PRELOAD_RADIUS
+        size = CITIZEN_CELL_SIZE
+        cells = set()
+        for cx in range(math.floor((x - radius) / size), math.floor((x + radius) / size) + 1):
+            for cy in range(math.floor((y - radius) / size), math.floor((y + radius) / size) + 1):
+                dx = max(cx * size - x, 0, x - (cx + 1) * size)
+                dy = max(cy * size - y, 0, y - (cy + 1) * size)
+                cell = (cx, cy)
+                if dx * dx + dy * dy <= radius * radius and cell in self.sidewalks.citizen_cells:
+                    cells.add(cell)
+        leaving = session.active_citizen_cells - cells
+        for cell in leaving:
+            session.citizen_cell_updated[cell] = session.elapsed
+        if leaving:
+            session.citizens = [c for c in session.citizens if c.cell not in leaving]
+        for cell in sorted(cells - session.active_citizen_cells):
+            candidates = [self.sidewalks.citizen_cells[cell]]
+            if cell in self.sidewalks.popular_citizen_cells:
+                candidates.append(self.sidewalks.popular_citizen_cells[cell])
+            candidates *= 3
+            residents = session.citizen_cells.setdefault(cell, [None] * len(candidates))
+            for index, paths in enumerate(candidates):
+                citizen = residents[index]
+                if citizen is None:
+                    citizen = self.spawn_citizen(session, paths)
+                    if citizen is None:
+                        raise RuntimeError(f"No sidewalk path for citizen cell {cell}")
+                    citizen.cell = cell
+                    citizen.distance, citizen.direction = advance_walk(
+                        citizen.distance, citizen.direction, citizen.speed * session.elapsed, citizen.path_length
+                    )
+                    residents[index] = citizen
+                else:
+                    elapsed = session.elapsed - session.citizen_cell_updated[cell]
+                    self.advance_citizen(session, citizen, elapsed, catch_up=True)
+                    session.citizens.append(citizen)
+        session.active_citizen_cells = cells
+
+    def advance_citizen(self, session: Session, citizen: Citizen, dt: float, catch_up: bool = False) -> None:
+        now = session.elapsed
+        start = now - dt
+        if citizen.seeking_curb and citizen.path:
+            length = citizen.path_length or sum(math.dist(a, b) for a, b in zip(citizen.path, citizen.path[1:]))
+            travel_time = max(0, length - citizen.distance) / citizen.speed
+            if travel_time > dt:
+                citizen.distance += dt * citizen.speed
+                return
+            citizen.distance = length
+            citizen.hailing, citizen.seeking_curb = True, False
+            start += travel_time
+            citizen.hail_until = (start if catch_up else now) + session.rng.uniform(*CITIZEN_HAIL_DURATION)
+            if not catch_up:
+                return
+        if citizen.hailing:
+            if citizen.hail_until is None:
+                citizen.hail_until = now + session.rng.uniform(*CITIZEN_HAIL_DURATION)
+            if now < citizen.hail_until:
+                return
+            start = max(start, citizen.hail_until)
+            citizen.hailing = False
+            citizen.next_hail = citizen.hail_until + CITIZEN_HAIL_COOLDOWN
+            citizen.hail_until = None
+            citizen.returning_to_walk = citizen.resume_walk is not None
+            citizen.direction = -1
+            if not catch_up:
+                return
+        dt = max(0, now - start)
+        if citizen.path:
+            length = citizen.path_length or sum(math.dist(a, b) for a, b in zip(citizen.path, citizen.path[1:]))
+            if citizen.returning_to_walk:
+                travel_time = citizen.distance / citizen.speed
+                if travel_time > dt:
+                    citizen.distance -= dt * citizen.speed
+                    return
+                dt -= travel_time
+                if citizen.resume_walk is not None:
+                    citizen.path, citizen.distance, citizen.direction = citizen.resume_walk
+                    citizen.resume_walk = None
+                    citizen.returning_to_walk = False
+                    length = citizen.path_length = sum(
+                        math.dist(a, b) for a, b in zip(citizen.path, citizen.path[1:])
+                    )
+                    if not catch_up:
+                        return
+            citizen.distance, citizen.direction = advance_walk(
+                citizen.distance, citizen.direction, dt * citizen.speed, length
+            )
+        else:
+            edge = self.roads.edges[self.stops[citizen.stop].edge]
+            citizen.fraction += citizen.direction * dt * citizen.speed / edge.length
+            if not 0.15 <= citizen.fraction <= 0.85:
+                citizen.fraction = max(0.15, min(0.85, citizen.fraction))
+                citizen.direction *= -1
 
     def advance_city(
         self, session: Session, dt: float, visible_citizens: list[str] | None = None
@@ -768,59 +853,9 @@ class Game:
                 )
             session.next_offer = session.elapsed + session.rng.uniform(45, 180)
         for citizen in session.citizens:
-            if citizen.hailing:
-                if citizen.hail_until is None:
-                    citizen.hail_until = session.elapsed + session.rng.uniform(
-                        *CITIZEN_HAIL_DURATION
-                    )
-                elif session.elapsed >= citizen.hail_until:
-                    citizen.hailing = False
-                    citizen.next_hail = session.elapsed + CITIZEN_HAIL_COOLDOWN
-                    citizen.hail_until = None
-                    citizen.returning_to_walk = citizen.resume_walk is not None
-                    citizen.direction = -1
-                    continue
-            if not citizen.hailing:
-                if citizen.path:
-                    length = sum(
-                        math.dist(a, b) for a, b in zip(citizen.path, citizen.path[1:])
-                    )
-                    if citizen.returning_to_walk:
-                        citizen.distance = max(0, citizen.distance - dt * citizen.speed)
-                        if citizen.distance <= 0 and citizen.resume_walk is not None:
-                            citizen.path, citizen.distance, citizen.direction = (
-                                citizen.resume_walk
-                            )
-                            citizen.resume_walk = None
-                            citizen.returning_to_walk = False
-                    elif citizen.seeking_curb:
-                        citizen.distance = min(
-                            length, citizen.distance + dt * citizen.speed
-                        )
-                        if citizen.distance >= length:
-                            citizen.hailing, citizen.seeking_curb = True, False
-                            citizen.hail_until = session.elapsed + session.rng.uniform(
-                                *CITIZEN_HAIL_DURATION
-                            )
-                    else:
-                        citizen.distance, citizen.direction = advance_walk(
-                            citizen.distance,
-                            citizen.direction,
-                            dt * citizen.speed,
-                            length,
-                        )
-                else:
-                    edge = self.roads.edges[self.stops[citizen.stop].edge]
-                    citizen.fraction += (
-                        citizen.direction * dt * citizen.speed / edge.length
-                    )
-                    if not 0.15 <= citizen.fraction <= 0.85:
-                        citizen.fraction = max(0.15, min(0.85, citizen.fraction))
-                        citizen.direction *= -1
-        local_count = self.limit_local_citizens(session)
+            self.advance_citizen(session, citizen, dt)
         if session.elapsed >= session.next_citizen:
-            for _ in range(min(CITIZEN_SPAWN_BATCH, CITIZEN_LIMIT - local_count)):
-                self.spawn_citizen(session)
+            self.sync_citizens(session)
             session.next_citizen = session.elapsed + CITIZEN_SPAWN_INTERVAL
         pending_phone = (
             session.order is not None
@@ -871,6 +906,7 @@ class Game:
                 )
                 citizen.path = (point, curb)
                 citizen.distance, citizen.direction, citizen.seeking_curb = 0, 1, True
+                citizen.path_length = math.dist(point, curb)
         if session.boarding and session.elapsed >= session.boarding["ends"]:
             alighting = session.boarding.get("alighting")
             session.boarding = None
@@ -922,6 +958,10 @@ class Game:
     def advance_taxi_queues(self, session: Session, dt: float) -> None:
         if session.paused:
             return
+        if not hasattr(self, "taxi_bays"):
+            return
+        for bay in self.taxi_bays.values():
+            session.taxi_queues.setdefault(bay["id"], TaxiQueue.create(bay))
         if session.taxi_queue:
             bay = self.taxi_bays[session.taxi_queue]
             if not point_in_bay(session.point, bay) or session.phase in {"onboard", "complete"}:
@@ -1035,18 +1075,37 @@ class Game:
             "traits": citizen.traits.data(),
         }
         session.citizens.remove(citizen)
+        if citizen.cell is not None:
+            residents = session.citizen_cells[citizen.cell]
+            residents[residents.index(citizen)] = None
 
     def stop_valid(self, session: Session, stop: Stop) -> bool:
-        if session.phase == "pickup" and stop.id in self.taxi_bays:
-            return self.taxi_queue_front(session, self.taxi_bays[stop.id])
         current = self.roads.edges[session.edge]
         bay = self.roads.bay_at(session.point, current)
-        if session.phase == "pickup" and bay and not self.taxi_queue_front(session, bay):
-            return False
+        pickup_bay = (
+            self.taxi_bays.get(stop.id)
+            if session.phase == "pickup" and session.order and session.order.source == "phone"
+            else None
+        )
+        if pickup_bay:
+            if not self.taxi_queue_clear(session.point, session.heading, current, self.taxi_queue_poses(session)):
+                return False
+        elif session.phase == "pickup":
+            if stop.id in self.taxi_bays:
+                return self.taxi_queue_front(session, self.taxi_bays[stop.id])
+            if bay and not self.taxi_queue_front(session, bay):
+                return False
         target = self.roads.edges[stop.edge]
+        distance = math.dist(session.point, stop.point)
+        if pickup_bay:
+            polygon = pickup_bay["polygon"]
+            distance = 0 if point_in_bay(session.point, pickup_bay) else min(
+                project(session.point, a, b)[1]
+                for a, b in zip(polygon, polygon[1:] + polygon[:1])
+            )
         return (
             abs(session.speed) <= 0.6
-            and math.dist(session.point, stop.point) <= 13
+            and distance <= 13
             and current.way == target.way
             and (current.layer, current.bridge, current.tunnel)
             == (target.layer, target.bridge, target.tunnel)
@@ -1069,7 +1128,7 @@ class Game:
             )
         return None
 
-    def update_position(self, session: Session, payload: dict) -> None:
+    def update_position(self, session: Session, payload: dict) -> bool:
         point = (float(payload["x"]), float(payload["y"]))
         speed, heading = float(payload["speed"]), float(payload["heading"])
         elapsed = float(payload["dt"])
@@ -1100,6 +1159,10 @@ class Game:
             {"x": point[0], "y": point[1], "heading": heading},
         ]
         queue_taxis = self.taxi_queue_poses(session)
+        queue_clear_cache = {}
+        corridor_cache = {}
+        taxi_collision = False
+        confirmed_heading = session.heading
         for trail_index, sample in enumerate(trail):
             destination = (float(sample["x"]), float(sample["y"]))
             sample_heading = float(sample["heading"])
@@ -1119,24 +1182,43 @@ class Game:
                     origin[0] + (destination[0] - origin[0]) * i / steps,
                     origin[1] + (destination[1] - origin[1]) * i / steps,
                 )
-                if (segment > 1e-8 or abs(sample_heading - session.heading) > 1e-8) and not self.taxi_queue_clear(
-                    sample_point, sample_heading, previous, queue_taxis
-                ):
-                    raise RuleError("A taxi is ahead. Stop behind it and wait for the queue to advance.")
-                match = self.roads.corridor_match(
-                    sample_point,
-                    sample_heading,
-                    previous,
-                    session.selected_exit,
-                    session.selected_junction,
-                    check_body=segment > 1e-8,
-                    allowance=(
-                        self.roads.penetration(sample_cursor, sample_heading, previous)
-                        if segment > 1e-8
-                        else 0
-                    ),
-                    closed=session.closed - {escaping_closure},
+                queue_key = (
+                    round(sample_point[0], 2), round(sample_point[1], 2),
+                    round(sample_heading, 3),
                 )
+                queue_clear = queue_clear_cache.get(queue_key)
+                if queue_clear is None:
+                    queue_clear = self.taxi_queue_clear(
+                        sample_point, sample_heading, previous, queue_taxis
+                    )
+                    queue_clear_cache[queue_key] = queue_clear
+                if (segment > 1e-8 or abs(sample_heading - session.heading) > 1e-8) and not queue_clear:
+                    total_distance -= math.dist(sample_cursor, destination)
+                    point, heading, speed = sample_cursor, confirmed_heading, 0
+                    taxi_collision = True
+                    break
+                corridor_key = (
+                    round(sample_point[0], 2), round(sample_point[1], 2),
+                    round(sample_heading, 3), previous.id,
+                    session.selected_exit, session.selected_junction,
+                )
+                match = corridor_cache.get(corridor_key)
+                if match is None:
+                    match = self.roads.corridor_match(
+                        sample_point,
+                        sample_heading,
+                        previous,
+                        session.selected_exit,
+                        session.selected_junction,
+                        check_body=segment > 1e-8,
+                        allowance=(
+                            self.roads.penetration(sample_cursor, sample_heading, previous)
+                            if segment > 1e-8
+                            else 0
+                        ),
+                        closed=session.closed - {escaping_closure},
+                    )
+                    corridor_cache[corridor_key] = match
                 if match is None:
                     physical = self.roads.corridor_match(
                         sample_point,
@@ -1169,6 +1251,9 @@ class Game:
                     history = self.roads.history(history, match.edge.way)
                     previous = match.edge
                 sample_cursor = sample_point
+                confirmed_heading = sample_heading
+            if taxi_collision:
+                break
             cursor = destination
         if session.paused and total_distance > 0.01:
             raise RuleError("Resume the game before driving.")
@@ -1229,6 +1314,7 @@ class Game:
                 session.route_key = None
                 session.dialogue = "traffic"
         self.advance_city(session, elapsed, payload.get("visible_citizens"))
+        return taxi_collision
 
     def command(self, session_id: str, seq: int, action: str, payload: dict) -> dict:
         session = self.sessions.get(session_id)
@@ -1247,8 +1333,9 @@ class Game:
             raise RuleError("Commands are out of sequence. Restart the shift.")
         session.last_seen = time.monotonic()
         command_error = None
+        taxi_collision = False
         if action == "move":
-            self.update_position(session, payload)
+            taxi_collision = self.update_position(session, payload)
         elif action == "pause":
             session.paused = bool(payload["paused"])
             if session.fuel > 0 and not payload.get("preserve_speed", False):
@@ -1302,7 +1389,7 @@ class Game:
                     command_error = "trip_unreachable"
             elif target is None or not self.stop_valid(session, target):
                 if target and session.phase == "pickup" and target.id in self.taxi_bays:
-                    raise RuleError("Join the rear of the taxi queue and wait until you reach its front.")
+                    raise RuleError("Stop safely within 13 metres of the taxi stand for pickup.")
                 raise RuleError(
                     "Stop at the marked roadside point before picking up or dropping off."
                 )
@@ -1354,7 +1441,7 @@ class Game:
             if session.taxi_queue:
                 session.taxi_queues[session.taxi_queue].player = False
                 session.taxi_queue = None
-            self.limit_local_citizens(session)
+            self.sync_citizens(session)
             session.edge, session.heading = edge.id, self.roads.angle(edge)
             session.history = (edge.way,)
             session.speed, session.paused = 0, True
@@ -1393,6 +1480,8 @@ class Game:
         result = self.snapshot(session)
         if command_error:
             result["command_error"] = command_error
+        if taxi_collision:
+            result["taxi_collision"] = True
         session.last_response = result
         return result
 
@@ -1429,7 +1518,8 @@ class Game:
     ) -> list[str] | None:
         cache = order if order is not None else session
         edge = self.roads.edges[session.edge]
-        key = (edge.id, target_edge, tuple(sorted(session.closed)), session.history)
+        key = (edge.id, target_edge, tuple(sorted(session.closed)),
+               tuple(sorted(session.traffic.items())), session.history)
         if cache.route_key == key:
             return cache.route
         previous, route = cache.route_key, cache.route
@@ -1488,7 +1578,11 @@ class Game:
                 "traits": order.traits.data(),
                 "fare_breakdown": order.traits.charges(order.source),
                 "source": order.source,
-                "pickup_route": self.plan(session, self.stops[order.pickup].edge, order),
+                "pickup_route": (
+                    order.route
+                    if order.route_key is not None
+                    else self.plan(session, self.stops[order.pickup].edge, order)
+                ),
                 "distance": round(
                     math.dist(
                         session.point,

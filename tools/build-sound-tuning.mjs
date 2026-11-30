@@ -12,17 +12,18 @@ const replaceOnce = (text, before, after) => {
 
 let sound = read("web/sound.mjs");
 sound = replaceOnce(sound, 'import { playDoorSample } from "./door-samples.mjs?v=sound-5";\n', "");
-const assetPaths = [...sound.matchAll(/"\/assets\/audio\/[^"]+\.wav"/g)].map(match => match[0]);
+const assetPaths = [...sound.matchAll(/"\/assets\/audio\/[^"]+\.(?:wav|mp3)"/g)].map(match => match[0]);
 if (!assetPaths.length) throw new Error("No sound assets found");
 for (const quotedPath of assetPaths) {
   const path = JSON.parse(quotedPath);
   const data = readFileSync(new URL(`web${path}`, root)).toString("base64");
-  sound = replaceOnce(sound, quotedPath, JSON.stringify(`data:audio/wav;base64,${data}`));
+  const type = path.endsWith(".mp3") ? "mpeg" : "wav";
+  sound = replaceOnce(sound, quotedPath, JSON.stringify(`data:audio/${type};base64,${data}`));
 }
 sound = sound.replace(/^export /gm, "");
 const door = read("web/door-samples.mjs").replace(/^export /gm, "");
 let tuning = read("web/sound-tuning.mjs");
-tuning = replaceOnce(tuning, 'import { GameSound, SOUND_GROUPS, SOUND_LEVELS } from "./sound.mjs?v=sound-7";\n', "");
+tuning = replaceOnce(tuning, 'import { GameSound, SOUND_GROUPS, SOUND_LEVELS } from "./sound.mjs?v=sound-13";\n', "");
 tuning = replaceOnce(tuning, 'import { playDoorSample } from "./door-samples.mjs?v=sound-5";\n', "");
 const script = [door, sound, tuning].join("\n").replaceAll("</script", "<\\/script");
 const credits = `<p>Recordings: engine and skid by qubodup,
@@ -31,9 +32,11 @@ const credits = `<p>Recordings: engine and skid by qubodup,
   <a href="https://opengameart.org/content/car-tire-squeal-skid-loop">skid</a>);
   <a href="https://opengameart.org/content/rain-on-window-loop">rain</a> by alxl, CC0;
   <a href="https://opengameart.org/content/car-sound-effects-pack-low-quality">parking brake</a>, CC0.
-  Recordings have been adapted; other sounds are synthesized.</p>`;
+  Fare collection: user-supplied loot-coin-small.mp3, included unchanged;
+  redistribution licence has not been independently verified.
+  Other recordings have been adapted; remaining sounds are synthesized.</p>`;
 const html = replaceOnce(read("web/sound-tuning.html"),
-  '  <script type="module" src="/sound-tuning.mjs?v=sound-7"></script>',
+  '  <script type="module" src="/sound-tuning.mjs?v=sound-13"></script>',
   `  ${credits}\n  <script>\n${script}\n  </script>`);
 const output = new URL("web/sound-tuning-local.html", root);
 if (process.argv.includes("--check")) {

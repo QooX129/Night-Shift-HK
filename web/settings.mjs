@@ -73,6 +73,10 @@ const booleanKeys = ["reducedMotion", "minimapVisible", "shortcutHints", "juncti
 export function normalizeSettings(value) {
   const settings = { ...DEFAULT_SETTINGS };
   const issues = [];
+  if (value && typeof value === "object" && !Array.isArray(value)
+      && !Object.prototype.hasOwnProperty.call(value, "junctionSelector")) {
+    settings.junctionSelector = false;
+  }
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return { settings, issues: ["settings"] };
   }

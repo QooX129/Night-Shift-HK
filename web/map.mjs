@@ -514,6 +514,10 @@ export class MapView {
     }
     for (const person of peopleOnMap(state ?? {}, car)) {
       const [x, y] = person.point;
+      const opacity = person.id === "customer" || person.boarding ? 1
+        : Math.max(0, Math.min(1, (320 - Math.hypot(x - car.x, y - car.y)) / 60));
+      if (!opacity) continue;
+      c.save(); c.globalAlpha *= opacity;
       // Body is ~2 m at true scale; the hail ring stays screen-sized so hails remain easy to spot.
       const size = Math.max(0.5, 0.8 / zoom) * (person.scale ?? 1);
       if (person.hailing) {
@@ -533,6 +537,7 @@ export class MapView {
         drawHailBubble(c, (lang === "zh" ? zh : en).hailTaxi);
         c.restore();
       }
+      c.restore();
     }
     c.save(); c.translate(car.x, car.y); c.rotate(car.heading);
     const body = this.data.driving;

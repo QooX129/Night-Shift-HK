@@ -14,7 +14,7 @@ test("stacked selection previews the exit and waits until arrival to snap", asyn
     edges, backdrop: [], bounds: [-100, -100, 200, 200],
     branch_levels: Object.fromEntries(edges.map(e => [e.id, [e.layer, "no", "no"]])),
     driving: { taxi_radius: 2.5, widths: { residential: 10 },
-      max_speed: 150 / 3.6, acceleration: 7, upgraded_acceleration: 9.1 },
+      max_speed: 160 / 3.6, acceleration: 7, upgraded_acceleration: 9.1 },
   };
   let state = {
     id: "fixture", version: "fixture", seq: 0, x: 0, y: 0, heading: 0, edge: "in", speed: 0,
@@ -59,7 +59,7 @@ test("stacked selection previews the exit and waits until arrival to snap", asyn
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
+    const { MapView } = await import("/map.mjs?v=citizen-preload-1");
     const render = MapView.prototype.render, highlight = MapView.prototype.highlightExit;
     MapView.prototype.render = function (...args) {
       window.renderedCar = { ...args[0] };

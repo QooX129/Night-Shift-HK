@@ -63,6 +63,34 @@ test("unrelated 409 conflicts still stop driving and show their error", async ({
   await expect(page.locator("#error-message")).toContainText("out of sequence");
 });
 
+test("taxi collision reconciles predicted movement without stopping the game", async ({ page }) => {
+  let stopped = null;
+  const after = [];
+  await page.route("**/api/sessions/*/commands", async route => {
+    const request = route.request().postDataJSON();
+    if (request.command.action !== "move") return route.continue();
+    if (!stopped) {
+      const response = await route.fetch();
+      const state = await response.json();
+      await new Promise(resolve => setTimeout(resolve, 400));
+      stopped = { ...state, speed: 0, taxi_collision: true };
+      return route.fulfill({ response, json: stopped });
+    }
+    after.push(request);
+    await route.continue();
+  });
+  await page.goto("/");
+  await expect(page.locator("#start")).toBeEnabled({ timeout: 30000 });
+  await page.locator("#start").click();
+  await page.keyboard.down("w");
+  await expect.poll(() => after.length).toBeGreaterThan(0);
+  await page.keyboard.up("w");
+  expect(after[0].seq).toBe(stopped.seq + 1);
+  expect(Math.hypot(after[0].command.trail[0].x - stopped.x,
+    after[0].command.trail[0].y - stopped.y)).toBeLessThan(.01);
+  await expect(page.locator("#error-dialog")).not.toBeVisible();
+});
+
 test("alignment assistance works safely on the actual map's narrow roads in either direction", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled({ timeout: 30000 });

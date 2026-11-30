@@ -4,9 +4,10 @@ import { readFileSync } from "node:fs";
 import { VisualStream, VISUAL_CHUNK_CACHE_LIMIT } from "../web/map-stream.mjs";
 import { SpatialGrid, pointBounds } from "../web/spatial-grid.mjs";
 import { Map3DView } from "../web/map3d.mjs";
-import { surfacePose } from "../web/elevation.mjs";
+import { surfacePose, isElevatedRoad, isGroundRoad } from "../web/elevation.mjs";
 import { staticCollisionLines } from "../web/collision-lines.mjs";
 import { appendFacilityFacade } from "../web/facility-facades.mjs";
+import { roadWidth } from "../web/road-width.mjs";
 import * as THREE from "../web/vendor/three/three.module.min.js";
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -314,7 +315,7 @@ test("rain footprint indexing narrows candidates without changing surfaces at bo
   assert(improved.query([2, 2, 2, 2]).length < old.query([2, 2, 2, 2]).length / 4);
 });
 
-function assertClosedBands(positions) {
+function assertClosedBands(positions, data) {
   const edges = new Map();
   const vertex = i => positions.slice(i, i + 3).map(v => v.toFixed(6)).join(":");
   for (let i = 0; i < positions.length; i += 18) {
@@ -324,8 +325,23 @@ function assertClosedBands(positions) {
     }
   }
   assert(edges.size > 0);
-  const open = [...edges].filter(([, count]) => count % 2 !== 0);
-  assert.equal(open.length, 0, `yellow bands must have no exposed strip ends: ${JSON.stringify(open.slice(0, 4))}`);
+  const roads = [...new Map(data.edges.filter(edge => isGroundRoad(edge)
+    || (!isElevatedRoad(edge) && edge.tunnel === "building_passage" && Number(edge.layer || 0) === 0)).map(edge =>
+    [`${roadWidth(data.driving, edge)}:${[edge.a, edge.b].sort().join(":")}`, edge])).values()];
+  const degrees = new Map();
+  for (const edge of roads) for (const node of [edge.a, edge.b])
+    degrees.set(node, (degrees.get(node) ?? 0) + 1);
+  const terminals = roads.flatMap(edge => [edge.a, edge.b].filter(node => degrees.get(node) === 1)
+    .map(node => ({ edge, node, radius: roadWidth(data.driving, edge) / 2 })));
+  const index = new SpatialGrid(terminals, terminal => pointBounds([data.nodes[terminal.node]], terminal.radius + 1), 32);
+  const open = [...edges].filter(([key, count]) => {
+    if (count % 2 === 0) return false;
+    const [[x1, , y1], [x2, , y2]] = key.split("|").map(vertex => vertex.split(":").map(Number));
+    const x = (x1 + x2) / 2, y = (y1 + y2) / 2;
+    return !index.query([x, y, x, y]).some(({ node, radius }) =>
+      Math.hypot(x - data.nodes[node][0], y - data.nodes[node][1]) <= radius + .35);
+  });
+  assert.equal(open.length, 0, `yellow bands must connect except at road ends: ${JSON.stringify(open.slice(0, 4))}`);
 }
 
 function curbPositions(data) {
@@ -340,21 +356,34 @@ function curbPositions(data) {
   return result.value;
 }
 
-test("yellow bands are continuous across the entire packaged ground-road map", () => {
+test("yellow roadside stripes do not wrap around road ends or onto a connecting flyover", () => {
+  const data = { bounds: [-30, -30, 50, 30], nodes: { a: [0, 0], b: [20, 0], c: [40, 0] },
+    driving: { widths: {} }, edges: [
+      { id: "road", a: "a", b: "b", width: 10, kind: "residential" },
+      { id: "flyover", a: "b", b: "c", width: 10, kind: "residential", bridge: "yes" },
+    ] };
+  const positions = curbPositions(data);
+  assert(positions.length > 0, "roadside stripes remain");
+  for (let i = 0; i < positions.length; i += 3)
+    assert(positions[i] >= -1e-6 && positions[i] <= 20 + 1e-6,
+      `yellow stripe crosses a road end at x=${positions[i]}`);
+});
+
+test("yellow bands are continuous away from ends across the packaged ground-road map", () => {
   const data = JSON.parse(readFileSync(new URL("../data/district.json", import.meta.url)));
   data.driving = { widths: { primary: 9, secondary: 9, residential: 6 } };
   data.elevation = JSON.parse(readFileSync(new URL("../data/elevation.json", import.meta.url)));
   const positions = curbPositions(data);
   assert(positions.every(Number.isFinite));
-  assertClosedBands(positions);
+  assertClosedBands(positions, data);
 });
 
-test("curved yellow bands stay connected on slopes and exclude flyovers", () => {
+test("yellow bands follow slopes and exclude flyovers", () => {
   const data = { bounds: [-30, -30, 30, 30], nodes: { a: [0, 0], b: [10, 0] },
     driving: { widths: {} }, edges: [{ id: "slope", a: "a", b: "b", width: 10, kind: "residential" }],
     elevation: { node_heights: { a: 2, b: 6 } } };
   const positions = curbPositions(data);
-  assertClosedBands(positions);
+  assertClosedBands(positions, data);
   for (let i = 0; i < positions.length; i += 3) {
     const expected = 2.12 + 4 * Math.max(0, Math.min(1, positions[i] / 10));
     assert(Math.abs(positions[i + 1] - expected) < 1e-9);
@@ -387,7 +416,7 @@ test("mixed-width junction yellow bands have closed, rounded corner connections"
     edges: [{ id: "wide", a: "a", b: "b", width: 9 }, { id: "narrow", a: "b", b: "c", width: 6 },
       { id: "cross", a: "d", b: "e", width: 6 }].map(edge => ({ ...edge, kind: "residential" })) };
   const positions = curbPositions(data);
-  assertClosedBands(positions);
+  assertClosedBands(positions, data);
   const corner = [];
   for (let i = 0; i < positions.length; i += 3)
     if (positions[i] > -2.92 && positions[i] < -2 && positions[i + 2] > 3.5 && positions[i + 2] < 4.42)

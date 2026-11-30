@@ -1,5 +1,5 @@
 import * as THREE from "./vendor/three/three.module.min.js";
-import { MapView, TRANSPORT_STYLES, roadAreaLabel } from "./map.mjs?v=closure-stripes-3";
+import { MapView, TRANSPORT_STYLES, roadAreaLabel } from "./map.mjs?v=citizen-preload-1";
 import { doorSide, peopleOnMap, drawHailBubble, HAIL_BUBBLE } from "./citizens.mjs?v=passenger-extras-2";
 import { en, zh } from "./i18n.mjs?v=passenger-extras-1";
 import polygonClipping from "./vendor/polygon-clipping/polygon-clipping.mjs";
@@ -93,7 +93,10 @@ function roadFootprint(view, edge) {
 function elevatedParkBottom(view, park) {
   const points = park.points;
   let surface = Math.max(...points.map(([x, y]) => terrainHeight(view.elevation, x, y)));
-  for (const edge of view.groundMap.roadIndex.query(pointBounds(points))) {
+  if (!view.groundMap.roadIndex) {
+    view.groundMap.spatialIndexes?.();
+  }
+  for (const edge of view.groundMap.roadIndex?.query(pointBounds(points)) ?? []) {
     if (isElevatedRoad(edge) || hasTunnelShell(edge)) continue;
     const road = roadFootprint(view, edge);
     if (!road) continue;
@@ -124,7 +127,10 @@ function cameraInsideBuilding(view, car) {
 
 function canopyRainCeiling(view, points) {
   let height = Math.max(...points.map(([x, z]) => terrainHeight(view.elevation, x, z))) + 2.8;
-  for (const edge of view.groundMap.roadIndex.query(pointBounds(points, 12))) {
+  if (!view.groundMap.roadIndex) {
+    view.groundMap.spatialIndexes?.();
+  }
+  for (const edge of view.groundMap.roadIndex?.query(pointBounds(points, 12)) ?? []) {
     if (hasTunnelShell(edge)) continue;
     const a = view.nodes[edge.a], b = view.nodes[edge.b];
     const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
@@ -291,7 +297,7 @@ export class Map3DView {
       this.boundaryScene.add(this.overlays);
       this.overlayKey = null;
       this.buildMarkers();
-      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=rain-ground-1", import.meta.url), { type: "module" });
+      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=road-end-1", import.meta.url), { type: "module" });
       this.curbWorkerPending = Boolean(this.roadBuildTask);
       this.detailWorker.postMessage({ type: "init", map: this.data,
         edges: this.elevation ? this.groundMap.unique.filter(isSurfaceRoad)
@@ -316,7 +322,7 @@ export class Map3DView {
         this.canvas.dispatchEvent(new CustomEvent("renderererror", { detail: event.message }));
       };
       if (this.stream) {
-        this.cityWorker = new Worker(new URL("./map3d-worker.mjs?v=rain-ground-1", import.meta.url), { type: "module" });
+        this.cityWorker = new Worker(new URL("./map3d-worker.mjs?v=road-end-1", import.meta.url), { type: "module" });
         this.cityWorker.onmessage = ({ data }) => this.receiveCityOverlaps(data);
         this.cityWorker.onerror = event => {
           console.error("3D city worker failed", event.message);
@@ -656,6 +662,9 @@ export class Map3DView {
     const roadIndex = new SpatialGrid(roads, edge =>
       pointBounds([this.nodes[edge.a], this.nodes[edge.b]], roadWidth(this.data.driving, edge) / 2 + 1), 32);
     const bayIndex = new SpatialGrid(bays, bay => pointBounds(bay.polygon, .02), 32);
+    const nodeDegrees = new Map();
+    for (const edge of roads) for (const node of [edge.a, edge.b])
+      nodeDegrees.set(node, (nodeDegrees.get(node) ?? 0) + 1);
     const owner = p => {
       for (const bay of bayIndex.query([p[0], p[1], p[0], p[1]])) {
         if (bay.polygon.some((a, i) => project({ x: p[0], y: p[1] }, a,
@@ -689,14 +698,20 @@ export class Map3DView {
         const a = ring[i - 1], b = ring[i], dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
         // Union rings keep pavement on the left, including around traffic islands.
         const normal = [-dy / length, dx / length];
-        for (const [start, end] of surfaceSegments(this, owner([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]), a, b)) {
+        const midpoint = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], edge = owner(midpoint);
+        const startNode = this.nodes[edge.a], endNode = this.nodes[edge.b];
+        const ex = endNode[0] - startNode[0], ey = endNode[1] - startNode[1];
+        const along = (midpoint[0] - startNode[0]) * ex + (midpoint[1] - startNode[1]) * ey;
+        const terminal = (along < 0 && nodeDegrees.get(edge.a) === 1)
+          || (along > ex * ex + ey * ey && nodeDegrees.get(edge.b) === 1);
+        for (const [start, end] of surfaceSegments(this, edge, a, b)) {
           const steps = Math.max(1, Math.ceil(Math.hypot(end[0] - start[0], end[1] - start[1]) / 2));
           for (let step = 1; step <= steps; step++) {
             const p = step === steps ? end : start.map((v, axis) => v + (end[axis] - v) * step / steps);
             const last = i === ring.length - 1 && step === steps
               && Math.hypot(p[0] - ring[0][0], p[1] - ring[0][1]) < 1e-7;
             const next = last ? first : sample(p);
-            segments.push({ a: previous, b: next, normal });
+            segments.push({ a: previous, b: next, normal, terminal });
             previous = next;
           }
         }
@@ -704,12 +719,13 @@ export class Map3DView {
       }
       for (let i = 0; i < segments.length; i++) {
         const { a, b, normal } = segments[i];
-        for (const inset of insets)
+        if (!segments[i].terminal) for (const inset of insets)
           strip(vertex(a, inset - halfWidth, normal), vertex(a, inset + halfWidth, normal),
             vertex(b, inset + halfWidth, normal), vertex(b, inset - halfWidth, normal));
         if (i % 256 === 0) yield;
       }
       for (let i = 0; i < segments.length; i++) {
+        if (segments[i].terminal || segments[(i + 1) % segments.length].terminal) continue;
         const endpoint = segments[i].b;
         const [nx, ny] = segments[i].normal, [ox, oy] = segments[(i + 1) % segments.length].normal;
         const angle = Math.atan2(nx * oy - ny * ox, nx * ox + ny * oy);
@@ -2509,6 +2525,7 @@ export class Map3DView {
     }
   }
   *cityGeometry(footprints, layerOverlaps) {
+    this.rainSurfaceHeights ??= new WeakMap();
     const tiles = new Map();
     const cover = [], posts = [], parkPosts = [];
     const meshes = [];
@@ -3271,6 +3288,9 @@ export class Map3DView {
       if (this.lens) {
         this.citizenBounds.center.set(person.point[0], height + 2.3, person.point[1]);
         this.citizenBounds.radius = Math.max(8, 8 * (person.scale ?? 1));
+        if (!this.overview && this.scene.fog
+            && this.citizenBounds.center.distanceTo(this.lens.position)
+              > this.scene.fog.far + this.citizenBounds.radius) continue;
         if (!this.citizenFrustum.intersectsSphere(this.citizenBounds)) continue;
       }
       visible.push({ person, index, height });
@@ -3915,6 +3935,7 @@ export class Map3DView {
     });
   }
   updateRain(dt, enabled) {
+    if (!this.rainMesh) return;
     this.rainMesh.visible = enabled;
     if (!this.rainMesh.visible) return;
     this.updateRainTiles();
@@ -4004,6 +4025,7 @@ export class Map3DView {
     return true;
   }
   updateRipples(dt, enabled) {
+    if (!this.rippleMesh) return;
     this.rippleMesh.visible = enabled && !this.reducedMotion;
     if (!this.rippleMesh.visible) return;
     const step = Math.min(dt, .1);
@@ -4128,9 +4150,13 @@ export class Map3DView {
       this.scene.fog.near = inTunnel ? 80 : 65;
       this.scene.fog.far = inTunnel ? 220 : 210;
     }
-    this.scene.fog.color.set(this.overview || inTunnel ? "#101a21" : "#1b2a30");
-    this.scene.background.copy(this.scene.fog.color);
-    this.wetRoadUniform.value = !this.overview && !inTunnel ? 1 : 0;
+    this.scene.fog.color?.set(this.overview || inTunnel ? "#101a21" : "#1b2a30");
+    if (this.scene.background && this.scene.fog.color) {
+      this.scene.background.copy(this.scene.fog.color);
+    }
+    if (this.wetRoadUniform) {
+      this.wetRoadUniform.value = !this.overview && !inTunnel ? 1 : 0;
+    }
     if (this.lastRender && !this.overview && !preparing && !document.hidden) {
       this.updateAdaptiveQuality(dt);
     } else {

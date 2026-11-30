@@ -82,9 +82,10 @@ open the map or zoom.
   mapped stand on Portland Street. These are estimated game layouts, not
   surveyed street changes; the original through-road width is preserved.
   Stop at the rear to join the queue, then drive forward as taxis ahead depart.
-  Queued taxis block driving through them. Phone passengers at a stand board
-  only when you reach the front; without a phone order, press **E** at the front
-  to collect a passenger. Pausing freezes queues. Stands without a usable mapped
+  Queued taxis block driving through them. Phone passengers at a stand can board
+  when you stop safely within 13 m of the bay, without waiting in the queue;
+  without a phone order, press **E** at the front to collect a passenger.
+  Pausing freezes queues. Stands without a usable mapped
   road or clear space beside it remain markers, without demolishing buildings,
   inventing access roads or creating queues.
 - Settings are available from the welcome and pause menus. They include view,
@@ -97,12 +98,21 @@ open the map or zoom.
   When a direction has multiple exits, hold its key and use a side key to
   select a branch; on larger groups, tap the side key to cycle.
 - Sound starts after the player begins the shift and pauses with the game.
+  Engine revs retain their original idle-to-1.65x response for the first 1.5 seconds
+  of throttle, then keep rising toward 3x on a longer hold. At the current
+  traffic- and slope-adjusted maximum speed, pitch holds steady until speed
+  falls below the limit. Releasing still returns smoothly to idle.
+  The engine recording is unchanged.
   Settings provide Master, SFX, Notice and Ambience volume controls; zero mutes
   the corresponding group. Rain audio layers the in-car and light-rain samples
   and follows the 3D rain effect. Audio assets
   are local, and the engine is not a verified Hong Kong taxi recording.
   The parking-brake sound plays when stopping at a passenger pickup or destination,
   before boarding or alighting.
+  A synthesized 1970 Hz meter beep sounds when boarding finishes and whenever
+  the metered fare increases, including waiting-time increments. It uses Notice
+  volume and the `meter` tuning level. Fare collection plays the supplied
+  `loot-coin-small.mp3` via Notice volume and the `fare` tuning level.
   Developers can open `/sound-tuning.html` to mix multiple sound previews and
   export a JavaScript object to replace `SOUND_LEVELS` in `web/sound.mjs`;
   exporting does not modify source files or player preferences. The portable
@@ -114,6 +124,15 @@ open the map or zoom.
 The default view is 3D and the interface supports English and Traditional
 Chinese. Preferences are stored in the browser; shift progress is not saved.
 Reloading starts a new shift, and restarting the server clears active sessions.
+Citizens are preloaded around the taxi from safe sidewalk areas. Returning to a
+neighborhood restores its citizens, with distant walking approximated while
+they are unloaded. A collected passenger can be replaced after the area unloads.
+Ordinary safe sidewalk cells (100 m across) have three citizens; cells near
+mapped destinations and estates have six. Additional citizens normally walk
+within 100 m of a mapped place's center, except when approaching the curb to
+hail a taxi.
+Areas without safe mapped sidewalks have no citizens; 2D fades distant citizens
+before the preload boundary, while 3D uses fog.
 
 Rain is a 3D-only world-space effect with a 150-unit radius (about 300 units across).
 Prewarmed 32-unit weather tiles align with the visual chunk grid, with detailed
@@ -318,13 +337,7 @@ executable directly as shown above. Playwright starts its own server on port
 Emulation does not validate physical phones or Safari. Failure traces and
 screenshots in `test-results/` are generated artifacts, not game assets.
 
-Known failures observed during the documentation cleanup:
-
-- The Python speed-cap test expects 150 km/h, while the current cap is 160 km/h.
-- Two JavaScript tests fail: boundary drag and the junction-selector default.
-- The desktop and phone start/garage browser test can time out because the open
-  dispatch phone intercepts the garage button. Browser performance and map
-  chunk timing also depend on the machine and test load.
+Browser performance and visual-chunk timing can vary with machine and test load.
 
 The checked-in Three.js and polygon-clipping files let the runtime work without
 Node.js. `npm ci` runs `tools/vendor-three.mjs` to refresh vendored files from

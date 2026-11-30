@@ -2,26 +2,27 @@ import { playDoorSample } from "./door-samples.mjs?v=sound-5";
 
 export const SOUND_LEVELS = Object.freeze(
 {
-  "engine": 0.15,
+  "engine": 0.1,
   "road": 0.4,
   "brake": 0.4,
   "skid": 0.25,
-  "contact": 0.7,
-  "parkingBrake": 0.55,
-  "doorOpen": 1,
-  "doorClose": 1,
+  "contact": 0.77,
+  "parkingBrake": 0.7,
+  "doorOpen": 0.89,
+  "doorClose": 0.94,
   "offer": 0.5,
   "accepted": 0.5,
-  "fare": 0.51,
+  "fare": 1,
+  "meter": 0.25,
   "warning": 0.51,
   "rain": 1,
-  "night": 0.4
+  "night": 0.3
 });
 
 export const SOUND_GROUPS = Object.freeze({
   engine: "sfx", road: "sfx", brake: "sfx", skid: "sfx", contact: "sfx",
   parkingBrake: "sfx", doorOpen: "sfx", doorClose: "sfx", offer: "notice", accepted: "notice",
-  fare: "notice", warning: "notice", rain: "ambience", night: "ambience",
+  fare: "notice", meter: "notice", warning: "notice", rain: "ambience", night: "ambience",
 });
 
 function passengerStopReady(state) {
@@ -40,6 +41,11 @@ export function soundEvents(previous, next, action) {
   if (action === "move" && !passengerStopReady(previous) && passengerStopReady(next)) events.push("parkingBrake");
   if (!previous.boarding && next.boarding) events.push("doorOpen");
   if (previous.boarding && !next.boarding) events.push("doorClose");
+  if ((previous.phase === "boarding" && !previous.boarding?.alighting && next.phase === "onboard")
+      || (previous.phase === "onboard" && next.phase === "onboard"
+        && previous.active_order === next.active_order
+        && Number.isFinite(previous.meter) && Number.isFinite(next.meter)
+        && next.meter > previous.meter)) events.push("meter");
   if (next.trips > previous.trips) events.push("fare");
   if ((previous.fuel >= 20 && next.fuel < 20) || (previous.fuel > 0 && next.fuel <= 0)
       || (next.warning && next.warning !== previous.warning)
@@ -48,6 +54,7 @@ export function soundEvents(previous, next, action) {
 }
 
 const FILES = {
+  fare: "/assets/audio/loot-coin-small.mp3",
   engine: "/assets/audio/engine.wav",
   skid: "/assets/audio/skid.wav",
   parkingBrake: "/assets/audio/parking-brake.wav",
@@ -96,6 +103,8 @@ export class GameSound {
     this.active = false;
     this.pendingEvents = [];
     this.lastUpdate = -Infinity;
+    this.throttleStartedAt = null;
+    this.engineClamp = null;
   }
 
   async unlock() {
@@ -179,6 +188,10 @@ export class GameSound {
   setActive(active) {
     const wasActive = this.active;
     this.active = active;
+    if (!active) {
+      this.throttleStartedAt = null;
+      this.engineClamp = null;
+    }
     if (this.ready && active !== wasActive) {
       smooth(this.master.gain, active ? this.preferences.masterVolume / 100 : 0, this.context.currentTime);
       if (active && !wasActive) {
@@ -200,7 +213,7 @@ export class GameSound {
     if (this.loops[name]) {
       smooth(this.loops[name].output.gain, this.levels[name], now);
       if (name === "engine") {
-        const engine = this.loops.engine, rate = 1.3;
+        const engine = this.loops.engine, rate = 1;
         for (const source of engine.sources) smooth(source.playbackRate, rate, now, .5);
         smooth(engine.oscillator.frequency, rate / engine.duration, now, .5);
       }
@@ -213,10 +226,13 @@ export class GameSound {
     if (this.ready) smooth(this.loops[name].output.gain, 0, this.context.currentTime);
   }
 
-  update({ active, speed = 0, gas = false, brake = false, skidding = false, rain = true, fuel = 1 }) {
+  update({ active, speed = 0, maxSpeed = Infinity, gas = false, brake = false, skidding = false, rain = true, fuel = 1 }) {
     this.setActive(active);
     if (!this.ready) return;
     const now = this.context.currentTime, motion = Math.min(1, Math.abs(speed) / 22);
+    const throttling = active && gas && fuel > 0;
+    this.throttleStartedAt = throttling ? this.throttleStartedAt ?? now : null;
+    if (!throttling) this.engineClamp = null;
     if (now - this.lastUpdate < .05) return;
     this.lastUpdate = now;
     const values = {
@@ -228,7 +244,26 @@ export class GameSound {
       night: 1,
     };
     for (const [name, amount] of Object.entries(values)) smooth(this.loops[name].output.gain, this.levels[name] * amount, now);
-    const engine = this.loops.engine, rate = 1 + .65 * Math.max(gas ? .6 : 0, motion);
+    const engine = this.loops.engine;
+    // Allow for the uphill gravity adjustment after the physics speed clamp.
+    const atSpeedLimit = throttling && maxSpeed > 0 && speed >= maxSpeed - .2;
+    if (atSpeedLimit) {
+      this.engineClamp ??= { rate: engine.sources[0].playbackRate.value, since: now };
+      for (const source of engine.sources) {
+        source.playbackRate.cancelScheduledValues(now);
+        source.playbackRate.setValueAtTime(this.engineClamp.rate, now);
+      }
+      engine.oscillator.frequency.cancelScheduledValues(now);
+      engine.oscillator.frequency.setValueAtTime(this.engineClamp.rate / engine.duration, now);
+      return;
+    }
+    if (this.engineClamp) {
+      if (throttling) this.throttleStartedAt += now - this.engineClamp.since;
+      this.engineClamp = null;
+    }
+    // Preserve the original rev-up before extending it on a longer throttle hold.
+    const extraRevs = throttling ? Math.max(0, now - this.throttleStartedAt - 1.5) * .65 : 0;
+    const rate = throttling ? Math.min(3, 1.65 + extraRevs) : 1;
     for (const source of engine.sources) smooth(source.playbackRate, rate, now, .5);
     smooth(engine.oscillator.frequency, rate / engine.duration, now, .5);
   }
@@ -248,6 +283,20 @@ export class GameSound {
     const gain = context.createGain();
     gain.gain.value = this.levels[name];
     gain.connect(this.groups[SOUND_GROUPS[name]]);
+    if (name === "meter") {
+      const oscillator = context.createOscillator(), envelope = context.createGain();
+      oscillator.setPeriodicWave(context.createPeriodicWave(
+        new Float32Array(4), new Float32Array([0, 1, .28, .14])));
+      oscillator.frequency.value = 1970;
+      envelope.gain.setValueAtTime(.0001, now);
+      envelope.gain.linearRampToValueAtTime(.7, now + .008);
+      envelope.gain.linearRampToValueAtTime(.5, now + .235);
+      envelope.gain.linearRampToValueAtTime(.0001, now + .25);
+      oscillator.connect(envelope).connect(gain);
+      oscillator.start(now); oscillator.stop(now + .25);
+      oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); gain.disconnect(); };
+      return;
+    }
     if (this.buffers[name]) {
       const source = context.createBufferSource();
       source.buffer = this.buffers[name];
@@ -258,13 +307,12 @@ export class GameSound {
     const notes = {
       offer: [[740, 0, .16], [990, .2, .22]],
       accepted: [[600, 0, .13], [900, .12, .2]],
-      fare: [[880, 0, .18], [1320, .12, .24]],
       warning: [[500, 0, .16], [500, .25, .16]],
       contact: [[110, 0, .2]],
     }[name];
     for (const [index, [frequency, offset, duration]] of notes.entries()) {
       const oscillator = context.createOscillator(), envelope = context.createGain(), start = now + offset;
-      oscillator.type = name === "fare" ? "sine" : "triangle";
+      oscillator.type = "triangle";
       oscillator.frequency.setValueAtTime(frequency, start);
       envelope.gain.setValueAtTime(.0001, start);
       envelope.gain.exponentialRampToValueAtTime(.7, start + .02);

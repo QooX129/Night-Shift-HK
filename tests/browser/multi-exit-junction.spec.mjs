@@ -18,7 +18,7 @@ test("junctions with three exits offer the GPS-recommended road for selection", 
     nodes: { a: [0, 0], b: [60, 0], c: [120, 0], d: [60, 60], e: [60, -60] },
     edges, backdrop: [], bounds: [-100, -100, 200, 200],
     branch_levels: Object.fromEntries(edges.map(edge => [edge.id, [edge.layer, "no", "no"]])),
-    driving: { taxi_radius: 2.5, widths: { residential: 10 }, max_speed: 150 / 3.6,
+    driving: { taxi_radius: 2.5, widths: { residential: 10 }, max_speed: 160 / 3.6,
       acceleration: 7, upgraded_acceleration: 9.1 },
   };
   let state = {

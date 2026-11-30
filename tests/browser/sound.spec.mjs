@@ -22,15 +22,18 @@ test("sound settings persist, reset independently, and mute in-game audio", asyn
   await expect(master).toHaveValue("0");
   await page.locator("#settings-close").click();
   await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-7");
+    const { GameSound } = await import("/sound.mjs?v=sound-13");
     const update = GameSound.prototype.update;
     GameSound.prototype.update = function (...args) {
       window.testSound = this;
+      window.testSoundInput = args[0];
       return update.apply(this, args);
     };
   });
   await page.locator("#start").click();
   await expect.poll(() => page.evaluate(() => window.testSound?.ready)).toBe(true);
+  expect(await page.evaluate(() => window.testSoundInput.maxSpeed)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => Number.isFinite(window.testSoundInput.maxSpeed))).toBe(true);
   await expect.poll(() => page.evaluate(() => window.testSound.master.gain.value)).toBe(0);
   await page.locator("#pause").click();
   await page.locator("#pause-settings").click();
@@ -99,7 +102,7 @@ for (const local of [false, true]) {
       if (isLocal) {
         window.testSound = sound;
       } else {
-        const { GameSound } = await import("/sound.mjs?v=sound-7");
+        const { GameSound } = await import("/sound.mjs?v=sound-13");
         const unlock = GameSound.prototype.unlock;
         GameSound.prototype.unlock = function (...args) {
           window.testSound = this;
@@ -127,6 +130,80 @@ for (const local of [false, true]) {
     await expect(page.locator("#error")).toBeHidden();
   });
 }
+
+test("fare collection plays the supplied MP3 at the fare tuning level", async ({ page }) => {
+  await page.goto("/sound-tuning.html");
+  const result = await page.evaluate(async () => {
+    const { GameSound } = await import("/sound.mjs?v=sound-13");
+    const context = new OfflineAudioContext(1, 44100, 44100);
+    const sound = new GameSound(error => { throw error; });
+    sound.context = context;
+    await sound.initialize(Promise.resolve());
+    const response = await fetch("/assets/audio/loot-coin-small.mp3");
+    const buffer = await context.decodeAudioData(await response.arrayBuffer());
+    const reference = new OfflineAudioContext(1, 44100, 44100);
+    const source = reference.createBufferSource(), gain = reference.createGain();
+    source.buffer = buffer;
+    gain.gain.value = .4;
+    source.connect(gain).connect(reference.destination);
+    source.start(0);
+    sound.groups.notice.disconnect();
+    sound.groups.notice.connect(context.destination);
+    sound.groups.notice.gain.value = 1;
+    sound.active = true;
+    sound.setLevel("fare", .4);
+    sound.play("fare");
+    const [actual, expected] = await Promise.all([context.startRendering(), reference.startRendering()]);
+    const a = actual.getChannelData(0), b = expected.getChannelData(0);
+    let difference = 0, peak = 0;
+    for (let i = 0; i < a.length; i++) {
+      difference = Math.max(difference, Math.abs(a[i] - b[i]));
+      peak = Math.max(peak, Math.abs(a[i]));
+    }
+    return { difference, peak };
+  });
+  expect(result.difference).toBeLessThan(.000001);
+  expect(result.peak).toBeGreaterThan(.01);
+});
+
+test("meter beep matches approved 1970 Hz option C", async ({ page }) => {
+  await page.goto("/sound-tuning.html");
+  const result = await page.evaluate(async () => {
+    const { GameSound } = await import("/sound.mjs?v=sound-13");
+    const context = new OfflineAudioContext(1, 48000, 48000);
+    const sound = new GameSound(error => { throw error; });
+    sound.context = context; sound.ready = true; sound.active = true; sound.buffers = {};
+    sound.groups = { notice: context.destination };
+    sound.setLevel("meter", 1);
+    sound.play("meter");
+    const reference = new OfflineAudioContext(1, 48000, 48000);
+    const oscillator = reference.createOscillator(), envelope = reference.createGain();
+    oscillator.setPeriodicWave(reference.createPeriodicWave(
+      new Float32Array(4), new Float32Array([0, 1, .28, .14])));
+    oscillator.frequency.value = 1970;
+    envelope.gain.setValueAtTime(.0001, 0);
+    envelope.gain.linearRampToValueAtTime(.7, .008);
+    envelope.gain.linearRampToValueAtTime(.5, .235);
+    envelope.gain.linearRampToValueAtTime(.0001, .25);
+    oscillator.connect(envelope).connect(reference.destination);
+    oscillator.start(0); oscillator.stop(.25);
+    const [actual, expected] = await Promise.all([context.startRendering(), reference.startRendering()]);
+    const a = actual.getChannelData(0), b = expected.getChannelData(0);
+    let difference = 0, crossings = 0, peak = 0, tail = 0;
+    for (let i = 1; i < a.length; i++) {
+      difference = Math.max(difference, Math.abs(a[i] - b[i]));
+      peak = Math.max(peak, Math.abs(a[i]));
+      if (i >= 2400 && i < 7200 && a[i - 1] <= 0 && a[i] > 0) crossings++;
+      if (i > 12000) tail = Math.max(tail, Math.abs(a[i]));
+    }
+    return { difference, frequency: crossings * 10, peak, tail };
+  });
+  expect(result.difference).toBeLessThan(.000001);
+  expect(result.frequency).toBeCloseTo(1970, -1);
+  expect(result.peak).toBeGreaterThan(.6);
+  expect(result.peak).toBeLessThan(1);
+  expect(result.tail).toBe(0);
+});
 
 test("door alternatives are distinct and do not clip", async ({ page }) => {
   await page.goto("/sound-tuning.html");
@@ -156,7 +233,7 @@ test("door alternatives are distinct and do not clip", async ({ page }) => {
 test("selected door sounds are louder and still respect volume controls", async ({ page }) => {
   await page.goto("/sound-tuning.html");
   const results = await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-7");
+    const { GameSound } = await import("/sound.mjs?v=sound-13");
     const originalRandom = Math.random;
     async function render(name, level, seedValue) {
       let seed = seedValue;
@@ -209,7 +286,7 @@ test("audio load failure is reported without stopping the game", async ({ page }
 test("door opening and closing each play the selected B sample independently", async ({ page }) => {
   await page.goto("/sound-tuning.html");
   const results = await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-7");
+    const { GameSound } = await import("/sound.mjs?v=sound-13");
     const { playDoorSample } = await import("/door-samples.mjs?v=sound-5");
     const createContext = () => new OfflineAudioContext(1, 44100, 44100);
     const originalRandom = Math.random;
@@ -255,7 +332,7 @@ test("door opening and closing each play the selected B sample independently", a
 test("rain preview layers both samples and rain-off silences both", async ({ page }) => {
   await page.goto("/sound-tuning.html");
   const result = await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-7");
+    const { GameSound } = await import("/sound.mjs?v=sound-13");
     async function render({ muteLight = false, rainOff = false } = {}) {
       const context = new OfflineAudioContext(2, 44100 * 2, 44100);
       const sound = new GameSound(error => { throw error; });
@@ -294,10 +371,105 @@ test("rain preview layers both samples and rain-off silences both", async ({ pag
   expect(result.silent).toBeLessThan(.00001);
 });
 
+test("engine preserves original rev-up, extends on longer holds and eases to idle", async ({ page }) => {
+  await page.goto("/sound-tuning.html");
+  const readings = await page.evaluate(async () => {
+    const { GameSound } = await import("/sound.mjs?v=sound-13");
+    const context = new OfflineAudioContext(1, 44100 * 10, 44100);
+    const sound = new GameSound(error => { throw error; });
+    sound.context = context;
+    sound.setPreferences({ masterVolume: 100, sfxVolume: 100, noticeVolume: 100, ambienceVolume: 100 });
+    await sound.initialize(Promise.resolve());
+    sound.update({ active: true, speed: 22 });
+    const readings = [];
+    const checkpoints = new Set([1, 1.125, 2.5, 4, 5.5, 5.625, 9, 9.125]);
+    const pauses = Array.from({ length: 79 }, (_, i) => (i + 1) / 8).map(time => context.suspend(time).then(() => {
+      const engine = sound.loops.engine;
+      if (checkpoints.has(time)) readings.push({
+        rate: engine.sources[0].playbackRate.value,
+        otherRate: engine.sources[1].playbackRate.value,
+        modulationRate: engine.oscillator.frequency.value * engine.duration,
+      });
+      sound.update({ active: true, speed: 22, gas: time >= 1 && time < 5.5 || time >= 9 });
+      return context.resume();
+    }));
+    await Promise.all([context.startRendering(), ...pauses]);
+    return readings;
+  });
+  expect(readings[0].rate).toBeCloseTo(1, 3);
+  expect(readings[1].rate).toBeGreaterThan(1.05);
+  expect(readings[1].rate).toBeLessThan(1.3);
+  expect(readings[2].rate).toBeGreaterThan(1.6);
+  expect(readings[2].rate).toBeLessThan(1.66);
+  expect(readings[3].rate).toBeGreaterThan(2.2);
+  expect(readings[3].rate).toBeLessThan(2.5);
+  expect(readings[4].rate).toBeGreaterThan(2.9);
+  expect(readings[4].rate).toBeLessThan(3.01);
+  expect(readings[5].rate).toBeLessThan(readings[4].rate);
+  expect(readings[5].rate).toBeGreaterThan(2.3);
+  expect(readings[6].rate).toBeCloseTo(1, 2);
+  expect(readings[7].rate).toBeGreaterThan(1.05);
+  expect(readings[7].rate).toBeLessThan(1.3);
+  for (const reading of readings) {
+    expect(reading.otherRate).toBeCloseTo(reading.rate, 4);
+    // Playback rate updates per render block; oscillator frequency updates per sample.
+    expect(Math.abs(reading.modulationRate - reading.rate)).toBeLessThan(.015);
+  }
+});
+
+test("engine holds its reached pitch at effective top speed and resumes below it", async ({ page }) => {
+  await page.goto("/sound-tuning.html");
+  const results = await page.evaluate(async () => {
+    const { GameSound } = await import("/sound.mjs?v=sound-13");
+    const { slopeSpeedLimit } = await import("/elevation.mjs?v=tunnel-clearance-1");
+    const results = [];
+    for (const [traffic, grade] of [[1, 0], [.5, 0], [.5, .1]]) {
+      const maxSpeed = slopeSpeedLimit(40, grade) * traffic;
+      const context = new OfflineAudioContext(1, 44100 * 12, 44100);
+      const sound = new GameSound(error => { throw error; });
+      sound.context = context;
+      sound.setPreferences({ masterVolume: 100, sfxVolume: 100, noticeVolume: 100, ambienceVolume: 100 });
+      await sound.initialize(Promise.resolve());
+      const readings = [];
+      const checkpoints = new Set([3, 3.125, 5.875, 6, 6.125, 7.5, 7.625, 8, 8.125, 11.5]);
+      const pauses = Array.from({ length: 95 }, (_, i) => (i + 1) / 8).map(time => context.suspend(time).then(() => {
+        const engine = sound.loops.engine;
+        if (checkpoints.has(time)) readings.push({
+          rate: engine.sources[0].playbackRate.value,
+          otherRate: engine.sources[1].playbackRate.value,
+          modulationRate: engine.oscillator.frequency.value * engine.duration,
+        });
+        const capped = time >= 3 && time < 6 || time >= 7.5;
+        sound.update({ active: true, gas: time >= 1 && time < 8,
+          speed: maxSpeed - (capped ? .05 : 2), maxSpeed });
+        return context.resume();
+      }));
+      await Promise.all([context.startRendering(), ...pauses]);
+      results.push(readings);
+    }
+    return results;
+  });
+  for (const readings of results) {
+    expect(readings[0].rate).toBeGreaterThan(1.65);
+    expect(readings[0].rate).toBeLessThan(2);
+    for (const index of [1, 2, 3]) expect(readings[index].rate).toBeCloseTo(readings[0].rate, 5);
+    expect(readings[4].rate).toBeGreaterThan(readings[3].rate);
+    expect(readings[4].rate).toBeLessThan(2.1);
+    expect(readings[5].rate).toBeGreaterThan(2.3);
+    for (const index of [6, 7]) expect(readings[index].rate).toBeCloseTo(readings[5].rate, 5);
+    expect(readings[8].rate).toBeLessThan(readings[7].rate);
+    expect(readings[9].rate).toBeCloseTo(1, 2);
+    for (const reading of readings) {
+      expect(reading.otherRate).toBeCloseTo(reading.rate, 4);
+      expect(Math.abs(reading.modulationRate - reading.rate)).toBeLessThan(.015);
+    }
+  }
+});
+
 test("engine and rain loops remain audible through transitions and loop boundaries", async ({ page }) => {
   await page.goto("/sound-tuning.html");
   const results = await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-7");
+    const { GameSound } = await import("/sound.mjs?v=sound-13");
     const output = [];
     for (const name of ["engine", "rain"]) {
       const context = new OfflineAudioContext(2, 44100 * 12, 44100);
@@ -309,10 +481,10 @@ test("engine and rain loops remain audible through transitions and loop boundari
       if (name === "engine") {
         const loop = sound.loops.engine;
         for (const source of loop.sources) {
-          source.playbackRate.setTargetAtTime(1.65, 3, .5);
+          source.playbackRate.setTargetAtTime(3, 3, .5);
           source.playbackRate.setTargetAtTime(1, 7, .5);
         }
-        loop.oscillator.frequency.setTargetAtTime(1.65 / loop.duration, 3, .5);
+        loop.oscillator.frequency.setTargetAtTime(3 / loop.duration, 3, .5);
         loop.oscillator.frequency.setTargetAtTime(1 / loop.duration, 7, .5);
       }
       const samples = (await context.startRendering()).getChannelData(0);

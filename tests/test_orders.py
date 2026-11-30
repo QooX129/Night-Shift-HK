@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app import app, game as api_game
 from game import CITIZEN_HAIL_COOLDOWN, CITIZEN_RADIUS, Citizen, Game, NoReachableTrip, PassengerTraits, RuleError, Stop, urban_meter
 from passenger_profiles import generate_passenger
-from pedestrians import segment_distance
+from pedestrians import advance_walk, segment_distance
 from roads import RoadMap, project
 
 
@@ -39,6 +39,9 @@ class OrderTests(unittest.TestCase):
         point = stop.point
         if key == self.session.pickup and self.session.pickup_point is not None:
             point = self.session.pickup_point
+            bay = self.game.taxi_bays.get(key)
+            if bay:
+                point = project(point, self.game.roads.nodes[edge.a], self.game.roads.nodes[edge.b])[0]
         elif key == self.session.destination and self.session.destination_point is not None:
             point = self.session.destination_point
         self.session.point = point
@@ -178,24 +181,58 @@ class OrderTests(unittest.TestCase):
         self.assertIsNotNone(self.game.roads.corridor_match(self.session.point, self.session.heading, edge))
         original = self.session.point
         point = bay["slots"][0]
-        with self.assertRaisesRegex(RuleError, "taxi is ahead"):
-            self.cmd("move", x=point[0], y=point[1], heading=bay["heading"], speed=1, dt=1, trail=[])
+        halfway = [(original[axis] + point[axis]) / 2 for axis in range(2)]
+        result = self.cmd("move", x=point[0], y=point[1], heading=bay["heading"], speed=1, dt=1,
+                          trail=[{"x": halfway[0], "y": halfway[1], "heading": bay["heading"]}])
+        self.assertTrue(result["taxi_collision"])
+        self.assertEqual(self.session.speed, 0)
+        self.assertGreater(math.dist(self.session.point, original), 0)
+        self.assertTrue(self.game.taxi_queue_clear(
+            self.session.point, self.session.heading, edge, self.game.taxi_queue_poses(self.session)))
+        self.assertAlmostEqual(self.session.fuel, 100 - math.dist(self.session.point, original) * .006)
+        result = self.cmd("move", x=original[0], y=original[1], heading=bay["heading"], speed=-1, dt=1, trail=[])
+        self.assertNotIn("taxi_collision", result)
         self.assertEqual(self.session.point, original)
 
-    def test_phone_taxi_stand_pickup_cannot_bypass_queue_and_pause_freezes_it(self):
+    def test_phone_taxi_stand_pickup_bypasses_queue_and_pause_freezes_it(self):
         bay = self.at_taxi_bay()
         self.game.advance_taxi_queues(self.session, 0)
         order = self.game.make_order(self.session, self.game.stops[bay["id"]])
         order.customer_point = tuple(bay["sign_point"])
         self.session.order = order
         self.game.display_order(self.session, order, "pickup", "accepted")
-        self.assertFalse(self.game.snapshot(self.session)["service_ready"])
-        with self.assertRaisesRegex(RuleError, "rear"):
-            self.cmd("service")
         before = self.game.taxi_queue_poses(self.session)
         self.session.paused = True
         self.game.advance_taxi_queues(self.session, 100)
         self.assertEqual(self.game.taxi_queue_poses(self.session), before)
+        self.session.paused = False
+        self.assertTrue(self.game.snapshot(self.session)["service_ready"])
+        edge = self.game.roads.edges[bay["edge"]]
+        self.session.point = project(
+            tuple(bay["point"]), self.game.roads.nodes[edge.a], self.game.roads.nodes[edge.b])[0]
+        self.assertTrue(self.game.taxi_queue_clear(
+            self.session.point, self.session.heading, edge, before))
+        self.assertTrue(self.game.snapshot(self.session)["service_ready"])
+        self.cmd("service")
+        self.assertEqual(self.session.phase, "boarding")
+        self.assertEqual(self.session.order.source, "phone")
+
+    def test_phone_taxi_stand_pickup_requires_safe_nearby_stop(self):
+        bay = self.at_taxi_bay()
+        order = self.game.make_order(self.session, self.game.stops[bay["id"]])
+        self.session.order = order
+        self.game.display_order(self.session, order, "pickup", "accepted")
+        self.session.point = tuple(bay["slots"][0])
+        self.assertFalse(self.game.snapshot(self.session)["service_ready"])
+        edge = self.game.roads.edges[bay["edge"]]
+        point = project(tuple(bay["point"]), self.game.roads.nodes[edge.a], self.game.roads.nodes[edge.b])[0]
+        self.session.point = point
+        self.session.speed = 2
+        self.assertFalse(self.game.snapshot(self.session)["service_ready"])
+        self.session.speed = 0
+        self.session.point = (point[0] - 60 * math.cos(bay["heading"]),
+                              point[1] - 60 * math.sin(bay["heading"]))
+        self.assertFalse(self.game.snapshot(self.session)["service_ready"])
 
     def test_urban_meter_increment_and_discount_boundaries(self):
         self.assertEqual(urban_meter(0), 29)
@@ -547,8 +584,12 @@ class OrderTests(unittest.TestCase):
         self.cmd("accept", order=self.session.offers[0].id)
         state = self.game.snapshot(self.session)
         edge = self.game.roads.edges[self.game.stops[self.session.pickup].edge]
-        self.assertAlmostEqual(math.dist(state["customer"], state["pickup_point"]),
-                               self.game.roads.radius(edge) + 2)
+        bay = self.game.taxi_bays.get(self.session.pickup)
+        if bay:
+            self.assertEqual(state["customer"], tuple(bay["sign_point"]))
+        else:
+            self.assertAlmostEqual(math.dist(state["customer"], state["pickup_point"]),
+                                   self.game.roads.radius(edge) + 2)
         self.at_stop(self.session.pickup)
         self.session.paused = False
         response = self.cmd("service")
@@ -882,38 +923,143 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(self.session.taxi_queue, bay["id"])
         self.assertIsNone(result["boarding"])
 
-    def test_citizens_walk_spawn_and_stay_alive_while_nearby(self):
+    def test_citizens_walk_while_nearby(self):
         citizen = self.citizen(hailing=False)
         self.session.point = (self.session.point[0] + 100, self.session.point[1])
         point = self.game.citizen_point(citizen)
-        self.session.next_citizen = 1
+        self.session.next_citizen = math.inf
         self.advance(1)
         self.assertNotEqual(point, self.game.citizen_point(citizen))
-        self.assertEqual(len(self.session.citizens), 6)
-        self.assertEqual(self.session.next_citizen - self.session.elapsed, .5)
-        citizen.expires = self.session.elapsed
-        self.advance(0)
         self.assertIn(citizen, self.session.citizens)
-        self.session.point = (100000, 100000)
-        self.advance(0)
-        self.assertNotIn(citizen, self.session.citizens)
 
-    def test_relocated_citizens_survive_outside_range_until_original_timeout(self):
-        count = len(self.session.citizens)
-        self.assertGreater(count, 0)
-        for citizen in self.session.citizens:
-            self.assertLessEqual(math.dist(self.session.point, self.game.citizen_point(citizen)), CITIZEN_RADIUS)
-        original_ids = {c.id for c in self.session.citizens}
-        self.at_stop("mongkok")
-        self.session.next_citizen = math.inf
+    def test_citizens_are_preloaded_and_persist_with_offscreen_walking(self):
+        self.session.paused = False
         self.session.next_offer = math.inf
-        self.advance(0)
-        self.assertEqual(len(self.session.citizens), count)
-        self.assertEqual(original_ids, {c.id for c in self.session.citizens})
-        self.session.elapsed = 151
+        original_point = self.session.point
+        initial = self.game.snapshot(self.session)["citizens"]
+        self.assertTrue(any(math.dist(original_point, c["point"]) > 220 for c in initial))
+        self.assertLessEqual(len(initial), 600)
+        citizen = next(c for c in self.session.citizens if c.path)
+        original_distance, direction = citizen.distance, citizen.direction
+        self.session.point = (100000, 100000)
+        self.session.next_citizen = 0
         self.game.advance_city(self.session, 0)
-        self.assertTrue(all(math.dist(self.session.point, self.game.citizen_point(c)) <= CITIZEN_RADIUS
-                            for c in self.session.citizens))
+        self.assertNotIn(citizen, self.session.citizens)
+        self.session.elapsed = 100
+        self.session.point = original_point
+        self.game.advance_city(self.session, 0)
+        self.assertIn(citizen, self.session.citizens)
+        expected, expected_direction = advance_walk(
+            original_distance, direction, 100 * citizen.speed, citizen.path_length)
+        self.assertAlmostEqual(citizen.distance, expected)
+        self.assertEqual(citizen.direction, expected_direction)
+        self.assertEqual({c["id"] for c in initial},
+                         {c["id"] for c in self.game.snapshot(self.session)["citizens"]})
+
+    def test_collected_citizen_does_not_reappear_after_area_reload(self):
+        citizen = next(c for c in self.session.citizens if c.path)
+        cell = citizen.cell
+        self.assertIsNotNone(cell)
+        citizen.hailing = True
+        self.session.paused = False
+        self.session.next_offer = math.inf
+        original_point = self.session.point
+        with patch.object(self.game, "citizen_ready", return_value=True):
+            self.cmd("door", citizen=citizen.id)
+        self.assertNotIn(citizen, self.session.citizens)
+        self.session.point = (100000, 100000)
+        self.session.next_citizen = 0
+        self.game.advance_city(self.session, 0)
+        self.session.point = original_point
+        self.session.next_citizen = 0
+        self.game.advance_city(self.session, 0)
+        self.assertNotIn(citizen.id, {c.id for c in self.session.citizens})
+        self.assertTrue(any(c.cell == cell for c in self.session.citizens))
+
+    def test_popular_cell_preserves_other_citizen_and_replaces_collected_one(self):
+        cell = next(cell for cell in self.session.active_citizen_cells
+                    if cell in self.game.sidewalks.popular_citizen_cells)
+        original, collected, *others = self.session.citizen_cells[cell]
+        self.assertIsNotNone(original)
+        self.assertIsNotNone(collected)
+        original_distance, direction = original.distance, original.direction
+        collected.hailing = True
+        self.session.paused = False
+        self.session.next_offer = math.inf
+        original_point = self.session.point
+        with patch.object(self.game, "citizen_ready", return_value=True):
+            self.cmd("door", citizen=collected.id)
+        self.assertNotIn(collected, self.session.citizens)
+        self.session.point = (100000, 100000)
+        self.game.sync_citizens(self.session)
+        self.session.elapsed = 100
+        self.session.point = original_point
+        self.game.sync_citizens(self.session)
+        residents = self.session.citizen_cells[cell]
+        self.assertIs(residents[0], original)
+        self.assertNotEqual(residents[1].id, collected.id)
+        expected, expected_direction = advance_walk(
+            original_distance, direction, 100 * original.speed, original.path_length)
+        self.assertAlmostEqual(original.distance, expected)
+        self.assertEqual(original.direction, expected_direction)
+        self.assertIn(original, self.session.citizens)
+        self.assertIn(residents[1], self.session.citizens)
+        self.assertEqual(residents[2:], others)
+        self.assertTrue(all(citizen in self.session.citizens for citizen in others))
+
+    def test_population_is_doubled_only_in_popular_cells(self):
+        sidewalks = self.game.sidewalks
+        self.assertTrue(self.session.active_citizen_cells & sidewalks.popular_citizen_cells.keys())
+        self.assertTrue(self.session.active_citizen_cells - sidewalks.popular_citizen_cells.keys())
+        for cell in self.session.active_citizen_cells:
+            residents = self.session.citizen_cells[cell]
+            self.assertEqual(len(residents), 6 if cell in sidewalks.popular_citizen_cells else 3)
+            self.assertTrue(all(citizen in self.session.citizens for citizen in residents))
+            self.assertEqual(len({citizen.id for citizen in residents}), len(residents))
+            for citizen in residents:
+                self.assertTrue(sidewalks.safe(*citizen.path))
+            if cell in sidewalks.popular_citizen_cells:
+                popular_paths = [path for _, _, path, _, _ in sidewalks.popular_citizen_cells[cell]]
+                self.assertTrue(all(citizen.path in popular_paths for citizen in residents[1::2]))
+
+    def test_citizens_load_before_reaching_visible_neighborhood(self):
+        self.session.paused = False
+        self.session.next_offer = math.inf
+        for _ in range(10):
+            before = {c.id for c in self.session.citizens}
+            self.session.point = (self.session.point[0] + 20, self.session.point[1])
+            self.session.elapsed += .5
+            self.game.advance_city(self.session, .5)
+            for citizen in self.session.citizens:
+                if citizen.id not in before:
+                    self.assertGreater(math.dist(self.session.point, self.game.citizen_point(citizen)), 320)
+
+    def test_citizens_populate_different_neighborhoods_without_unbounded_active_set(self):
+        self.session.paused = False
+        for edge in self.game.street_edges:
+            self.session.point = self.game.midpoint(edge)
+            self.game.sync_citizens(self.session)
+            nearby = [c for c in self.session.citizens
+                      if math.dist(self.session.point, self.game.citizen_point(c)) <= 220]
+            self.assertTrue(nearby, edge.id)
+            self.assertLessEqual(len(self.session.citizens), 600)
+
+    def test_offscreen_hail_returns_to_walking_after_timeout(self):
+        citizen = self.session.citizens[0]
+        original_path = citizen.path
+        citizen.resume_walk = (citizen.path, citizen.distance, citizen.direction)
+        point = self.game.citizen_point(citizen)
+        citizen.path = (point, (point[0] + 2, point[1]))
+        citizen.distance, citizen.speed, citizen.path_length = 0, 1, 2
+        citizen.seeking_curb = True
+        self.session.elapsed = 200
+        with patch.object(self.session.rng, "uniform", return_value=50):
+            self.game.advance_citizen(self.session, citizen, 200, catch_up=True)
+        self.assertFalse(citizen.hailing)
+        self.assertFalse(citizen.seeking_curb)
+        self.assertFalse(citizen.returning_to_walk)
+        self.assertEqual(citizen.path, original_path)
+        self.assertEqual(citizen.next_hail, 52 + CITIZEN_HAIL_COOLDOWN)
 
     def test_citizen_spawning_has_no_distant_fallback(self):
         self.session.point = (100000, 100000)
@@ -949,74 +1095,6 @@ class OrderTests(unittest.TestCase):
                                      self.game.roads.nodes[flyover.b]),
                     self.game.roads.radius(flyover) + .35 - 1e-8,
                 )
-
-    def test_walking_beyond_range_retains_citizen_until_expiry(self):
-        citizen = self.citizen(hailing=False)
-        citizen.fraction = 0.5
-        citizen.direction = 1
-        point = self.game.citizen_point(citizen)
-        edge = self.game.roads.edges[self.game.stops[citizen.stop].edge]
-        angle = self.game.roads.angle(edge)
-        self.session.point = (
-            point[0] - (CITIZEN_RADIUS - 0.1) * math.cos(angle),
-            point[1] - (CITIZEN_RADIUS - 0.1) * math.sin(angle),
-        )
-        self.session.next_citizen = self.session.next_offer = math.inf
-        self.advance(1)
-        self.assertIn(citizen, self.session.citizens)
-        self.session.elapsed = citizen.expires
-        self.game.advance_city(self.session, 0)
-        self.assertNotIn(citizen, self.session.citizens)
-        for nearby in self.session.citizens:
-            self.assertLessEqual(math.dist(self.session.point, self.game.citizen_point(nearby)), CITIZEN_RADIUS)
-
-    def test_spawn_cap_counts_only_citizens_inside_radius(self):
-        self.session.next_offer = math.inf
-        self.session.next_citizen = 0
-        self.game.advance_city(self.session, 0)
-        self.assertEqual(len(self.session.citizens), 15)
-        self.at_stop("mongkok")
-        self.session.next_citizen = 0
-        self.game.advance_city(self.session, 0)
-        self.assertEqual(len(self.session.citizens), 20)
-        local = [c for c in self.session.citizens
-                 if math.dist(self.session.point, self.game.citizen_point(c)) <= CITIZEN_RADIUS]
-        self.assertEqual(len(local), 5)
-
-    def test_overlapping_crowds_keep_only_15_locally_even_before_refill(self):
-        for _ in range(5):
-            self.game.spawn_citizen(self.session)
-        hailing = self.session.citizens[-1]
-        hailing.hailing = True
-        self.session.next_offer = self.session.next_citizen = math.inf
-        self.game.advance_city(self.session, 0)
-        self.assertEqual(len(self.session.citizens), 15)
-        self.assertIn(hailing, self.session.citizens)
-
-    def test_population_refills_gradually_to_15(self):
-        self.session.citizens = []
-        self.session.next_offer = math.inf
-        self.session.next_citizen = 0
-        self.game.advance_city(self.session, 0)
-        self.assertEqual(len(self.session.citizens), 5)
-        self.game.advance_city(self.session, 0)
-        self.assertEqual(len(self.session.citizens), 5)
-        for _ in range(2):
-            self.session.elapsed += .5
-            self.game.advance_city(self.session, 0)
-        self.assertEqual(len(self.session.citizens), 15)
-        self.session.elapsed += .5
-        self.game.advance_city(self.session, 0)
-        self.assertEqual(len(self.session.citizens), 15)
-
-    def test_refill_batch_stops_at_local_cap(self):
-        self.session.citizens = []
-        for _ in range(13):
-            self.game.spawn_citizen(self.session)
-        self.session.next_offer = math.inf
-        self.session.next_citizen = 0
-        self.game.advance_city(self.session, 0)
-        self.assertEqual(len(self.session.citizens), 15)
 
     def nearby_walker(self, require_legal=False):
         citizens = self.session.citizens
@@ -1171,6 +1249,34 @@ class OrderTests(unittest.TestCase):
 
 
 class OrderApiTests(unittest.TestCase):
+    def test_taxi_collision_is_a_successful_stopped_move(self):
+        with TestClient(app) as client:
+            initial = client.post("/api/sessions").json()
+            session = api_game.sessions[initial["id"]]
+            bay = api_game.taxi_bays["osm-node-3230280737"]
+            session.point = tuple(bay["slots"][-1])
+            session.edge = bay["edge"]
+            session.heading = bay["heading"]
+            session.history = (api_game.roads.edges[bay["edge"]].way,)
+            session.paused = False
+            queue = session.taxi_queues[bay["id"]]
+            queue.taxis[1]["distance"] += .6
+            before = api_game.taxi_queue_poses(session)
+            session.elapsed += .2
+            api_game.advance_taxi_queues(session, .2)
+            self.assertNotEqual(before, api_game.taxi_queue_poses(session))
+            point = bay["slots"][0]
+            url = f"/api/sessions/{session.id}/commands"
+            request = {"seq": 1, "command": {
+                "action": "move", "x": point[0], "y": point[1],
+                "heading": bay["heading"], "speed": 1, "dt": 1,
+            }}
+            response = client.post(url, json=request)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertTrue(response.json()["taxi_collision"])
+            self.assertEqual(response.json()["speed"], 0)
+            self.assertEqual(client.post(url, json=request).json(), response.json())
+
     def test_unreachable_phone_pickup_is_declined_without_interrupting_trip(self):
         with TestClient(app) as client:
             initial = client.post("/api/sessions").json()

@@ -6,7 +6,7 @@ test("alighting passenger and open door project to the taxi left in the 3D chase
   await page.goto("/");
   const results = await page.evaluate(async () => {
     const [{ Map3DView }, THREE] = await Promise.all([
-      import("/map3d.mjs?v=rain-ground-1"), import("/vendor/three/three.module.min.js"),
+      import("/map3d.mjs?v=road-end-1"), import("/vendor/three/three.module.min.js"),
     ]);
     const view = Object.assign(Object.create(Map3DView.prototype), {
       data: { driving: { taxi_width: 1.7 } },
@@ -49,7 +49,7 @@ test("alighting passenger and open door project to the taxi left in the 3D chase
 test("citizens and passengers stand on their road level after elevation is enabled", async ({ page }) => {
   await page.goto("/");
   const heights = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=road-end-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const ground = { id: "ground", a: "a", b: "b" };
     const bridge = { id: "bridge", a: "c", b: "d" };
@@ -97,7 +97,7 @@ test("citizens and passengers stand on their road level after elevation is enabl
 test("3D accessories persist through boarding and pooled citizens reset their seated pose", async ({ page }, testInfo) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=road-end-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const view = Object.assign(Object.create(Map3DView.prototype), {
       data: { driving: { taxi_width: 1.7 } },
@@ -183,7 +183,7 @@ async function dispatchFixture(page, moveDelay = 0, exhaustFuel = false, guideRo
     edges: [edge, { ...edge, id: "~road", a: "b", b: "a" }], backdrop: [],
     bounds: [-150, -150, 450, 150], restrictions: [],
     driving: { taxi_length: 4.8, taxi_width: 2, taxi_radius: 2.5, widths: { residential: 12 },
-      max_speed: 150 / 3.6, acceleration: 7, upgraded_acceleration: 9.1 } };
+      max_speed: 160 / 3.6, acceleration: 7, upgraded_acceleration: 9.1 } };
   const stops = [
     { id: "pickup", name: "Test Street pickup", zh: "測試街上車", edge: "road", point: [50, 0] },
     { id: "dest", name: "Test Street destination", zh: "測試街落車", edge: "road", point: [200, 0] },
@@ -902,7 +902,7 @@ test("randomized order points drive the trip distance and 3D marker", async ({ p
   fixture.state.offers[0].pickup_point = [75, 0];
   fixture.state.destination_point = [230, 0];
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=road-end-1");
     const render = Map3DView.prototype.render;
     Map3DView.prototype.render = function (...args) {
       window.randomPointView = this;
@@ -1087,7 +1087,7 @@ test("restricted access reminder follows the current road and preserves other no
   const reminder = page.locator("#access-notice");
   await expect(reminder).toBeHidden();
   await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
+    const { MapView } = await import("/map.mjs?v=citizen-preload-1");
     const render = MapView.prototype.render;
     MapView.prototype.render = function (...args) {
       this.edges.get("road").restricted = Boolean(window.restrictedRoad);
@@ -1126,7 +1126,7 @@ test("only normal empty-taxi 3D view reports visible walkers for hailing", async
 test("passenger animation never rewinds while movement acknowledgements are delayed", async ({ page }) => {
   const fixture = await dispatchFixture(page, 350);
   await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
+    const { MapView } = await import("/map.mjs?v=citizen-preload-1");
     const render = MapView.prototype.render;
     window.passengerTimes = [];
     MapView.prototype.render = function (car, state, ...rest) {

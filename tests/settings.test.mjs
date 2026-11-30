@@ -69,12 +69,12 @@ test("category reset changes only that category", () => {
   assert.deepEqual(normalizeSettings(reset).settings, reset);
 });
 
-test("junction selector defaults on for old preferences and persists/reset as a boolean", () => {
-  assert.equal(normalizeSettings({ language: "en" }).settings.junctionSelector, true);
+test("junction selector defaults off for old preferences and persists/reset as a boolean", () => {
+  assert.equal(normalizeSettings({ language: "en" }).settings.junctionSelector, false);
   const store = storage();
   const settings = { ...DEFAULT_SETTINGS, junctionSelector: false };
   saveSettings(settings, store);
   assert.equal(loadSettings(store).settings.junctionSelector, false);
-  assert.equal(resetSettingsCategory(settings, "interface").junctionSelector, true);
+  assert.equal(resetSettingsCategory(settings, "interface").junctionSelector, false);
   assert.equal(normalizeSettings({ junctionSelector: "false" }).issues.includes("junctionSelector"), true);
 });

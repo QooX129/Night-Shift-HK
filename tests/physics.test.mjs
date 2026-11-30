@@ -18,11 +18,11 @@ function network({ stacked = false, crossing = false, body = false, taxiBays = [
     branch_levels: Object.fromEntries(edges.map(e => [e.id, [stacked && e.way === 3 ? "1" : "0", "no", "no"]])),
     driving: { taxi_radius: 2.5, ...(body ? { taxi_length: 5.4, taxi_width: 2.6 } : {}),
       widths: { residential: 10, primary: 16 },
-      max_speed: 150 / 3.6, acceleration: 7, upgraded_acceleration: 9.1 },
+      max_speed: 160 / 3.6, acceleration: 7, upgraded_acceleration: 9.1 },
   });
 }
 const carAt = (x = 20, y = 0) => ({ x, y, speed: 0, heading: 0, edge: "ab" });
-const freeDriving = { maxSpeed: 150 / 3.6, acceleration: 7 };
+const freeDriving = { maxSpeed: 160 / 3.6, acceleration: 7 };
 
 test("taxi bays extend the connected driving surface but queued taxis block movement", () => {
   const bay = { id: "stand", edge: "ab", edges: ["ab", "~ab"],
@@ -81,6 +81,19 @@ test("a handbrake tap starts a momentum-driven slide that countersteering can sh
     return frames;
   };
   assert.ok(framesUntilGrip({ ...sliding }, { left: true }) < framesUntilGrip(sliding, {}));
+});
+
+test("drifting adds steering authority and more entry rotation", () => {
+  const dt = 1 / 60;
+  const drifting = { ...carAt(), speed: 15 };
+  const normal = { ...carAt(), speed: 15 };
+  stepCar(drifting, { handbrakePressed: true, right: true }, dt, freeDriving);
+  for (let frame = 0; frame < 24; frame++) {
+    stepCar(drifting, { right: true }, dt, freeDriving);
+    stepCar(normal, { right: true }, dt, freeDriving);
+  }
+  assert.ok(drifting.heading > normal.heading,
+    "the drift should turn further than steering alone over the same input duration");
 });
 
 test("brakes progressively reduce steering authority at speed, and release restores it", () => {
@@ -387,6 +400,7 @@ test("boundary drag is continuous, symmetric in reverse and independent of frame
       for (const value of speeds) assert.ok(Math.abs(value - speed * Math.exp(-BOUNDARY_DRAG)) < 1e-8);
     } else {
       for (const value of speeds) assert.ok(value < 2 && value > 0);
+      assert.ok(Math.abs(speeds[0] - speeds[1]) < 0.2, "reverse wall deceleration must match at 30 Hz and 60 Hz");
     }
   }
 });
@@ -423,7 +437,7 @@ test("body-shaped queued turns preserve speed and fit throughout the snap", () =
 test("accelerate and steer, brake to a stop, then hold for low-speed reverse", () => {
   const car = carAt();
   for (let i = 0; i < 180; i++) stepCar(car, { gas: true }, 1 / 60, freeDriving);
-  assert.ok(car.speed > 20 && car.speed <= 150 / 3.6);
+  assert.ok(car.speed > 20 && car.speed <= 160 / 3.6);
   while (car.speed > 0) stepCar(car, { brake: true }, 1 / 60, freeDriving);
   assert.equal(car.speed, 0);
   const x = car.x;
@@ -802,7 +816,7 @@ test("extended manual steering and reverse never leave the conservative road foo
   }
 });
 
-test("standard and upgraded engines reach exactly 150 km/h, with faster upgraded acceleration", () => {
+test("standard and upgraded engines reach exactly 160 km/h, with faster upgraded acceleration", () => {
   const normal = carAt(), upgraded = carAt();
   for (let i = 0; i < 60; i++) {
     stepCar(normal, { gas: true }, 1 / 60, freeDriving);
@@ -813,8 +827,8 @@ test("standard and upgraded engines reach exactly 150 km/h, with faster upgraded
     stepCar(normal, { gas: true }, 1 / 60, freeDriving);
     stepCar(upgraded, { gas: true }, 1 / 60, { ...freeDriving, acceleration: 9.1 });
   }
-  assert.equal(normal.speed * 3.6, 150);
-  assert.equal(upgraded.speed * 3.6, 150);
+  assert.equal(normal.speed * 3.6, 160);
+  assert.equal(upgraded.speed * 3.6, 160);
 });
 
 test("preview highlights the full road ahead even stopped or beyond the old horizon, without advancing popup timing", () => {
@@ -885,7 +899,7 @@ test("preview ignores disconnected flyovers and terminates on a connected loop",
   assert.deepEqual(roads.preview(car).exits, []);
 });
 
-test("150 km/h movement crosses short connected segments without jumping road corridors", () => {
+test("160 km/h movement crosses short connected segments without jumping road corridors", () => {
   const nodes = {}, edges = [];
   for (let i = 0; i <= 20; i++) nodes[i] = [i * 5, 0];
   for (let i = 0; i < 20; i++) {

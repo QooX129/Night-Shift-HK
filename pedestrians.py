@@ -8,6 +8,8 @@ from roads import DRIVING, Point, project
 
 MAIN_ROADS = {"motorway", "trunk", "primary", "secondary"}
 MAX_MEDIAN_GAP = 10
+CITIZEN_CELL_SIZE = 100
+CITIZEN_POPULAR_RADIUS = 100
 
 
 def path_pose(points, distance):
@@ -139,6 +141,67 @@ class Sidewalks:
         # Build static geometry before movement requests can enter a new area.
         for edge in self.edges:
             self.paths(edge)
+        self.citizen_cells = defaultdict(list)
+        for edge in self.edges:
+            for side, (a, b) in self.paths(edge):
+                cuts = {0.0, 1.0}
+                for axis in (0, 1):
+                    delta = b[axis] - a[axis]
+                    if not delta:
+                        continue
+                    for grid in range(math.floor(min(a[axis], b[axis]) / CITIZEN_CELL_SIZE) + 1,
+                                      math.floor(max(a[axis], b[axis]) / CITIZEN_CELL_SIZE) + 1):
+                        t = (grid * CITIZEN_CELL_SIZE - a[axis]) / delta
+                        if 0 < t < 1:
+                            cuts.add(t)
+                ordered = sorted(cuts)
+                for first, last in zip(ordered, ordered[1:]):
+                    start = tuple(a[i] + (b[i] - a[i]) * first for i in (0, 1))
+                    end = tuple(a[i] + (b[i] - a[i]) * last for i in (0, 1))
+                    length = math.dist(start, end)
+                    if length < 4:
+                        continue
+                    cell = tuple(math.floor((start[i] + end[i]) / (2 * CITIZEN_CELL_SIZE))
+                                 for i in (0, 1))
+                    self.citizen_cells[cell].append((edge, side, (start, end), 0.0, length))
+
+        popular_points = [place["point"] for place in roads.places]
+        popular_points.extend(label["point"] for label in roads.map_labels if label["kind"] == "estate")
+        popular_by_cell = defaultdict(list)
+        for x, y in popular_points:
+            for cx in range(math.floor((x - CITIZEN_POPULAR_RADIUS) / CITIZEN_CELL_SIZE),
+                            math.floor((x + CITIZEN_POPULAR_RADIUS) / CITIZEN_CELL_SIZE) + 1):
+                for cy in range(math.floor((y - CITIZEN_POPULAR_RADIUS) / CITIZEN_CELL_SIZE),
+                                math.floor((y + CITIZEN_POPULAR_RADIUS) / CITIZEN_CELL_SIZE) + 1):
+                    popular_by_cell[cx, cy].append((x, y))
+        self.popular_citizen_cells = {}
+        for cell, paths in self.citizen_cells.items():
+            popular_paths = []
+            for edge, side, (a, b), _, length in paths:
+                ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+                intervals = []
+                for x, y in popular_by_cell[cell]:
+                    dx, dy = x - a[0], y - a[1]
+                    along = dx * ux + dy * uy
+                    remaining = CITIZEN_POPULAR_RADIUS ** 2 - max(0, dx * dx + dy * dy - along * along)
+                    if remaining <= 0:
+                        continue
+                    half = math.sqrt(remaining)
+                    low, high = max(0, along - half), min(length, along + half)
+                    if low < high:
+                        intervals.append((low, high))
+                merged = []
+                for low, high in sorted(intervals):
+                    if merged and low <= merged[-1][1]:
+                        merged[-1] = (merged[-1][0], max(merged[-1][1], high))
+                    else:
+                        merged.append((low, high))
+                for low, high in merged:
+                    start = (a[0] + ux * low, a[1] + uy * low)
+                    end = (a[0] + ux * high, a[1] + uy * high)
+                    popular_paths.append((edge, side, (start, end), 0.0, high - low))
+            if popular_paths:
+                self.popular_citizen_cells[cell] = popular_paths
 
     def keys(self, points, margin=0):
         for x in range(math.floor((min(p[0] for p in points) - margin) / 40),

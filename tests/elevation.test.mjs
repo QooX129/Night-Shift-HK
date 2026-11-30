@@ -182,7 +182,7 @@ test("packaged pilot is official model derived, estimates remain explicitly labe
   data.driving = { taxi_radius: 3, taxi_length: 8, taxi_width: 4,
     widths: { primary: 16, secondary: 14, tertiary: 12, unclassified: 10, residential: 10,
       service: 8, primary_link: 10, secondary_link: 10, tertiary_link: 10 },
-    max_speed: 150 / 3.6, acceleration: 7 };
+    max_speed: 160 / 3.6, acceleration: 7 };
   data.elevation = JSON.parse(readFileSync(new URL("../data/elevation.json", import.meta.url)));
   const roads = new RoadNetwork(data), pilot = data.elevation.pilot;
   assert.ok(pilot.source.includes("data.map.gov.hk"));

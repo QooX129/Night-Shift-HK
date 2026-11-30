@@ -1,12 +1,13 @@
 import math
 import random
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from game import Game
-from pedestrians import Sidewalks, advance_walk, path_pose, segment_distance
+from pedestrians import CITIZEN_CELL_SIZE, Sidewalks, advance_walk, path_pose, segment_distance
 from roads import Edge, RoadMap
 
 
@@ -16,7 +17,7 @@ class SidewalkTests(unittest.TestCase):
                     False, "0", "no", "no", width=10)
         return SimpleNamespace(
             bounds=[-20, -40, 120, 40], nodes={"a": (0, 0), "b": (100, 0)},
-            edges={"ab": edge}, document={"backdrop": [
+            edges={"ab": edge}, places=[], map_labels=[], document={"backdrop": [
                 {"kind": "building", "points": points} for points in buildings
             ]},
         )
@@ -54,8 +55,13 @@ class SidewalkTests(unittest.TestCase):
         flyover = Edge("cd", "c", "d", 2, 60, "Flyover", "Flyover", "primary",
                        False, "1", "yes", "no", width=10)
         roads.edges[flyover.id] = flyover
+        roads.places = [{"point": [50, 0], "category": "shop=mall"}]
         game = Game.__new__(Game)
         game.roads, game.sidewalks, game.stops = roads, Sidewalks(roads), {}
+        self.assertTrue(game.sidewalks.popular_citizen_cells)
+        self.assertTrue(all(game.sidewalks.safe(*path)
+                            for paths in game.sidewalks.popular_citizen_cells.values()
+                            for _, _, path, _, _ in paths))
         session = SimpleNamespace(point=(50, 0), rng=random.Random(2026), elapsed=0, citizens=[])
         for _ in range(100):
             game.spawn_citizen(session)
@@ -134,6 +140,37 @@ class SidewalkTests(unittest.TestCase):
         with patch.object(sidewalks, "safe", side_effect=AssertionError("Geometry rebuilt during movement")):
             for point in ((0, 0), (50, 0), (100, 0)):
                 self.assertTrue(sidewalks.nearby(point, 20))
+
+    def test_population_cells_contain_only_safe_paths_inside_their_bounds(self):
+        sidewalks = Sidewalks(self.roads())
+        self.assertTrue(sidewalks.citizen_cells)
+        for (x, y), paths in sidewalks.citizen_cells.items():
+            for _, _, path, _, _ in paths:
+                self.assertTrue(sidewalks.safe(*path))
+                for point in path:
+                    self.assertLessEqual(x * CITIZEN_CELL_SIZE - 1e-8, point[0])
+                    self.assertLessEqual(point[0], (x + 1) * CITIZEN_CELL_SIZE + 1e-8)
+                    self.assertLessEqual(y * CITIZEN_CELL_SIZE - 1e-8, point[1])
+                    self.assertLessEqual(point[1], (y + 1) * CITIZEN_CELL_SIZE + 1e-8)
+
+    def test_popular_paths_follow_safe_sidewalks_within_destination_radius(self):
+        roads = self.roads()
+        roads.bounds = [-20, -40, 520, 40]
+        roads.nodes["b"] = (500, 0)
+        roads.edges["ab"] = replace(roads.edges["ab"], length=500)
+        roads.places = [{"point": [50, 0], "category": "shop=mall"}]
+        roads.map_labels = [{"point": [250, 0], "kind": "estate"},
+                            {"point": [450, 0], "kind": "carpark"}]
+        sidewalks = Sidewalks(roads)
+        self.assertIn((0, 0), sidewalks.popular_citizen_cells)
+        self.assertIn((2, 0), sidewalks.popular_citizen_cells)
+        self.assertNotIn((4, 0), sidewalks.popular_citizen_cells)
+        for paths in sidewalks.popular_citizen_cells.values():
+            for _, _, path, _, _ in paths:
+                self.assertTrue(sidewalks.safe(*path))
+                for point in path:
+                    self.assertLessEqual(min(math.dist(point, centre) for centre in [(50, 0), (250, 0)]),
+                                         100 + 1e-8)
 
     def test_path_sampling_and_bounce_preserve_arbitrary_timestep(self):
         self.assertEqual(path_pose(((0, 0), (10, 0), (10, 10)), 15), (10, 5))
