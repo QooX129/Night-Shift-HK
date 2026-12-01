@@ -1,9 +1,34 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { doorSide, peopleOnMap, drawHailBubble, describeTraits, describeCharges, drawCitizen } from "../web/citizens.mjs";
+import { doorSide, peopleOnMap, drawHailBubble, describeTraits, describeCharges, drawCitizen,
+  citizenHitLean, pedestrianSignal } from "../web/citizens.mjs";
 import { en, zh } from "../web/i18n.mjs";
 
 const near = (actual, expected) => assert.ok(Math.hypot(actual[0] - expected[0], actual[1] - expected[1]) < 1e-9, ` != ${expected}`);
+
+test("connected walking legs clamp at crossings and retreat without bouncing", () => {
+  const person = { id: "walker", point: [0, 0],
+    motion: { points: [[0, 0], [4, 0]], distance: 3, direction: 1, speed: 1, clamped: true } };
+  const at = elapsed => peopleOnMap({ citizens: [person], citizens_at: 0, elapsed }, {})[0];
+  near(at(3).point, [4, 0]);
+  assert.equal(at(3).walking, false);
+  person.motion.direction = -1;
+  near(at(4).point, [0, 0]);
+  assert.equal(at(4).walking, false);
+  person.motion.speed = 0;
+  near(at(10).point, [3, 0]);
+});
+
+test("pedestrian signals and non-graphic hit recovery follow gameplay time", () => {
+  const crossing = { signalized: true, offset: 2, cycle: 60, green_seconds: 18 };
+  assert.equal(pedestrianSignal(crossing, 0), true);
+  assert.equal(pedestrianSignal(crossing, 16), false);
+  assert.equal(pedestrianSignal(crossing, 58), true);
+  const citizen = { hit: { at: 10, until: 13 } };
+  assert.equal(citizenHitLean(citizen, 10), 0);
+  assert.ok(citizenHitLean(citizen, 10.5) > .5);
+  assert.equal(citizenHitLean(citizen, 13), 0);
+});
 
 test("hail text and pointer are centred on the bubble body", () => {
   let body, label;
@@ -99,6 +124,52 @@ test("trait and surcharge descriptions include counts and localize without charg
   assert.equal(describeCharges(charges, traits, zh), "大型行李 ×2 · HK$ 12; 籠裝雀鳥 ×1 · HK$ 5; 電召費 · HK$ 5");
   assert.equal(describeCharges({ luggage: 0, animal: 0, booking: 0 }, traits, en), "");
   assert.equal(describeTraits(undefined, en), "");
+});
+
+test("stand members walk forward without reversing or turning into street hails", () => {
+  const member = { id: "group-member", stand: "stand", point: [10, 4], hailing: false,
+    motion: { points: [[10, 4], [2, 4]], distance: 0, speed: 1.1, direction: 1, seeking_curb: true } };
+  const at = elapsed => peopleOnMap({ stand_passengers: [member], elapsed, citizens_at: 5 }, {})[0];
+  near(at(6).point, [8.9, 4]);
+  near(at(100).point, [2, 4]);
+  assert.equal(at(100).walking, false);
+  assert.equal(at(6).stand, "stand");
+  assert.equal(at(6).hailing, false);
+});
+
+test("whole groups board in order via the queue front using their own traits and vehicle", () => {
+  const members = [
+    { id: "first", point: [10, 4], traits: { luggage: 2, animal: "dog" } },
+    { id: "second", point: [12, 4], traits: { wheelchair: true, animal: "bird" } },
+  ];
+  const boarding = { point: [10, 4], starts: 0, ends: 2.15, members,
+    vehicle: { x: 8, y: 0, heading: 0, edge: "stand-road" } };
+  const car = { x: 100, y: 100, heading: Math.PI, edge: "player-road" };
+  const at = elapsed => peopleOnMap({ elapsed, stand_boardings: [boarding] }, car);
+  near(at(0)[1].point, [12, 4]);
+  const advancing = at(.7);
+  assert.deepEqual(advancing.map(person => person.id), ["first", "second"]);
+  assert.deepEqual(advancing.map(person => person.traits), members.map(member => member.traits));
+  assert.ok(advancing.every(person => person.edge === "stand-road"));
+  assert.ok(advancing[1].point[0] <= 12 && advancing[1].point[0] >= 10);
+  assert.ok(at(1.9)[0].scale === 0 && at(1.9)[1].scale > 0);
+  assert.ok(at(2.15).every(person => Math.abs(person.scale) < 1e-9));
+  near(at(2.15)[0].point, [8, 1.2]);
+});
+
+test("group descriptions total all luggage and each animal type without per-person fares", () => {
+  const members = [
+    { traits: { luggage: 2, animal: "dog", bag: "handbag" } },
+    { traits: { luggage: 1, animal: "cat", wheelchair: true } },
+    { traits: { luggage: 0, animal: "dog" } },
+  ];
+  const charges = { luggage: 18, animal: 15, booking: 0 };
+  assert.equal(describeCharges(charges, members[0].traits, en, members),
+    "Large luggage ×3 · HK$ 18; Dog ×2 · Cat ×1 · HK$ 15");
+  assert.equal(describeCharges(charges, members[0].traits, zh, members),
+    "大型行李 ×3 · HK$ 18; 狗 ×2 · 貓 ×1 · HK$ 15");
+  assert.match(describeTraits(members[0].traits, en, members), /^Passenger group ×3/);
+  assert.match(describeTraits(members[0].traits, zh, members), /^同行乘客 ×3/);
 });
 
 test("2D wheelchair animation rolls wheels instead of swinging legs, with visible luggage and bird cage", () => {

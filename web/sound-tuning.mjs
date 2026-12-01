@@ -1,4 +1,4 @@
-import { GameSound, SOUND_GROUPS, SOUND_LEVELS } from "./sound.mjs?v=sound-13";
+import { GameSound, SOUND_GROUPS, SOUND_LEVELS } from "./sound.mjs?v=sound-16";
 import { playDoorSample } from "./door-samples.mjs?v=sound-5";
 
 if (location.protocol === "file:") document.getElementById("back-to-game").hidden = true;
@@ -10,7 +10,7 @@ const sound = new GameSound(error => {
   message.hidden = false;
   document.getElementById("status").textContent = "";
 });
-sound.setPreferences({ masterVolume: 100, sfxVolume: 100, noticeVolume: 100, ambienceVolume: 100 });
+sound.setPreferences({ masterVolume: 100, sfxVolume: 100, noticeVolume: 100, ambienceVolume: 100, bgmVolume: 100 });
 const rows = document.getElementById("sounds");
 const playingLoops = new Set(), buttons = new Map();
 let request = 0;

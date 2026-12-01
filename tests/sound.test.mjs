@@ -45,8 +45,12 @@ test("meter beeps at trip start and fare increments without replaying snapshots"
 test("parking brake sounds when stopping at a pickup or destination, not on service", () => {
   for (const phase of ["pickup", "onboard"]) {
     const moving = { ...state, phase, speed: 4, service_ready: false };
-    const stopped = { ...moving, speed: .5, service_ready: true };
+    const creeping = { ...moving, speed: .5, service_ready: true };
+    const stopped = { ...creeping, speed: 0 };
+    assert.deepEqual(soundEvents(moving, creeping, "move"), []);
     assert.deepEqual(soundEvents(moving, stopped, "move"), ["parkingBrake"]);
+    assert.deepEqual(soundEvents(creeping, stopped, "move"), ["parkingBrake"]);
+    assert.deepEqual(soundEvents({ ...creeping, speed: -.1 }, stopped, "move"), ["parkingBrake"]);
     assert.deepEqual(soundEvents(stopped, stopped, "move"), []);
     assert.deepEqual(soundEvents(stopped, { ...stopped, boarding: {}, phase: "boarding" }, "service"), ["doorOpen"]);
     assert.deepEqual(soundEvents(moving, { ...moving, speed: 0 }, "move"), []);
@@ -58,9 +62,20 @@ test("parking brake sounds when stopping at a pickup or destination, not on serv
   assert.deepEqual(soundEvents(streetStop, { ...streetStop, phase: "boarding", boarding: {} }, "door"), ["doorOpen"]);
   const queueStop = { ...street, speed: 0, service_ready: true, taxi_queue: { front: true } };
   assert.deepEqual(soundEvents(street, queueStop, "move"), ["parkingBrake"]);
-  assert.deepEqual(soundEvents(street, { ...queueStop, taxi_queue: { front: false } }, "move"), []);
+  assert.deepEqual(soundEvents(street, { ...queueStop, service_ready: false, taxi_queue: { front: false } }, "move"), ["parkingBrake"]);
+  assert.deepEqual(soundEvents(queueStop, { ...queueStop, taxi_queue: { front: false } }, "move"), []);
   assert.deepEqual(soundEvents(street, { ...streetStop, fuel: 0 }, "move"), ["warning"]);
   assert.deepEqual(soundEvents(streetStop, { ...streetStop, paused: true }, "pause"), []);
+});
+
+test("parking brake stays silent when passengers or taxi queues become ready while already stopped", () => {
+  const stopped = { ...state, phase: "available", speed: 0, citizens: [] };
+  assert.deepEqual(soundEvents(stopped, { ...stopped, citizens: [{ ready: true }] }, "move"), []);
+  const pickup = { ...stopped, phase: "pickup", service_ready: false };
+  assert.deepEqual(soundEvents(pickup, { ...pickup, service_ready: true }, "move"), []);
+  assert.deepEqual(soundEvents(stopped, {
+    ...stopped, service_ready: true, taxi_queue: { front: true },
+  }, "move"), []);
 });
 
 test("new offers and alerts sound once on their transitions", () => {

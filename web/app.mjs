@@ -1,10 +1,10 @@
 import { stepCar, RoadNetwork } from "./physics.mjs?v=closure-barriers-1";
-import { MapView } from "./map.mjs?v=citizen-preload-1";
-import { en, zh } from "./i18n.mjs?v=sound-1";
-import { describeTraits, describeCharges } from "./citizens.mjs?v=passenger-extras-2";
+import { MapView } from "./map.mjs?v=pedestrian-network-1";
+import { en, zh } from "./i18n.mjs?v=pedestrian-network-1-bgm-1";
+import { describeTraits, describeCharges } from "./citizens.mjs?v=pedestrian-network-1";
 import { JunctionInput, junctionDirection, junctionShortcuts } from "./junction-input.mjs?v=junction-hud-1";
-import { SETTINGS_CATEGORIES, loadSettings, normalizeSettings, resetSettingsCategory, saveSettings } from "./settings.mjs?v=sound-1";
-import { GameSound, soundEvents } from "./sound.mjs?v=sound-13";
+import { SETTINGS_CATEGORIES, loadSettings, normalizeSettings, resetSettingsCategory, saveSettings } from "./settings.mjs?v=sound-16";
+import { GameSound, soundEvents } from "./sound.mjs?v=sound-16";
 import { visualStream, VISUAL_STREAM_RADIUS } from "./map-stream.mjs?v=facilities-1";
 import { interpolateCar } from "./visual-motion.mjs";
 import { routeDistance } from "./route-distance.mjs";
@@ -41,6 +41,8 @@ const sound = new GameSound(error => {
   console.error("Sound initialization failed", error);
   $("sound-notice").hidden = false;
 });
+document.addEventListener("click", () => { void sound.startMusic(); }, { once: true });
+document.addEventListener("keydown", () => { void sound.startMusic(); }, { once: true });
 const junctionInput = new JunctionInput({ releaseGrace: preferences.junctionGrace });
 const controls = { gas: false, brake: false, handbrake: false, handbrakePressed: false, left: false, right: false };
 const t = key => (lang === "zh" ? zh : en)[key] || key;
@@ -142,8 +144,8 @@ async function send(action, fields = {}) {
     } else if (["accept", "door", "service"].includes(action)) {
       orderNotice = null;
     }
-    if (action === "move" && next.taxi_collision) stepBank = 0;
-    applyState(next, action === "move" && Boolean(next.taxi_collision), action);
+    if (action === "move" && (next.taxi_collision || next.pedestrian_collision)) stepBank = 0;
+    applyState(next, action === "move" && Boolean(next.taxi_collision || next.pedestrian_collision), action);
     return next;
   } catch (error) {
     if (action === "move" && error.status === 409 && error.code === "movement_boundary" && error.state) {
@@ -634,13 +636,17 @@ function updateUI() {
   $("fare").textContent = state.phase === "boarding" ? "—" : `HK$ ${(state.fare - extras).toFixed(1)}`;
   $("fare-label").textContent = state.phase === "pickup" ? t("estimatedFare")
     : ["onboard", "complete"].includes(state.phase) ? t("meterFare") : "";
-  $("passenger-traits").textContent = describeTraits(state.traits, messages);
-  const charges = describeCharges(state.fare_breakdown, state.traits, messages);
+  $("passenger-traits").textContent = describeTraits(state.traits, messages, state.passengers);
+  const charges = describeCharges(state.fare_breakdown, state.traits, messages, state.passengers);
   $("fare-breakdown").textContent = state.phase === "boarding" ? charges
     : `${charges}${charges ? " · " : ""}${t(state.phase === "pickup" ? "estimatedFare" : "totalFare")} · HK$ ${state.fare.toFixed(1)}`;
   const queue = state.taxi_queue;
+  const queuePosition = queue?.front ? t(state.service_ready ? "taxiQueueFront" : "taxiQueueWaiting")
+    : `${t("taxiQueuePosition")} ${queue?.position}/${queue?.capacity}`;
+  const passengerLine = queue?.waiting_groups != null
+    ? ` · ${t("passengerGroups")} ${queue.waiting_groups}/${queue.passenger_capacity}` : "";
   const queueMessage = queue
-    ? `${lang === "zh" ? queue.zh || queue.name : queue.name} · ${queue.front ? t("taxiQueueFront") : `${t("taxiQueuePosition")} ${queue.position}/${queue.capacity}`}`
+    ? `${lang === "zh" ? queue.zh || queue.name : queue.name} · ${queuePosition}${passengerLine}`
     : "";
   $("status").textContent = queueMessage
     || t({ available: "available", pickup: "pickupStatus", boarding: "boarding", onboard: "onboard", complete: "complete" }[state.phase]);
@@ -772,7 +778,7 @@ async function toggleView() {
   await new Promise(resolve => requestAnimationFrame(resolve));
   try {
     if (!map3d) {
-      const { Map3DView } = await import("./map3d.mjs?v=road-end-1");
+      const { Map3DView } = await import("./map3d.mjs?v=pedestrian-network-1");
       map3d = new Map3DView($("map-3d"), mapData, stops);
       $("road-notices").prepend(map3d.roadLabel);
       map3d.applyPreferences(preferences);

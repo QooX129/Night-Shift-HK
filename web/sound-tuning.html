@@ -16,6 +16,7 @@
   <a id="back-to-game" href="/">← Back to game</a>
   <h1>Sound tuning</h1>
   <p>Play multiple sounds together to test the mix. Loop buttons toggle each sound on or off; effects play once. Sliders adjust active loops immediately. Category and master volumes are set to 100% here.</p>
+  <p>Music loops: bgmLofi = A1, bgmJazz = B2, bgmFunky = A4. Each has its own source level; the game's BGM slider controls their shared volume.</p>
   <p>Export and copy the values into <code>SOUND_LEVELS</code> in <code>web/sound.mjs</code>. This page does not change the game or save settings.</p>
   <div id="error" role="alert" hidden></div>
   <div id="status" role="status" aria-live="polite"></div>
@@ -29,6 +30,6 @@
   <button id="export" type="button">Export values</button>
   <label for="output">Exported JavaScript object</label>
   <textarea id="output" readonly spellcheck="false"></textarea>
-  <script type="module" src="/sound-tuning.mjs?v=sound-13"></script>
+  <script type="module" src="/sound-tuning.mjs?v=sound-16"></script>
 </body>
 </html>

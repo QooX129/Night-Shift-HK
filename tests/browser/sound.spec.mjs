@@ -22,7 +22,7 @@ test("sound settings persist, reset independently, and mute in-game audio", asyn
   await expect(master).toHaveValue("0");
   await page.locator("#settings-close").click();
   await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-13");
+    const { GameSound } = await import("/sound.mjs?v=sound-16");
     const update = GameSound.prototype.update;
     GameSound.prototype.update = function (...args) {
       window.testSound = this;
@@ -59,6 +59,7 @@ test("tuning page previews and exports per-sound defaults", async ({ page }) => 
   const values = JSON.parse(await page.locator("#output").inputValue());
   expect(values.engine).toBe(.25);
   expect(values.rain).toBeGreaterThan(0);
+  expect(Object.keys(values)).toEqual(expect.arrayContaining(["bgmLofi", "bgmJazz", "bgmFunky"]));
   await page.getByRole("button", { name: "Stop engine", exact: true }).click();
   for (const name of Object.keys(values)) {
     await page.getByRole("button", { name: `Play ${name}`, exact: true }).click();
@@ -102,7 +103,7 @@ for (const local of [false, true]) {
       if (isLocal) {
         window.testSound = sound;
       } else {
-        const { GameSound } = await import("/sound.mjs?v=sound-13");
+        const { GameSound } = await import("/sound.mjs?v=sound-16");
         const unlock = GameSound.prototype.unlock;
         GameSound.prototype.unlock = function (...args) {
           window.testSound = this;
@@ -110,8 +111,11 @@ for (const local of [false, true]) {
         };
       }
     }, local);
+    await page.locator("#sound-engine").fill("25");
     await page.getByRole("button", { name: "Play engine", exact: true }).click();
+    await expect(page.locator("#status")).toHaveText("Playing engine.");
     await page.getByRole("button", { name: "Play rain", exact: true }).click();
+    await expect(page.locator("#status")).toHaveText("Playing rain.");
     await expect.poll(() => page.evaluate(() => window.testSound.loops.engine.output.gain.value)).toBeGreaterThan(.15);
     await expect.poll(() => page.evaluate(() => window.testSound.loops.rain.output.gain.value)).toBeGreaterThan(.4);
     await page.getByRole("button", { name: "Play doorOpen", exact: true }).click();
@@ -127,14 +131,102 @@ for (const local of [false, true]) {
     await page.getByRole("button", { name: "Play engine", exact: true }).click();
     await expect.poll(() => page.evaluate(() => window.testSound.loops.engine.output.gain.value)).toBeGreaterThan(.15);
     await expect.poll(() => page.evaluate(() => window.testSound.loops.rain.output.gain.value)).toBeLessThan(.01);
+    for (const [name, level] of [["bgmLofi", 20], ["bgmJazz", 35], ["bgmFunky", 50]]) {
+      await page.locator(`#sound-${name}`).fill(String(level));
+      await page.getByRole("button", { name: `Play ${name}`, exact: true }).click();
+      await expect.poll(() => page.evaluate(key => window.testSound.loops[key].output.gain.value, name))
+        .toBeCloseTo(level / 100, 2);
+    }
+    await page.locator("#stop").click();
+    for (const name of ["bgmLofi", "bgmJazz", "bgmFunky"]) {
+      await expect.poll(() => page.evaluate(key => window.testSound.loops[key].output.gain.value, name))
+        .toBeLessThan(.001);
+    }
     await expect(page.locator("#error")).toBeHidden();
   });
 }
 
+test("BGM defaults to A1, continues in menus and has independent persisted controls", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("night-shift-hk.settings.v1",
+    JSON.stringify({ defaultView: "2d", reducedMotion: true })));
+  await page.goto("/");
+  await page.evaluate(async () => {
+    const { GameSound } = await import("/sound.mjs?v=sound-16");
+    const start = GameSound.prototype.startMusic;
+    GameSound.prototype.startMusic = function (...args) {
+      window.testMusic = this;
+      return start.apply(this, args);
+    };
+  });
+  await page.locator("#welcome-settings").click();
+  await page.locator('[data-category="sound"]').click();
+  await expect.poll(() => page.evaluate(() => window.testMusic?.musicPlaying)).toBe(true);
+  await expect(page.locator('[data-setting="bgmTrack"]')).toHaveValue("bgmLofi");
+  await expect.poll(() => page.evaluate(() => window.testMusic.loops.bgmLofi.output.gain.value)).toBeGreaterThan(.99);
+  expect(await page.evaluate(() => window.testMusic.active)).toBe(false);
+  await expect.poll(() => page.evaluate(() => window.testMusic.musicMaster.gain.value)).toBeCloseTo(.7, 2);
+  await page.locator('[data-setting="bgmTrack"]').selectOption("bgmJazz");
+  await expect.poll(() => page.evaluate(() => window.testMusic.loops.bgmJazz.output.gain.value)).toBeGreaterThan(.99);
+  await expect.poll(() => page.evaluate(() => window.testMusic.loops.bgmLofi.output.gain.value)).toBeLessThan(.001);
+  await page.locator('[data-setting="bgmVolume"]').fill("20");
+  await expect.poll(() => page.evaluate(() => window.testMusic.groups.bgm.gain.value)).toBeCloseTo(.2, 2);
+  await expect.poll(() => page.evaluate(() => window.testMusic.groups.sfx.gain.value)).toBeCloseTo(.7, 2);
+  await page.locator("#settings-close").click();
+  await page.locator("#start").click();
+  await expect(page.locator("#welcome")).toBeHidden();
+  await page.locator("#pause").click();
+  await expect.poll(() => page.evaluate(() => window.testMusic.master.gain.value)).toBeLessThan(.001);
+  await expect.poll(() => page.evaluate(() => window.testMusic.musicMaster.gain.value)).toBeCloseTo(.7, 2);
+  await page.locator("#pause-settings").click();
+  await page.locator('[data-category="sound"]').click();
+  await page.locator('[data-setting="bgmVolume"]').fill("0");
+  await expect.poll(() => page.evaluate(() => window.testMusic.groups.bgm.gain.value)).toBeLessThan(.001);
+  await page.locator('[data-setting="bgmTrack"]').selectOption("bgmFunky");
+  await page.locator('[data-setting="bgmVolume"]').fill("25");
+  await page.locator('[data-setting="masterVolume"]').fill("0");
+  await expect.poll(() => page.evaluate(() => window.testMusic.musicMaster.gain.value)).toBeLessThan(.001);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("night-shift-hk.settings.v1")));
+  expect(saved).toMatchObject({ bgmTrack: "bgmFunky", bgmVolume: 25, masterVolume: 0 });
+});
+
+test("music buffers loop across their boundaries without a gap or click", async ({ page }) => {
+  await page.goto("/sound-tuning.html");
+  const results = await page.evaluate(async () => {
+    const { GameSound } = await import("/sound.mjs?v=sound-16");
+    const results = [];
+    for (const [name, seconds] of [["bgmLofi", 127], ["bgmJazz", 131], ["bgmFunky", 189]]) {
+      const context = new OfflineAudioContext(1, 32000 * seconds, 32000);
+      const sound = new GameSound(error => { throw error; });
+      sound.context = context;
+      sound.setPreferences({ masterVolume: 100, sfxVolume: 100, noticeVolume: 100, ambienceVolume: 100, bgmVolume: 100 });
+      await sound.initialize(Promise.resolve());
+      sound.preview(name);
+      const buffer = sound.buffers[name], boundary = buffer.length;
+      const samples = (await context.startRendering()).getChannelData(0);
+      if (boundary + 3200 >= samples.length) throw new Error(`${name}: render did not reach loop boundary`);
+      let before = 0, after = 0;
+      for (let i = 1; i <= 3200; i++) {
+        before += samples[boundary - i] ** 2;
+        after += samples[boundary + i] ** 2;
+      }
+      results.push({ name, loops: sound.loops[name].sources[0].loop,
+        jump: Math.abs(samples[boundary] - samples[boundary - 1]),
+        before: Math.sqrt(before / 3200), after: Math.sqrt(after / 3200) });
+    }
+    return results;
+  });
+  for (const result of results) {
+    expect(result.loops, result.name).toBe(true);
+    expect(result.jump, result.name).toBeLessThan(.02);
+    expect(result.before, result.name).toBeGreaterThan(.001);
+    expect(result.after, result.name).toBeGreaterThan(.001);
+  }
+});
+
 test("fare collection plays the supplied MP3 at the fare tuning level", async ({ page }) => {
   await page.goto("/sound-tuning.html");
   const result = await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-13");
+    const { GameSound } = await import("/sound.mjs?v=sound-16");
     const context = new OfflineAudioContext(1, 44100, 44100);
     const sound = new GameSound(error => { throw error; });
     sound.context = context;
@@ -169,7 +261,7 @@ test("fare collection plays the supplied MP3 at the fare tuning level", async ({
 test("meter beep matches approved 1970 Hz option C", async ({ page }) => {
   await page.goto("/sound-tuning.html");
   const result = await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-13");
+    const { GameSound } = await import("/sound.mjs?v=sound-16");
     const context = new OfflineAudioContext(1, 48000, 48000);
     const sound = new GameSound(error => { throw error; });
     sound.context = context; sound.ready = true; sound.active = true; sound.buffers = {};
@@ -233,7 +325,7 @@ test("door alternatives are distinct and do not clip", async ({ page }) => {
 test("selected door sounds are louder and still respect volume controls", async ({ page }) => {
   await page.goto("/sound-tuning.html");
   const results = await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-13");
+    const { GameSound } = await import("/sound.mjs?v=sound-16");
     const originalRandom = Math.random;
     async function render(name, level, seedValue) {
       let seed = seedValue;
@@ -286,7 +378,7 @@ test("audio load failure is reported without stopping the game", async ({ page }
 test("door opening and closing each play the selected B sample independently", async ({ page }) => {
   await page.goto("/sound-tuning.html");
   const results = await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-13");
+    const { GameSound } = await import("/sound.mjs?v=sound-16");
     const { playDoorSample } = await import("/door-samples.mjs?v=sound-5");
     const createContext = () => new OfflineAudioContext(1, 44100, 44100);
     const originalRandom = Math.random;
@@ -332,7 +424,7 @@ test("door opening and closing each play the selected B sample independently", a
 test("rain preview layers both samples and rain-off silences both", async ({ page }) => {
   await page.goto("/sound-tuning.html");
   const result = await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-13");
+    const { GameSound } = await import("/sound.mjs?v=sound-16");
     async function render({ muteLight = false, rainOff = false } = {}) {
       const context = new OfflineAudioContext(2, 44100 * 2, 44100);
       const sound = new GameSound(error => { throw error; });
@@ -374,7 +466,7 @@ test("rain preview layers both samples and rain-off silences both", async ({ pag
 test("engine preserves original rev-up, extends on longer holds and eases to idle", async ({ page }) => {
   await page.goto("/sound-tuning.html");
   const readings = await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-13");
+    const { GameSound } = await import("/sound.mjs?v=sound-16");
     const context = new OfflineAudioContext(1, 44100 * 10, 44100);
     const sound = new GameSound(error => { throw error; });
     sound.context = context;
@@ -420,7 +512,7 @@ test("engine preserves original rev-up, extends on longer holds and eases to idl
 test("engine holds its reached pitch at effective top speed and resumes below it", async ({ page }) => {
   await page.goto("/sound-tuning.html");
   const results = await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-13");
+    const { GameSound } = await import("/sound.mjs?v=sound-16");
     const { slopeSpeedLimit } = await import("/elevation.mjs?v=tunnel-clearance-1");
     const results = [];
     for (const [traffic, grade] of [[1, 0], [.5, 0], [.5, .1]]) {
@@ -469,7 +561,7 @@ test("engine holds its reached pitch at effective top speed and resumes below it
 test("engine and rain loops remain audible through transitions and loop boundaries", async ({ page }) => {
   await page.goto("/sound-tuning.html");
   const results = await page.evaluate(async () => {
-    const { GameSound } = await import("/sound.mjs?v=sound-13");
+    const { GameSound } = await import("/sound.mjs?v=sound-16");
     const output = [];
     for (const name of ["engine", "rain"]) {
       const context = new OfflineAudioContext(2, 44100 * 12, 44100);

@@ -5,7 +5,47 @@ transliterations. Dialogue never specifies a route, time, or belongings that
 the game would need to track.
 """
 
+from dataclasses import dataclass
 import random
+
+
+@dataclass(frozen=True)
+class PassengerTraits:
+    luggage: int = 0
+    bag: str = ""
+    animal: str = ""
+    wheelchair: bool = False
+
+    @classmethod
+    def generate(cls, rng: random.Random) -> "PassengerTraits":
+        luggage_roll = rng.random()
+        luggage = 2 if luggage_roll < 0.01 else 1 if luggage_roll < 0.06 else 0
+        bag_roll, animal_roll = rng.random(), rng.random()
+        return cls(
+            luggage,
+            "handbag" if bag_roll < 0.2 else "backpack" if bag_roll < 0.4 else "",
+            (
+                rng.choice(("dog", "cat"))
+                if animal_roll < 0.05
+                else "bird" if animal_roll < 0.07 else ""
+            ),
+            rng.random() < 0.03,
+        )
+
+    def data(self) -> dict:
+        return {
+            "luggage": self.luggage,
+            "bag": self.bag,
+            "animal": self.animal,
+            "wheelchair": self.wheelchair,
+        }
+
+    def charges(self, source: str) -> dict:
+        return {
+            "luggage": self.luggage * 6,
+            "animal": 5 if self.animal else 0,
+            "booking": 5 if source == "phone" else 0,
+        }
 
 
 _SURNAMES = (

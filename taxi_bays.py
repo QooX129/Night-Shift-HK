@@ -12,7 +12,7 @@ BAY_WIDTH = 3.0
 BAY_LENGTH = 30.0
 QUEUE_SPACING = 5.0
 QUEUE_SPEED = 1.5
-DEPARTURE_SECONDS = 12.0
+DEPARTURE_SECONDS = 10.0
 logger = logging.getLogger(__name__)
 
 
@@ -151,6 +151,7 @@ class TaxiQueue:
     player: bool = False
     next_departure: float = DEPARTURE_SECONDS
     departing: dict | None = None
+    boarding: dict | None = None
 
     @classmethod
     def create(cls, bay: dict) -> "TaxiQueue":
@@ -170,7 +171,7 @@ class TaxiQueue:
 
     def advance(self, bay: dict, dt: float, elapsed: float,
                 player_point: tuple[float, float] | None, player_heading: float,
-                taxi_length: float, taxi_width: float) -> None:
+                taxi_length: float, taxi_width: float, passenger_ready: bool = True) -> None:
         if self.departing:
             taxi = self.departing
             remaining = math.dist(taxi["point"], bay["exit"])
@@ -183,7 +184,8 @@ class TaxiQueue:
                              "heading": math.atan2(direction[1], direction[0])}
                 if player_point is None or not taxi_overlap(player_point, player_heading, candidate, taxi_length, taxi_width):
                     self.departing = candidate
-        if self.taxis and not self.departing and elapsed >= self.next_departure and self.taxis[0]["distance"] <= .01:
+        if (passenger_ready and self.taxis and not self.departing
+                and elapsed >= self.next_departure and self.taxis[0]["distance"] <= .01):
             taxi = self.taxis.pop(0)
             self.departing = {"id": taxi["id"], "point": list(bay["point"]), "heading": bay["heading"]}
             self.next_departure = elapsed + DEPARTURE_SECONDS

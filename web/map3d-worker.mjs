@@ -1,5 +1,5 @@
-import { Map3DView } from "./map3d.mjs?v=road-end-1";
-import { MapView } from "./map.mjs?v=citizen-preload-1";
+import { Map3DView } from "./map3d.mjs?v=pedestrian-network-1";
+import { MapView } from "./map.mjs?v=pedestrian-network-1";
 import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
 
 let view;

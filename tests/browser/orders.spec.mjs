@@ -6,7 +6,7 @@ test("alighting passenger and open door project to the taxi left in the 3D chase
   await page.goto("/");
   const results = await page.evaluate(async () => {
     const [{ Map3DView }, THREE] = await Promise.all([
-      import("/map3d.mjs?v=road-end-1"), import("/vendor/three/three.module.min.js"),
+      import("/map3d.mjs?v=pedestrian-network-1"), import("/vendor/three/three.module.min.js"),
     ]);
     const view = Object.assign(Object.create(Map3DView.prototype), {
       data: { driving: { taxi_width: 1.7 } },
@@ -46,10 +46,65 @@ test("alighting passenger and open door project to the taxi left in the 3D chase
   }
 });
 
+test("pedestrian signals reuse geometry and hit animations recover in both views", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const [{ Map3DView }, { MapView }, THREE] = await Promise.all([
+      import("/map3d.mjs?v=pedestrian-network-1"), import("/map.mjs?v=pedestrian-network-1"),
+      import("/vendor/three/three.module.min.js"),
+    ]);
+    const view = Object.assign(Object.create(Map3DView.prototype), {
+      data: { driving: {} }, nodes: { a: [-100, 0], b: [100, 0] },
+      edges: new Map([["road", { id: "road", a: "a", b: "b" }]]),
+      scene: new THREE.Scene(), taxi: new THREE.Group(), resources: [],
+    });
+    view.buildCitizens();
+    const car = { x: 0, y: 0, heading: 0, edge: "road" };
+    const state = { elapsed: .5, closed: [], traffic: {},
+      citizens: [{ id: "walker", point: [0, 0], edge: "road", hit: { at: 0, until: 3 } }],
+      pedestrian_crossings: [{ id: "1", points: [[0, -7], [0, 7]], edge: "road",
+        signalized: true, offset: 0, cycle: 62, green_seconds: 20 }],
+    };
+    view.updateCitizens(state, car);
+    const pool = view.crossingPool, color = new THREE.Color();
+    pool.lights.getColorAt(0, color);
+    const green = color.g > color.r;
+    const lean = view.people[0].group.rotation.z;
+    const version = pool.marks.instanceMatrix.version;
+    const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d");
+    canvas.width = canvas.height = 200;
+    let rotation = 0;
+    const rotate = ctx.rotate.bind(ctx);
+    ctx.rotate = angle => { rotation = Math.max(rotation, Math.abs(angle)); rotate(angle); };
+    const map = Object.assign(Object.create(MapView.prototype), {
+      canvas, ctx, width: 200, height: 200, ratio: 1, compact: true, interactive: false,
+      zoom: 1, overview: false, camera: { x: 0, y: 0 },
+      data: { bounds: [-100, -100, 100, 100], driving: {} },
+      unique: [], stops: [], drawTiles() {}, drawTransport() {},
+    });
+    map.render(car, state, "en");
+    state.elapsed = 20;
+    view.updateCitizens(state, car);
+    pool.lights.getColorAt(0, color);
+    const result = { green, red: color.r > color.g, lean, rotation,
+      recovered: view.people[0].group.rotation.z === 0,
+      reused: pool === view.crossingPool && version === pool.marks.instanceMatrix.version,
+      lights: pool.lights.count, stripes: pool.marks.count };
+    for (const resource of view.resources) resource.dispose();
+    view.door.geometry.dispose(); view.door.material.dispose();
+    return result;
+  });
+  expect(result.green && result.red && result.recovered && result.reused).toBe(true);
+  expect(result.lean).toBeGreaterThan(.5);
+  expect(result.rotation).toBeGreaterThan(.5);
+  expect(result.lights).toBe(2);
+  expect(result.stripes).toBeGreaterThan(0);
+});
+
 test("citizens and passengers stand on their road level after elevation is enabled", async ({ page }) => {
   await page.goto("/");
   const heights = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=road-end-1");
+    const { Map3DView } = await import("/map3d.mjs?v=pedestrian-network-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const ground = { id: "ground", a: "a", b: "b" };
     const bridge = { id: "bridge", a: "c", b: "d" };
@@ -97,7 +152,7 @@ test("citizens and passengers stand on their road level after elevation is enabl
 test("3D accessories persist through boarding and pooled citizens reset their seated pose", async ({ page }, testInfo) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=road-end-1");
+    const { Map3DView } = await import("/map3d.mjs?v=pedestrian-network-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const view = Object.assign(Object.create(Map3DView.prototype), {
       data: { driving: { taxi_width: 1.7 } },
@@ -301,6 +356,34 @@ async function dispatchFixture(page, moveDelay = 0, exhaustFuel = false, guideRo
   await expect(page.locator("#welcome")).not.toBeVisible();
   return { commands, get state() { return state; }, expireOffers() { expire = true; } };
 }
+
+test("stand UI distinguishes empty passenger lines and itemizes a whole group's extras", async ({ page }) => {
+  const fixture = await dispatchFixture(page);
+  Object.assign(fixture.state, {
+    service_ready: false, citizens: [],
+    taxi_queue: { bay: "stand", name: "Test stand", position: 1, capacity: 4, front: true,
+      waiting_groups: 0, passenger_capacity: 10, target: [50, 0] },
+  });
+  await expect(page.locator("#status")).toContainText("waiting for passengers");
+  await expect(page.locator("#status")).toContainText("Waiting groups 0/10");
+  await expect(page.locator("#door")).toBeDisabled();
+  fixture.state.taxi_queue.waiting_groups = 1;
+  fixture.state.service_ready = true;
+  await expect(page.locator("#status")).toContainText("pickup available");
+  await expect(page.locator("#door")).toBeEnabled();
+  Object.assign(fixture.state, {
+    phase: "onboard", order_source: "street", meter: 29, fare: 57, extra_fare: 28,
+    passengers: [
+      { traits: { luggage: 2, animal: "dog" } },
+      { traits: { luggage: 1, animal: "cat", wheelchair: true } },
+    ],
+    fare_breakdown: { luggage: 18, animal: 10, booking: 0 },
+  });
+  await expect(page.locator("#passenger-traits")).toContainText("Passenger group ×2");
+  await expect(page.locator("#fare-breakdown")).toContainText("Large luggage ×3 · HK$ 18");
+  await expect(page.locator("#fare-breakdown")).toContainText("Dog ×1 · Cat ×1 · HK$ 10");
+  await expect(page.locator("#fare-breakdown")).not.toContainText("Phone booking");
+});
 
 test("phone pickup route distance matches the trip panel before and after accepting", async ({ page }) => {
   const fixture = await dispatchFixture(page, 0, false, false, true);
@@ -902,7 +985,7 @@ test("randomized order points drive the trip distance and 3D marker", async ({ p
   fixture.state.offers[0].pickup_point = [75, 0];
   fixture.state.destination_point = [230, 0];
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=road-end-1");
+    const { Map3DView } = await import("/map3d.mjs?v=pedestrian-network-1");
     const render = Map3DView.prototype.render;
     Map3DView.prototype.render = function (...args) {
       window.randomPointView = this;
@@ -1087,7 +1170,7 @@ test("restricted access reminder follows the current road and preserves other no
   const reminder = page.locator("#access-notice");
   await expect(reminder).toBeHidden();
   await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=citizen-preload-1");
+    const { MapView } = await import("/map.mjs?v=pedestrian-network-1");
     const render = MapView.prototype.render;
     MapView.prototype.render = function (...args) {
       this.edges.get("road").restricted = Boolean(window.restrictedRoad);
@@ -1126,7 +1209,7 @@ test("only normal empty-taxi 3D view reports visible walkers for hailing", async
 test("passenger animation never rewinds while movement acknowledgements are delayed", async ({ page }) => {
   const fixture = await dispatchFixture(page, 350);
   await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=citizen-preload-1");
+    const { MapView } = await import("/map.mjs?v=pedestrian-network-1");
     const render = MapView.prototype.render;
     window.passengerTimes = [];
     MapView.prototype.render = function (car, state, ...rest) {

@@ -16,19 +16,25 @@ export const SOUND_LEVELS = Object.freeze(
   "meter": 0.25,
   "warning": 0.51,
   "rain": 1,
-  "night": 0.3
+  "night": 0.3,
+  "bgmLofi": 1,
+  "bgmJazz": 1,
+  "bgmFunky": 1
 });
 
 export const SOUND_GROUPS = Object.freeze({
   engine: "sfx", road: "sfx", brake: "sfx", skid: "sfx", contact: "sfx",
   parkingBrake: "sfx", doorOpen: "sfx", doorClose: "sfx", offer: "notice", accepted: "notice",
   fare: "notice", meter: "notice", warning: "notice", rain: "ambience", night: "ambience",
+  bgmLofi: "bgm", bgmJazz: "bgm", bgmFunky: "bgm",
 });
 
+const MUSIC = ["bgmLofi", "bgmJazz", "bgmFunky"];
+
 function passengerStopReady(state) {
-  if (state.fuel <= 0 || state.boarding || Math.abs(state.speed) > .6) return false;
+  if (state.fuel <= 0 || state.boarding) return false;
   return (["pickup", "onboard"].includes(state.phase) && state.service_ready)
-    || (state.phase === "available" && state.taxi_queue?.front && state.service_ready)
+    || (["available", "pickup"].includes(state.phase) && state.taxi_queue)
     || (state.phase !== "onboard" && state.citizens?.some(citizen => citizen.ready));
 }
 
@@ -38,7 +44,8 @@ export function soundEvents(previous, next, action) {
   const knownOffers = new Set((previous.offers ?? []).map(offer => offer.id));
   if ((next.offers ?? []).some(offer => !knownOffers.has(offer.id))) events.push("offer");
   if (action === "accept" && !next.command_error) events.push("accepted");
-  if (action === "move" && !passengerStopReady(previous) && passengerStopReady(next)) events.push("parkingBrake");
+  if (action === "move" && Math.abs(previous.speed) > 0 && next.speed === 0
+      && passengerStopReady(next)) events.push("parkingBrake");
   if (!previous.boarding && next.boarding) events.push("doorOpen");
   if (previous.boarding && !next.boarding) events.push("doorClose");
   if ((previous.phase === "boarding" && !previous.boarding?.alighting && next.phase === "onboard")
@@ -60,6 +67,9 @@ const FILES = {
   parkingBrake: "/assets/audio/parking-brake.wav",
   rain: "/assets/audio/rain.wav",
   rainLight: "/assets/audio/rain-light.wav",
+  bgmLofi: "/assets/audio/bgm-lofi.mp3",
+  bgmJazz: "/assets/audio/bgm-jazz.mp3",
+  bgmFunky: "/assets/audio/bgm-funky.mp3",
 };
 
 function smooth(param, value, now, time = .08) {
@@ -105,6 +115,7 @@ export class GameSound {
     this.lastUpdate = -Infinity;
     this.throttleStartedAt = null;
     this.engineClamp = null;
+    this.musicPlaying = false;
   }
 
   async unlock() {
@@ -143,8 +154,13 @@ export class GameSound {
       this.master = context.createGain();
       this.master.gain.value = 0;
       this.master.connect(context.destination);
-      this.groups = Object.fromEntries(["sfx", "notice", "ambience"].map(name => {
-        const gain = context.createGain(); gain.connect(this.master); return [name, gain];
+      this.musicMaster = context.createGain();
+      this.musicMaster.gain.value = 0;
+      this.musicMaster.connect(context.destination);
+      this.groups = Object.fromEntries(["sfx", "notice", "ambience", "bgm"].map(name => {
+        const gain = context.createGain();
+        gain.connect(name === "bgm" ? this.musicMaster : this.master);
+        return [name, gain];
       }));
       const noise = noiseBuffer(context);
       this.loops = {};
@@ -164,6 +180,15 @@ export class GameSound {
       lightRain.connect(this.loops.rain.output);
       lightRain.start(context.currentTime + .03);
       this.loops.rain.sources.push(lightRain);
+      for (const name of MUSIC) {
+        const source = context.createBufferSource(), output = context.createGain();
+        source.buffer = this.buffers[name];
+        source.loop = true;
+        output.gain.value = 0;
+        source.connect(output).connect(this.groups.bgm);
+        source.start();
+        this.loops[name] = { output, sources: [source] };
+      }
       this.ready = true;
       if (this.preferences) this.setPreferences(this.preferences);
       this.setActive(this.active);
@@ -183,6 +208,23 @@ export class GameSound {
       smooth(this.groups[group].gain, preferences[`${group}Volume`] / 100, now);
     }
     smooth(this.master.gain, this.active ? preferences.masterVolume / 100 : 0, now);
+    smooth(this.musicMaster.gain, preferences.masterVolume / 100, now);
+    smooth(this.groups.bgm.gain, (preferences.bgmVolume ?? 50) / 100, now);
+    if (this.musicPlaying) this.updateMusic();
+  }
+
+  async startMusic() {
+    if (!await this.unlock()) return;
+    this.musicPlaying = true;
+    this.updateMusic();
+  }
+
+  updateMusic() {
+    const selected = this.preferences.bgmTrack ?? "bgmLofi";
+    for (const name of MUSIC) {
+      smooth(this.loops[name].output.gain, name === selected ? this.levels[name] : 0,
+        this.context.currentTime, .3);
+    }
   }
 
   setActive(active) {

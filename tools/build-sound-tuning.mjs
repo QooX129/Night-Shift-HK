@@ -23,7 +23,7 @@ for (const quotedPath of assetPaths) {
 sound = sound.replace(/^export /gm, "");
 const door = read("web/door-samples.mjs").replace(/^export /gm, "");
 let tuning = read("web/sound-tuning.mjs");
-tuning = replaceOnce(tuning, 'import { GameSound, SOUND_GROUPS, SOUND_LEVELS } from "./sound.mjs?v=sound-13";\n', "");
+tuning = replaceOnce(tuning, 'import { GameSound, SOUND_GROUPS, SOUND_LEVELS } from "./sound.mjs?v=sound-16";\n', "");
 tuning = replaceOnce(tuning, 'import { playDoorSample } from "./door-samples.mjs?v=sound-5";\n', "");
 const script = [door, sound, tuning].join("\n").replaceAll("</script", "<\\/script");
 const credits = `<p>Recordings: engine and skid by qubodup,
@@ -34,9 +34,14 @@ const credits = `<p>Recordings: engine and skid by qubodup,
   <a href="https://opengameart.org/content/car-sound-effects-pack-low-quality">parking brake</a>, CC0.
   Fare collection: user-supplied loot-coin-small.mp3, included unchanged;
   redistribution licence has not been independently verified.
+  Music: <a href="https://opengameart.org/content/lofi-hip-hop-loop">Lofi Hip Hop Loop</a>
+  and <a href="https://opengameart.org/content/funky-hip-hop-lofi-jam">Funky Hip Hop Lofi Jam</a>
+  by omfgdude; <a href="https://opengameart.org/content/jazz-improvisation-looped">Jazz Improvisation Looped</a>
+  by Alex McCulloch (Pro Sensory), all CC0; wraparound-crossfaded and loudness-matched;
+  the funky track's quiet intro/outro is trimmed.
   Other recordings have been adapted; remaining sounds are synthesized.</p>`;
 const html = replaceOnce(read("web/sound-tuning.html"),
-  '  <script type="module" src="/sound-tuning.mjs?v=sound-13"></script>',
+  '  <script type="module" src="/sound-tuning.mjs?v=sound-16"></script>',
   `  ${credits}\n  <script>\n${script}\n  </script>`);
 const output = new URL("web/sound-tuning-local.html", root);
 if (process.argv.includes("--check")) {

@@ -287,6 +287,16 @@
         <label class="setting-row range-setting" for="setting-ambience-volume"><span data-i18n="ambienceVolume">Ambience</span><output for="setting-ambience-volume"></output>
           <input id="setting-ambience-volume" data-setting="ambienceVolume" type="range" min="0" max="100" step="5">
         </label>
+        <label class="setting-row range-setting" for="setting-bgm-volume"><span data-i18n="bgmVolume">BGM</span><output for="setting-bgm-volume"></output>
+          <input id="setting-bgm-volume" data-setting="bgmVolume" type="range" min="0" max="100" step="5">
+        </label>
+        <label class="setting-row" for="setting-bgm-track"><span data-i18n="bgmTrack">Background music</span>
+          <select id="setting-bgm-track" data-setting="bgmTrack">
+            <option value="bgmLofi" data-i18n="bgmLofi">A1 · Lofi Hip Hop Loop</option>
+            <option value="bgmJazz" data-i18n="bgmJazz">B2 · Jazz Improvisation</option>
+            <option value="bgmFunky" data-i18n="bgmFunky">A4 · Funky Hip Hop Lofi Jam</option>
+          </select>
+        </label>
       </section>
       <div id="settings-message" class="settings-message" role="status" aria-live="polite" hidden></div>
       <footer class="settings-footer"><button id="settings-reset" class="secondary" data-i18n="settingsReset">Reset category</button></footer>
@@ -308,6 +318,6 @@
     <button id="error-close" class="secondary" data-i18n="dismiss">Dismiss and stay paused</button>
     <button id="restart" class="text-button" data-i18n="restart">Start a new shift (lose progress)</button>
   </dialog>
-  <script type="module" src="/app.mjs?v=road-end-1"></script>
+  <script type="module" src="/app.mjs?v=pedestrian-network-1-sound-16"></script>
 </body>
 </html>

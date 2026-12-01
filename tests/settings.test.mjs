@@ -69,6 +69,24 @@ test("category reset changes only that category", () => {
   assert.deepEqual(normalizeSettings(reset).settings, reset);
 });
 
+test("BGM preferences validate, persist and reset with sound without changing other settings", () => {
+  const store = storage();
+  const old = loadSettings(storage(JSON.stringify({ language: "zh" })));
+  assert.equal(old.settings.bgmTrack, "bgmLofi");
+  assert.equal(old.error, null);
+  const changed = { ...old.settings, bgmTrack: "bgmFunky", bgmVolume: 20 };
+  assert.equal(saveSettings(changed, store), true);
+  assert.deepEqual(loadSettings(store).settings, changed);
+  const invalid = normalizeSettings({ bgmTrack: "missing", bgmVolume: 105 });
+  assert.deepEqual(invalid.issues, ["bgmTrack", "bgmVolume"]);
+  assert.equal(invalid.settings.bgmTrack, "bgmLofi");
+  assert.equal(invalid.settings.bgmVolume, 100);
+  const reset = resetSettingsCategory(changed, "sound");
+  assert.equal(reset.bgmTrack, "bgmLofi");
+  assert.equal(reset.bgmVolume, DEFAULT_SETTINGS.bgmVolume);
+  assert.equal(reset.language, "zh");
+});
+
 test("junction selector defaults off for old preferences and persists/reset as a boolean", () => {
   assert.equal(normalizeSettings({ language: "en" }).settings.junctionSelector, false);
   const store = storage();

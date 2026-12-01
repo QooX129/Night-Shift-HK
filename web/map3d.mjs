@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three/three.module.min.js";
-import { MapView, TRANSPORT_STYLES, roadAreaLabel } from "./map.mjs?v=citizen-preload-1";
-import { doorSide, peopleOnMap, drawHailBubble, HAIL_BUBBLE } from "./citizens.mjs?v=passenger-extras-2";
-import { en, zh } from "./i18n.mjs?v=passenger-extras-1";
+import { MapView, TRANSPORT_STYLES, roadAreaLabel } from "./map.mjs?v=pedestrian-network-1";
+import { doorSide, peopleOnMap, drawHailBubble, HAIL_BUBBLE, citizenHitLean, pedestrianSignal } from "./citizens.mjs?v=pedestrian-network-1";
+import { en, zh } from "./i18n.mjs?v=pedestrian-network-1";
 import polygonClipping from "./vendor/polygon-clipping/polygon-clipping.mjs";
 import { surfacePose, surfaceSegments, terrainHeight, roadLayer, isElevatedRoad, isGroundRoad, isTunnelRoad }
   from "./elevation.mjs?v=tunnel-clearance-1";
@@ -297,7 +297,7 @@ export class Map3DView {
       this.boundaryScene.add(this.overlays);
       this.overlayKey = null;
       this.buildMarkers();
-      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=road-end-1", import.meta.url), { type: "module" });
+      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=pedestrian-network-1", import.meta.url), { type: "module" });
       this.curbWorkerPending = Boolean(this.roadBuildTask);
       this.detailWorker.postMessage({ type: "init", map: this.data,
         edges: this.elevation ? this.groundMap.unique.filter(isSurfaceRoad)
@@ -322,7 +322,7 @@ export class Map3DView {
         this.canvas.dispatchEvent(new CustomEvent("renderererror", { detail: event.message }));
       };
       if (this.stream) {
-        this.cityWorker = new Worker(new URL("./map3d-worker.mjs?v=road-end-1", import.meta.url), { type: "module" });
+        this.cityWorker = new Worker(new URL("./map3d-worker.mjs?v=pedestrian-network-1", import.meta.url), { type: "module" });
         this.cityWorker.onmessage = ({ data }) => this.receiveCityOverlaps(data);
         this.cityWorker.onerror = event => {
           console.error("3D city worker failed", event.message);
@@ -3265,7 +3265,73 @@ export class Map3DView {
     }
     return { group, wheels, animalLegs };
   }
+  updatePedestrianCrossings(state) {
+    const crossings = state.pedestrian_crossings ?? [];
+    if (!crossings.length && !this.crossingPool) return;
+    let pool = this.crossingPool;
+    if (!pool || pool.capacity < crossings.length) {
+      if (pool) for (const mesh of [pool.marks, pool.posts, pool.lights]) {
+        this.scene.remove(mesh);
+        this.resources = this.resources.filter(resource =>
+          resource !== mesh && resource !== mesh.geometry && resource !== mesh.material);
+        mesh.dispose(); mesh.geometry.dispose(); mesh.material.dispose();
+      }
+      const capacity = 2 ** Math.ceil(Math.log2(Math.max(8, crossings.length)));
+      const marks = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, .025, .45),
+        new THREE.MeshBasicMaterial({ color: "#e5dfce" }), capacity * 36);
+      const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(.045, .045, 2, 5),
+        new THREE.MeshBasicMaterial({ color: "#777b78" }), capacity * 2);
+      const lights = new THREE.InstancedMesh(new THREE.SphereGeometry(.19, 6, 4),
+        new THREE.MeshBasicMaterial({ color: "#ffffff" }), capacity * 2);
+      for (const mesh of [marks, posts, lights]) {
+        mesh.frustumCulled = false;
+        this.scene.add(mesh);
+        this.resources.push(mesh, mesh.geometry, mesh.material);
+      }
+      pool = this.crossingPool = { capacity, marks, posts, lights, key: null, second: -1 };
+    }
+    const key = `${Boolean(this.elevation)}:${crossings.map(crossing => crossing.id).join(",")}`;
+    if (pool.key !== key) {
+      const pose = new THREE.Object3D();
+      let mark = 0, light = 0;
+      for (const crossing of crossings) {
+        const [a, b] = crossing.points, length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const heading = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        const heightAt = (x, y) => this.elevation
+          ? surfacePose(this, this.edges.get(crossing.edge), { x, y }, 0).height : 0;
+        for (let distance = 2; distance < length - 2; distance += 1.25) {
+          const x = a[0] + (b[0] - a[0]) * distance / length;
+          const y = a[1] + (b[1] - a[1]) * distance / length;
+          pose.position.set(x, heightAt(x, y) + .05, y);
+          pose.rotation.set(0, Math.PI / 2 - heading, 0); pose.updateMatrix();
+          pool.marks.setMatrixAt(mark++, pose.matrix);
+        }
+        if (crossing.signalized) for (const [x, y] of crossing.points) {
+          pose.rotation.set(0, 0, 0);
+          pose.position.set(x, heightAt(x, y) + 1, y); pose.updateMatrix();
+          pool.posts.setMatrixAt(light, pose.matrix);
+          pose.position.y += .8; pose.updateMatrix();
+          pool.lights.setMatrixAt(light++, pose.matrix);
+        }
+      }
+      pool.marks.count = mark;
+      pool.posts.count = pool.lights.count = light;
+      for (const mesh of [pool.marks, pool.posts, pool.lights]) mesh.instanceMatrix.needsUpdate = true;
+      pool.key = key; pool.second = -1;
+    }
+    if (pool.second !== Math.floor(state.elapsed)) {
+      const color = new THREE.Color();
+      let index = 0;
+      for (const crossing of crossings) if (crossing.signalized) {
+        color.set(pedestrianSignal(crossing, state.elapsed) ? "#5fd19b" : "#e9655f");
+        pool.lights.setColorAt(index++, color); pool.lights.setColorAt(index++, color);
+      }
+      if (pool.lights.instanceColor) pool.lights.instanceColor.needsUpdate = true;
+      pool.second = Math.floor(state.elapsed);
+    }
+  }
   updateCitizens(state, car, lang = "en") {
+    this.updatePedestrianCrossings(state);
     const people = peopleOnMap(state, car);
     if (this.lens) {
       this.citizenFrustum ??= new THREE.Frustum();
@@ -3279,7 +3345,7 @@ export class Map3DView {
     for (const [index, person] of people.entries()) {
       let height = 0;
       if (this.elevation) {
-        const edgeId = person.boarding ? car.edge
+        const edgeId = person.boarding ? person.edge ?? car.edge
           : person.id === "customer" ? this.stops.find(stop => stop.id === state.pickup).edge
           : person.edge;
         height = surfacePose(this, this.edges.get(edgeId),
@@ -3360,6 +3426,9 @@ export class Map3DView {
       item.heading += Math.atan2(Math.sin(heading - item.heading), Math.cos(heading - item.heading))
         * (1 - Math.exp(-10 * delta));
       item.group.rotation.y = -item.heading;
+      const lean = citizenHitLean(person, state.elapsed);
+      item.group.rotation.z = lean;
+      item.group.position.y -= lean * .35;
       item.group.scale.setScalar(person.scale ?? 1);
       const traits = person.traits ?? {};
       const appearance = `${traits.luggage ?? 0}:${traits.bag ?? ""}:${traits.animal ?? ""}:${Boolean(traits.wheelchair)}`;
@@ -3397,7 +3466,7 @@ export class Map3DView {
     const point = new THREE.Vector3();
     const result = [];
     for (const person of peopleOnMap(state, car)) {
-      if (!person.motion || person.hailing || person.motion.seeking_curb
+      if (!person.motion || person.stand || person.hailing || person.motion.seeking_curb
           || Math.hypot(person.point[0] - car.x, person.point[1] - car.y)
             > (state.citizen_hailing_distance ?? 80)) continue;
       const height = surfacePose(this, this.edges.get(person.edge),

@@ -1,5 +1,5 @@
-import { doorSide, peopleOnMap, drawHailBubble, drawCitizen, HAIL_BUBBLE } from "./citizens.mjs?v=passenger-extras-2";
-import { en, zh } from "./i18n.mjs?v=passenger-extras-1";
+import { doorSide, peopleOnMap, drawHailBubble, drawCitizen, HAIL_BUBBLE, pedestrianSignal } from "./citizens.mjs?v=pedestrian-network-1";
+import { en, zh } from "./i18n.mjs?v=pedestrian-network-1";
 import { staticCollisionLines, COLLISION_LINE_WIDTH } from "./collision-lines.mjs?v=closure-barriers-1";
 import { roadWidth } from "./road-width.mjs";
 import { roadMarkingRanges } from "./road-markings.mjs?v=closure-barriers-1";
@@ -510,6 +510,18 @@ export class MapView {
       c.fillStyle = "#bb343a"; c.strokeStyle = "#f4e3d1"; c.lineWidth = .15;
       c.beginPath(); c.roundRect(-length / 2, -width / 2, length, width, .35); c.fill(); c.stroke();
       c.fillStyle = "#dbe6dd"; c.fillRect(-length * .25, -width * .38, length * .5, width * .76);
+      c.restore();
+    }
+    for (const crossing of state?.pedestrian_crossings ?? []) {
+      c.save();
+      c.strokeStyle = "#ece6d0"; c.lineWidth = 2.2; c.setLineDash([.45, .8]);
+      c.beginPath(); c.moveTo(...crossing.points[0]); c.lineTo(...crossing.points[1]); c.stroke();
+      if (crossing.signalized) {
+        c.fillStyle = pedestrianSignal(crossing, state.elapsed) ? "#5fd19b" : "#e9655f";
+        for (const point of crossing.points) {
+          c.beginPath(); c.arc(...point, .4, 0, Math.PI * 2); c.fill();
+        }
+      }
       c.restore();
     }
     for (const person of peopleOnMap(state ?? {}, car)) {

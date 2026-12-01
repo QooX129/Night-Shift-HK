@@ -12,6 +12,7 @@ from game import CITIZEN_HAIL_COOLDOWN, CITIZEN_RADIUS, Citizen, Game, NoReachab
 from passenger_profiles import generate_passenger
 from pedestrians import advance_walk, segment_distance
 from roads import RoadMap, project
+from stand_queues import PassengerGroup, StandPassenger
 
 
 class OrderTests(unittest.TestCase):
@@ -169,10 +170,115 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(self.session.phase, "boarding")
         self.assertEqual(self.session.order.source, "street")
         self.assertEqual(self.session.order.traits.charges("street")["booking"], 0)
-        self.advance(2)
+        self.advance(self.session.boarding["ends"] - self.session.elapsed)
         self.assertEqual(self.session.phase, "onboard")
         with self.assertRaises(RuleError):
             self.cmd("service")
+
+    def test_stand_group_boards_together_with_combined_extras_and_one_paid_trip(self):
+        bay = self.at_taxi_bay(0)
+        taxis = self.session.taxi_queues[bay["id"]]
+        taxis.taxis.clear()
+        taxis.departing = None
+        taxis.player = True
+        self.session.taxi_queue = bay["id"]
+        passengers = self.session.stand_queues[bay["id"]]
+        group = PassengerGroup("friends", [
+            StandPassenger(str(index), generate_passenger(self.session.rng), traits)
+            for index, traits in enumerate((
+                PassengerTraits(2, "backpack", "dog"),
+                PassengerTraits(1, "handbag", "cat", True),
+                PassengerTraits(2, "", "bird"),
+                PassengerTraits(0, "backpack", "dog"),
+            ))
+        ])
+        passengers.groups = [group]
+        money, trips = self.session.money, self.session.trips
+        state = self.cmd("service")
+        self.assertEqual(passengers.groups, [])
+        self.assertEqual([member["id"] for member in state["passengers"]], ["0", "1", "2", "3"])
+        self.assertEqual(state["fare_breakdown"], {"luggage": 30, "animal": 20, "booking": 0})
+        self.assertEqual(state["extra_fare"], 50)
+        self.assertEqual([member["traits"] for member in state["boarding"]["members"]],
+                         [member.traits.data() for member in group.members])
+        self.assertEqual(self.game.command(self.session.id, self.session.seq, "service", {}), state)
+        self.advance(self.session.boarding["ends"] - self.session.elapsed)
+        state = self.game.snapshot(self.session)
+        self.assertEqual(state["phase"], "onboard")
+        self.assertEqual(state["meter"], 29)
+        self.assertEqual(state["fare"], 79)
+        self.at_stop(self.session.destination)
+        state = self.cmd("service")
+        self.assertEqual(state["money"], money + 79)
+        self.assertEqual(state["trips"], trips + 1)
+        self.assertTrue(state["boarding"]["alighting"])
+        self.assertEqual(len(state["boarding"]["members"]), 4)
+
+    def test_empty_stand_blocks_player_and_npc_pickups_until_a_group_arrives(self):
+        bay = self.at_taxi_bay(0)
+        taxis = self.session.taxi_queues[bay["id"]]
+        passengers = self.session.stand_queues[bay["id"]]
+        passengers.groups.clear()
+        passengers.next_arrival = 1000
+        before = copy.deepcopy(taxis.taxis)
+        self.session.elapsed = 30
+        self.game.advance_taxi_queues(self.session, 30)
+        self.assertEqual(taxis.taxis, before)
+        self.assertIsNone(taxis.departing)
+        self.assertIsNone(taxis.boarding)
+        taxis.taxis.clear()
+        taxis.player = True
+        self.session.taxi_queue = bay["id"]
+        self.assertFalse(self.game.snapshot(self.session)["service_ready"])
+        with self.assertRaisesRegex(RuleError, "passenger group"):
+            self.cmd("service")
+
+    def test_npc_boards_one_group_before_departure_and_pause_freezes_arrivals(self):
+        bay = self.game.taxi_bays["osm-node-3230280737"]
+        taxis = self.session.taxi_queues[bay["id"]]
+        passengers = self.session.stand_queues[bay["id"]]
+        group = passengers.groups[0]
+        before = len(passengers.groups)
+        self.session.paused = True
+        frozen = copy.deepcopy(passengers)
+        self.game.advance_taxi_queues(self.session, 100)
+        self.assertEqual(passengers, frozen)
+        self.session.paused = False
+        self.session.elapsed = 9.99
+        self.game.advance_taxi_queues(self.session, 9.99)
+        self.assertIsNone(taxis.boarding)
+        self.assertEqual(len(passengers.groups), before)
+        self.session.elapsed = 10
+        self.game.advance_taxi_queues(self.session, .01)
+        self.assertEqual(len(passengers.groups), before - 1)
+        self.assertIsNone(taxis.departing)
+        self.assertEqual([member["id"] for member in taxis.boarding["members"]],
+                         [member.id for member in group.members])
+        ends = taxis.boarding["ends"]
+        self.session.elapsed = ends
+        self.game.advance_taxi_queues(self.session, ends)
+        self.assertIsNone(taxis.boarding)
+        self.assertIsNotNone(taxis.departing)
+        self.assertEqual(len(passengers.groups), before - 1)
+        self.session.elapsed = ends + 9.99
+        self.game.advance_taxi_queues(self.session, 9.99)
+        self.assertIsNone(taxis.boarding)
+        self.session.elapsed = ends + 10
+        self.game.advance_taxi_queues(self.session, .01)
+        self.assertIsNotNone(taxis.boarding)
+
+    def test_unreachable_stand_trip_does_not_consume_waiting_group(self):
+        bay = self.at_taxi_bay(0)
+        taxis = self.session.taxi_queues[bay["id"]]
+        taxis.taxis.clear()
+        taxis.player = True
+        self.session.taxi_queue = bay["id"]
+        before = list(self.session.stand_queues[bay["id"]].groups)
+        with patch.object(self.game, "make_order", side_effect=NoReachableTrip("No reachable trip")):
+            state = self.cmd("service")
+        self.assertEqual(state["command_error"], "trip_unreachable")
+        self.assertEqual(self.session.stand_queues[bay["id"]].groups, before)
+        self.assertIsNone(self.session.boarding)
 
     def test_taxi_bay_is_drivable_but_queue_taxis_block_swept_movement(self):
         bay = self.at_taxi_bay()
@@ -213,9 +319,12 @@ class OrderTests(unittest.TestCase):
         self.assertTrue(self.game.taxi_queue_clear(
             self.session.point, self.session.heading, edge, before))
         self.assertTrue(self.game.snapshot(self.session)["service_ready"])
+        groups = list(self.session.stand_queues[bay["id"]].groups)
         self.cmd("service")
         self.assertEqual(self.session.phase, "boarding")
         self.assertEqual(self.session.order.source, "phone")
+        self.assertEqual(self.session.stand_queues[bay["id"]].groups, groups)
+        self.assertEqual(self.game.snapshot(self.session)["fare_breakdown"]["booking"], 5)
 
     def test_phone_taxi_stand_pickup_requires_safe_nearby_stop(self):
         bay = self.at_taxi_bay()
@@ -1007,20 +1116,47 @@ class OrderTests(unittest.TestCase):
         self.assertEqual(residents[2:], others)
         self.assertTrue(all(citizen in self.session.citizens for citizen in others))
 
-    def test_population_is_doubled_only_in_popular_cells(self):
+    def test_population_is_increased_by_half_with_more_citizens_in_popular_cells(self):
         sidewalks = self.game.sidewalks
         self.assertTrue(self.session.active_citizen_cells & sidewalks.popular_citizen_cells.keys())
         self.assertTrue(self.session.active_citizen_cells - sidewalks.popular_citizen_cells.keys())
+        ordinary_counts = set()
         for cell in self.session.active_citizen_cells:
             residents = self.session.citizen_cells[cell]
-            self.assertEqual(len(residents), 6 if cell in sidewalks.popular_citizen_cells else 3)
+            popular = cell in sidewalks.popular_citizen_cells
+            self.assertEqual(len(residents), 9 if popular else 4 + sum(cell) % 2)
+            if not popular:
+                ordinary_counts.add(len(residents))
             self.assertTrue(all(citizen in self.session.citizens for citizen in residents))
             self.assertEqual(len({citizen.id for citizen in residents}), len(residents))
             for citizen in residents:
-                self.assertTrue(sidewalks.safe(*citizen.path))
+                self.assertTrue(all(sidewalks.safe(a, b)
+                                    for a, b in zip(citizen.path, citizen.path[1:])))
             if cell in sidewalks.popular_citizen_cells:
                 popular_paths = [path for _, _, path, _, _ in sidewalks.popular_citizen_cells[cell]]
-                self.assertTrue(all(citizen.path in popular_paths for citizen in residents[1::2]))
+                self.assertTrue(all(any(project(citizen.walk_home, *path)[1] < 1e-6
+                                        for path in popular_paths) for citizen in residents[1::2]))
+        self.assertEqual(ordinary_counts, {4, 5})
+
+    def test_stand_passengers_do_not_consume_ambient_population_slots(self):
+        bay = self.at_taxi_bay()
+        self.game.sync_citizens(self.session)
+        queue = self.session.stand_queues[bay["id"]]
+        member_ids = {member.id for group in queue.groups for member in group.members}
+        self.assertTrue(member_ids)
+        state = self.game.snapshot(self.session)
+        self.assertEqual({person["id"] for person in state["stand_passengers"]
+                          if person["stand"] == bay["id"]}, member_ids)
+        ambient_ids = {person["id"] for person in state["citizens"]}
+        self.assertTrue(ambient_ids.isdisjoint(member_ids))
+        expected = sum(9 if cell in self.game.sidewalks.popular_citizen_cells else 4 + sum(cell) % 2
+                       for cell in self.session.active_citizen_cells)
+        self.assertEqual(len(ambient_ids), expected)
+        queue.groups.clear()
+        self.game.sync_citizens(self.session)
+        state = self.game.snapshot(self.session)
+        self.assertEqual({person["id"] for person in state["citizens"]}, ambient_ids)
+        self.assertFalse(any(person["stand"] == bay["id"] for person in state["stand_passengers"]))
 
     def test_citizens_load_before_reaching_visible_neighborhood(self):
         self.session.paused = False
@@ -1042,7 +1178,7 @@ class OrderTests(unittest.TestCase):
             nearby = [c for c in self.session.citizens
                       if math.dist(self.session.point, self.game.citizen_point(c)) <= 220]
             self.assertTrue(nearby, edge.id)
-            self.assertLessEqual(len(self.session.citizens), 600)
+            self.assertLessEqual(len(self.session.citizens), 900)
 
     def test_offscreen_hail_returns_to_walking_after_timeout(self):
         citizen = self.session.citizens[0]
@@ -1077,7 +1213,7 @@ class OrderTests(unittest.TestCase):
         self.assertGreater(len({c.stop for c in self.session.citizens}), 5)
         for citizen in self.session.citizens:
             self.assertFalse(citizen.hailing)
-            self.assertTrue(self.game.sidewalks.safe(*citizen.path))
+            self.assertTrue(all(self.game.sidewalks.safe(a, b) for a, b in zip(citizen.path, citizen.path[1:])))
             self.assertLessEqual(math.dist(self.session.point, self.game.citizen_point(citizen)), CITIZEN_RADIUS + 1e-9)
 
     def test_spawns_near_mapped_flyovers_stay_clear_of_their_footprints(self):
@@ -1090,11 +1226,11 @@ class OrderTests(unittest.TestCase):
             edge = self.game.roads.edges[self.game.stops[citizen.stop].edge]
             self.assertNotIn(edge.kind, {"motorway", "trunk"})
             for flyover in self.game.flyover_edges:
-                self.assertGreaterEqual(
-                    segment_distance(*citizen.path, self.game.roads.nodes[flyover.a],
-                                     self.game.roads.nodes[flyover.b]),
-                    self.game.roads.radius(flyover) + .35 - 1e-8,
-                )
+                for a, b in zip(citizen.path, citizen.path[1:]):
+                    self.assertGreaterEqual(
+                        segment_distance(a, b, self.game.roads.nodes[flyover.a], self.game.roads.nodes[flyover.b]),
+                        self.game.roads.radius(flyover) + .35 - 1e-8,
+                    )
 
     def nearby_walker(self, require_legal=False):
         citizens = self.session.citizens
@@ -1249,6 +1385,86 @@ class OrderTests(unittest.TestCase):
 
 
 class OrderApiTests(unittest.TestCase):
+    def test_player_hit_slows_without_fine_and_is_not_replayed(self):
+        with TestClient(app) as client:
+            initial = client.post("/api/sessions").json()
+            session = api_game.sessions[initial["id"]]
+            for index, link in enumerate(api_game.walking.links):
+                if link["kind"] != "crossing":
+                    continue
+                edge = api_game.roads.edges[link["edge"]]
+                centre = project(api_game.walking.crossings[link["crossing"]]["point"],
+                                 api_game.roads.nodes[edge.a], api_game.roads.nodes[edge.b])[0]
+                heading = api_game.roads.angle(edge)
+                ux, uy = math.cos(heading), math.sin(heading)
+                start = (centre[0] - ux * 3, centre[1] - uy * 3)
+                end = (centre[0] + ux * 3, centre[1] + uy * 3)
+                if all(api_game.roads.body_fits(point, heading, edge) for point in (start, end)):
+                    break
+            else:
+                self.fail("No drivable mapped crossing fixture")
+            citizen = Citizen("crossing-walker", "", .5, 1, generate_passenger(random.Random(1)),
+                              math.inf, False)
+            citizen.walk_home = tuple(api_game.walking.nodes[link["a"]])
+            points = api_game.walking.route(index, link["a"], 0, api_game.sidewalks)
+            api_game.set_walking_link(citizen, index, link["a"], points)
+            citizen.distance = citizen.path_length / 2 - citizen.speed / 2
+            session.point, session.heading, session.edge = start, heading, edge.id
+            session.history, session.paused = (edge.way,), False
+            session.citizens = [citizen]
+            session.next_citizen = session.next_offer = math.inf
+            url = f"/api/sessions/{session.id}/commands"
+            request = {"seq": 1, "command": {
+                "action": "move", "x": end[0], "y": end[1], "heading": heading, "speed": 6, "dt": 1,
+            }}
+            response = client.post(url, json=request)
+            self.assertEqual(response.status_code, 200, response.text)
+            state = response.json()
+            self.assertTrue(state["pedestrian_collision"])
+            self.assertAlmostEqual(state["speed"], 3.6)
+            self.assertEqual(state["money"], initial["money"])
+            self.assertEqual(state["citizens"][0]["id"], citizen.id)
+            self.assertEqual(state["citizens"][0]["hit"], {"at": 1, "until": 4})
+            self.assertEqual(client.post(url, json=request).json(), state)
+
+    def test_station_groups_are_serialized_and_consumed_once_by_the_pickup_api(self):
+        with TestClient(app) as client:
+            initial = client.post("/api/sessions").json()
+            session = api_game.sessions[initial["id"]]
+            bay = api_game.taxi_bays["osm-node-3230280737"]
+            session.point = tuple(bay["point"])
+            session.edge = bay["edge"]
+            session.heading = bay["heading"]
+            session.history = (api_game.roads.edges[bay["edge"]].way,)
+            session.paused = False
+            taxis = session.taxi_queues[bay["id"]]
+            taxis.taxis.clear()
+            url = f"/api/sessions/{session.id}/commands"
+            moved = client.post(url, json={"seq": 1, "command": {
+                "action": "move", "x": session.point[0], "y": session.point[1],
+                "heading": session.heading, "speed": 0, "dt": 0,
+            }})
+            self.assertEqual(moved.status_code, 200, moved.text)
+            waiting = moved.json()
+            self.assertTrue(waiting["service_ready"])
+            self.assertTrue(waiting["stand_passengers"])
+            passengers = session.stand_queues[bay["id"]]
+            group = passengers.groups[0]
+            members = {member.id for member in group.members}
+            before = len(passengers.groups)
+            request = {"seq": 2, "command": {"action": "service"}}
+            response = client.post(url, json=request)
+            self.assertEqual(response.status_code, 200, response.text)
+            state = response.json()
+            self.assertEqual(state["phase"], "boarding")
+            self.assertEqual({member["id"] for member in state["passengers"]}, members)
+            self.assertEqual({member["id"] for member in state["boarding"]["members"]}, members)
+            self.assertFalse(members & {member["id"] for member in state["stand_passengers"]})
+            self.assertEqual(len(passengers.groups), before - 1)
+            self.assertEqual(state["fare_breakdown"]["booking"], 0)
+            self.assertEqual(client.post(url, json=request).json(), state)
+            self.assertEqual(len(passengers.groups), before - 1)
+
     def test_taxi_collision_is_a_successful_stopped_move(self):
         with TestClient(app) as client:
             initial = client.post("/api/sessions").json()
@@ -1369,8 +1585,13 @@ class OrderApiTests(unittest.TestCase):
             self.assertTrue(approaching)
             self.assertFalse(any(c["hailing"] for c in approach.json()["citizens"]))
             self.assertEqual(approach.json()["elapsed"], approach.json()["citizens_at"])
+            arrival_time = max(
+                sum(math.dist(a, b) for a, b in zip(c["motion"]["points"], c["motion"]["points"][1:]))
+                / c["motion"]["speed"]
+                for c in approach.json()["citizens"] if c["id"] in approaching
+            ) + .01
             arrived = client.post(url, json={
-                "seq": 3, "command": {**move, "dt": 2, "visible_citizens": []},
+                "seq": 3, "command": {**move, "dt": arrival_time, "visible_citizens": []},
             })
             self.assertEqual(arrived.status_code, 200)
             hailing = [c for c in arrived.json()["citizens"] if c["id"] in approaching]

@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field, replace
 from collections.abc import Iterator
+import json
 import logging
 import math
 import random
@@ -9,9 +10,11 @@ import time
 from uuid import uuid4
 
 from roads import DRIVING, Edge, Point, RoadMap, project
-from pedestrians import CITIZEN_CELL_SIZE, Sidewalks, advance_walk, path_pose
-from passenger_profiles import generate_passenger
+from pedestrians import CITIZEN_CELL_SIZE, Sidewalks, advance_walk, path_distance, path_pose, segment_distance
+from passenger_profiles import PassengerTraits, generate_passenger
 from taxi_bays import TaxiQueue, DEPARTURE_SECONDS, QUEUE_SPACING, point_in_bay, taxi_overlap
+from stand_queues import BOARDING_SECONDS, GROUP_MEMBER_DELAY, StandPassenger, StandQueue, stand_layout
+from walking_network import CROSSINGS_FILE, WalkingNetwork, pedestrian_green
 
 CITIZEN_RADIUS = 220
 CITIZEN_SPAWN_INTERVAL = 0.5
@@ -82,45 +85,6 @@ class Stop:
     fixed: bool = False
 
 
-@dataclass(frozen=True)
-class PassengerTraits:
-    luggage: int = 0
-    bag: str = ""
-    animal: str = ""
-    wheelchair: bool = False
-
-    @classmethod
-    def generate(cls, rng: random.Random) -> "PassengerTraits":
-        luggage_roll = rng.random()
-        luggage = 2 if luggage_roll < 0.01 else 1 if luggage_roll < 0.06 else 0
-        bag_roll, animal_roll = rng.random(), rng.random()
-        return cls(
-            luggage,
-            "handbag" if bag_roll < 0.2 else "backpack" if bag_roll < 0.4 else "",
-            (
-                rng.choice(("dog", "cat"))
-                if animal_roll < 0.05
-                else "bird" if animal_roll < 0.07 else ""
-            ),
-            rng.random() < 0.03,
-        )
-
-    def data(self) -> dict:
-        return {
-            "luggage": self.luggage,
-            "bag": self.bag,
-            "animal": self.animal,
-            "wheelchair": self.wheelchair,
-        }
-
-    def charges(self, source: str) -> dict:
-        return {
-            "luggage": self.luggage * 6,
-            "animal": 5 if self.animal else 0,
-            "booking": 5 if source == "phone" else 0,
-        }
-
-
 @dataclass
 class Order:
     id: str
@@ -137,10 +101,20 @@ class Order:
     traits: PassengerTraits = field(default_factory=PassengerTraits)
     route: list[str] | None = None
     route_key: tuple | None = None
+    members: list[StandPassenger] = field(default_factory=list)
+
+    @property
+    def charges(self) -> dict:
+        charges = self.traits.charges(self.source)
+        if self.members:
+            member_charges = [member.traits.charges("street") for member in self.members]
+            for kind in ("luggage", "animal"):
+                charges[kind] = sum(member[kind] for member in member_charges)
+        return charges
 
     @property
     def extra_fare(self) -> int:
-        return sum(self.traits.charges(self.source).values())
+        return sum(self.charges.values())
 
 
 @dataclass
@@ -165,6 +139,15 @@ class Citizen:
     path_length: float = 0
     traits: PassengerTraits = field(default_factory=PassengerTraits)
     cell: tuple[int, int] | None = None
+    walk_link: int | None = None
+    walk_origin: int | None = None
+    walk_next: int | None = None
+    walk_home: Point | None = None
+    walk_lane: float = 0
+    walk_turns: int = 0
+    waiting: bool = False
+    hit: dict | None = None
+    retreating: bool = False
 
 
 @dataclass
@@ -175,6 +158,7 @@ class Session:
     edge: str
     history: tuple[int, ...]
     speed: float = 0
+    pedestrian_collision: bool = False
     paused: bool = True
     elapsed: float = 0
     fuel: float = 100
@@ -214,6 +198,8 @@ class Session:
     active_citizen_cells: set[tuple[int, int]] = field(default_factory=set)
     citizen_cell_updated: dict[tuple[int, int], float] = field(default_factory=dict)
     rng: random.Random = field(default_factory=random.Random)
+    # Stand arrivals must not perturb street-hail or order randomness.
+    stand_rng: random.Random = field(default_factory=random.Random)
     next_offer: float = 0
     next_citizen: float = 0
     boarding: dict | None = None
@@ -221,6 +207,7 @@ class Session:
     last_boundary_log: float = -math.inf
     boundary_logs_suppressed: int = 0
     taxi_queues: dict[str, TaxiQueue] = field(default_factory=dict)
+    stand_queues: dict[str, StandQueue] = field(default_factory=dict)
     taxi_queue: str | None = None
 
     def __post_init__(self) -> None:
@@ -230,7 +217,10 @@ class Session:
 class Game:
     def __init__(self, roads: RoadMap):
         self.roads = roads
-        self.sidewalks = Sidewalks(roads)
+        prepared = WalkingNetwork.load(roads)
+        self.sidewalks = Sidewalks(roads, prepared.paths if prepared else None)
+        self.walking = prepared or WalkingNetwork.build(
+            roads, self.sidewalks, json.loads(CROSSINGS_FILE.read_text(encoding="utf-8"))["crossings"])
         self.sessions: dict[str, Session] = {}
         self.flyover_edges = [
             edge
@@ -381,6 +371,8 @@ class Game:
             )
         taxi_stops = []
         self.taxi_bays = {bay["id"]: bay for bay in roads.taxi_bays}
+        self.stand_layouts = {key: stand_layout(roads, self.sidewalks, bay)
+                              for key, bay in self.taxi_bays.items()}
         stands = {stand["id"]: stand for stand in roads.taxi_stands}
         stands.update(self.taxi_bays)
         for taxi_stand in stands.values():
@@ -512,6 +504,8 @@ class Game:
             uuid4().hex, self.depot.point, self.roads.angle(edge), edge.id, (edge.way,)
         )
         session.taxi_queues = {key: TaxiQueue.create(bay) for key, bay in self.taxi_bays.items()}
+        session.stand_queues = {key: StandQueue.create(layout, session.stand_rng)
+                               for key, layout in self.stand_layouts.items()}
         rng = random.Random(17)
         ways = sorted(
             {
@@ -708,7 +702,170 @@ class Game:
             path_length=sum(math.dist(a, b) for a, b in zip(path, path[1:])),
         )
         session.citizens.append(citizen)
+        location = path_pose(citizen.path, citizen.distance)
+        link_index = self.walking.locate(edge.id, side, location)
+        if link_index is not None:
+            link = self.walking.links[link_index]
+            citizen.walk_home = location
+            citizen.walk_lane = random.Random(citizen.id).uniform(-1, 1)
+            origin = link["a"] if citizen.direction > 0 else link["b"]
+            points = self.walking.route(link_index, origin, citizen.walk_lane, self.sidewalks)
+            self.set_walking_link(citizen, link_index, origin, points)
+            citizen.distance = path_distance(points, location)
         return citizen
+
+    def set_walking_link(self, citizen: Citizen, index: int, origin: int, points: tuple) -> None:
+        link = self.walking.links[index]
+        citizen.walk_link, citizen.walk_origin, citizen.walk_next = index, origin, None
+        citizen.path, citizen.distance, citizen.direction = points, 0, 1
+        citizen.path_length = sum(math.dist(a, b) for a, b in zip(points, points[1:]))
+        citizen.waiting = citizen.retreating = False
+        edge = self.roads.edges[link["edge"]]
+        citizen.stop = f"pedestrian-{edge.id}"
+        citizen.side = link["side"] or citizen.side
+        if citizen.stop not in self.stops:
+            self.stops[citizen.stop] = Stop(citizen.stop, edge.name, edge.zh, edge.id, self.midpoint(edge))
+
+    def crossing_clear(self, session: Session, crossing: dict, speed: float) -> bool:
+        duration = math.dist(*crossing["points"]) / speed
+        if not pedestrian_green(crossing, session.elapsed, duration):
+            return False
+        vehicles = [
+            {"point": session.point, "heading": session.heading, "edge": session.edge, "speed": abs(session.speed)},
+            *({**pose, "speed": 1.5} for pose in self.taxi_queue_poses(session)),
+        ]
+        road = self.roads.edges[crossing["edge"]]
+        crossing_height = self.roads.surface(road, tuple(crossing["point"]), 0)["height"]
+        for vehicle in vehicles:
+            point = tuple(vehicle["point"])
+            if math.dist(point, crossing["point"]) > 120:
+                continue
+            edge = self.roads.edges[vehicle["edge"]]
+            if abs(self.roads.surface(edge, point, vehicle["heading"])["height"] - crossing_height) > .35:
+                continue
+            if project(point, *crossing["points"])[1] < DRIVING["taxi_length"] / 2 + 1:
+                return False
+            if crossing["signalized"]:
+                continue
+            horizon = duration + 2
+            end = (point[0] + math.cos(vehicle["heading"]) * vehicle["speed"] * horizon,
+                   point[1] + math.sin(vehicle["heading"]) * vehicle["speed"] * horizon)
+            if segment_distance(point, end, *crossing["points"]) < DRIVING["taxi_width"] / 2 + .5:
+                return False
+        return True
+
+    def advance_walking(self, session: Session, citizen: Citizen, dt: float, catch_up: bool) -> None:
+        if dt <= 0 or session.paused:
+            return
+        if citizen.hit:
+            if session.elapsed < citizen.hit["until"]:
+                citizen.waiting = True
+                return
+            if not citizen.retreating:
+                dt = min(dt, session.elapsed - citizen.hit["until"])
+            citizen.waiting = False
+            citizen.retreating, citizen.direction = True, -1
+        if catch_up:
+            # shortcut: keep offscreen motion local; traverse fully only if remote routes affect gameplay.
+            citizen.waiting, citizen.walk_next = False, None
+            if citizen.hit or self.walking.links[citizen.walk_link]["kind"] == "crossing":
+                citizen.distance = max(0, min(citizen.path_length,
+                                             citizen.distance + citizen.direction * citizen.speed * dt))
+            else:
+                citizen.distance, citizen.direction = advance_walk(
+                    citizen.distance, citizen.direction, citizen.speed * dt, citizen.path_length)
+            return
+        for _ in range(64):
+            remaining = citizen.path_length - citizen.distance if citizen.direction > 0 else citizen.distance
+            travel = min(remaining, citizen.speed * dt)
+            citizen.distance += travel * citizen.direction
+            dt -= travel / citizen.speed
+            if remaining > travel + 1e-8:
+                return
+            link = self.walking.links[citizen.walk_link]
+            node = (link["b"] if citizen.walk_origin == link["a"] else link["a"]) \
+                if citizen.direction > 0 else citizen.walk_origin
+            point = self.citizen_point(citizen)
+            rng = random.Random(f"{citizen.id}:{citizen.walk_turns}")
+            # Keep roaming inside the 400 m preload / 320 m fade buffer.
+            options = [index for index in self.walking.adjacent[node]
+                       if all(math.dist(point, citizen.walk_home) <= 70
+                              for point in self.walking.links[index]["points"])]
+            rng.shuffle(options)
+            options.sort(key=lambda index: index == citizen.walk_link)
+            if citizen.walk_next in options:
+                options.remove(citizen.walk_next)
+                options.insert(0, citizen.walk_next)
+            selected = False
+            for index in options:
+                candidate = self.walking.links[index]
+                lane = max(-1, min(1, citizen.walk_lane + rng.uniform(-.2, .2)))
+                points = self.walking.route(index, node, lane, self.sidewalks, point)
+                if points is None:
+                    continue
+                if candidate["kind"] == "crossing" and not self.crossing_clear(
+                        session, self.walking.crossings[candidate["crossing"]], citizen.speed):
+                    citizen.walk_next, citizen.waiting = index, True
+                    return
+                self.set_walking_link(citizen, index, node, points)
+                citizen.walk_turns += 1
+                citizen.walk_lane, citizen.hit = lane, None
+                selected = True
+                break
+            if not selected:
+                citizen.waiting = True
+                return
+            if dt <= 1e-8:
+                return
+        raise RuntimeError("Pedestrian walking network contains excessively short connected paths")
+
+    def hit_crossing_citizens(self, session: Session, trail: list[Point], before: dict) -> None:
+        total = sum(math.dist(a, b) for a, b in zip(trail, trail[1:]))
+        if abs(session.speed) <= .5 or total <= .01:
+            return
+        candidates = dict(before)
+        for citizen in session.citizens:
+            if citizen.walk_link is not None and self.walking.links[citizen.walk_link]["kind"] == "crossing":
+                candidates.setdefault(citizen.id, (citizen, self.citizen_point(citizen),
+                                                   (citizen.walk_link, citizen.walk_origin, citizen.path)))
+        half_length = max(0, (DRIVING["taxi_length"] - DRIVING["taxi_width"]) / 2)
+        radius = DRIVING["taxi_width"] / 2 + .35
+        for citizen, previous, navigation in candidates.values():
+            if citizen.hit or citizen.walk_link is None:
+                continue
+            link = self.walking.links[navigation[0]]
+            point = self.citizen_point(citizen)
+            height = self.roads.surface(self.roads.edges[link["edge"]], point, 0)["height"]
+            car_edge = self.roads.edges[session.edge]
+            closest = project(point, self.roads.nodes[car_edge.a], self.roads.nodes[car_edge.b])[0]
+            car_height = self.roads.surface(car_edge, closest, session.heading)["height"]
+            if abs(height - car_height) > .35:
+                continue
+            cursor = 0.0
+            for a, b in zip(trail, trail[1:]):
+                length = math.dist(a, b)
+                ux, uy = ((b[0] - a[0]) / length, (b[1] - a[1]) / length) if length else (
+                    math.cos(session.heading), math.sin(session.heading))
+                first = tuple(previous[i] + (point[i] - previous[i]) * cursor / total - a[i]
+                              for i in (0, 1))
+                cursor += length
+                last = tuple(previous[i] + (point[i] - previous[i]) * cursor / total - b[i]
+                             for i in (0, 1))
+                if segment_distance(first, last, (-ux * half_length, -uy * half_length),
+                                    (ux * half_length, uy * half_length)) < radius:
+                    along = project((0, 0), first, last)[2] if first != last else 0
+                    fraction = (cursor - length + along * length) / total
+                    impact = tuple(previous[i] + (point[i] - previous[i]) * fraction for i in (0, 1))
+                    self.set_walking_link(citizen, *navigation)
+                    citizen.distance = path_distance(citizen.path, impact)
+                    citizen.hailing = citizen.seeking_curb = citizen.returning_to_walk = False
+                    citizen.resume_walk = citizen.hail_until = None
+                    citizen.hit = {"at": session.elapsed, "until": session.elapsed + 3}
+                    citizen.waiting = True
+                    session.pedestrian_collision = True
+                    break
+        if session.pedestrian_collision:
+            session.speed *= .6
 
     def curb_point(self, stop: Stop, fraction: float | None = None) -> Point:
         edge = self.roads.edges[stop.edge]
@@ -746,9 +903,11 @@ class Game:
             session.citizens = [c for c in session.citizens if c.cell not in leaving]
         for cell in sorted(cells - session.active_citizen_cells):
             candidates = [self.sidewalks.citizen_cells[cell]]
-            if cell in self.sidewalks.popular_citizen_cells:
-                candidates.append(self.sidewalks.popular_citizen_cells[cell])
-            candidates *= 3
+            popular = self.sidewalks.popular_citizen_cells.get(cell)
+            if popular:
+                candidates.append(popular)
+            count = 9 if popular else 4 + sum(cell) % 2
+            candidates = [candidates[index % len(candidates)] for index in range(count)]
             residents = session.citizen_cells.setdefault(cell, [None] * len(candidates))
             for index, paths in enumerate(candidates):
                 citizen = residents[index]
@@ -813,9 +972,12 @@ class Game:
                     )
                     if not catch_up:
                         return
-            citizen.distance, citizen.direction = advance_walk(
-                citizen.distance, citizen.direction, dt * citizen.speed, length
-            )
+            if citizen.walk_link is not None:
+                self.advance_walking(session, citizen, dt, catch_up)
+            else:
+                citizen.distance, citizen.direction = advance_walk(
+                    citizen.distance, citizen.direction, dt * citizen.speed, length
+                )
         else:
             edge = self.roads.edges[self.stops[citizen.stop].edge]
             citizen.fraction += citizen.direction * dt * citizen.speed / edge.length
@@ -876,6 +1038,10 @@ class Game:
                     or citizen.hailing
                     or citizen.seeking_curb
                     or citizen.returning_to_walk
+                    or citizen.waiting
+                    or citizen.hit
+                    or (citizen.walk_link is not None
+                        and self.walking.links[citizen.walk_link]["kind"] == "crossing")
                     or session.elapsed < citizen.next_hail
                     or math.dist(session.point, point) > CITIZEN_HAIL_DISTANCE
                 ):
@@ -977,13 +1143,28 @@ class Game:
                     break
         for bay in self.taxi_bays.values():
             queue = session.taxi_queues[bay["id"]]
+            passengers = session.stand_queues[bay["id"]]
             steps = max(1, math.ceil(dt / .2))
             same_level = abs(self.roads.surface(self.roads.edges[session.edge], session.point, session.heading)["height"]
                              - self.roads.surface(self.roads.edges[bay["edge"]], session.point, session.heading)["height"]) <= .35
             player_point = session.point if same_level else None
             for step in range(1, steps + 1):
-                queue.advance(bay, dt / steps, session.elapsed - dt + dt * step / steps, player_point, session.heading,
-                              DRIVING["taxi_length"], DRIVING["taxi_width"])
+                now = session.elapsed if step == steps else session.elapsed - dt + dt * step / steps
+                passengers.advance(dt / steps, now, session.stand_rng)
+                departure_ready = bool(queue.boarding and now >= queue.boarding["ends"])
+                if departure_ready:
+                    queue.boarding = None
+                elif (not queue.boarding and queue.taxis and not queue.departing
+                      and queue.taxis[0]["distance"] <= .01 and now >= queue.next_departure
+                      and passengers.ready):
+                    group = passengers.take(now, session.stand_rng)
+                    queue.boarding = {
+                        **passengers.boarding(group, now),
+                        "vehicle": {"x": bay["point"][0], "y": bay["point"][1],
+                                    "heading": bay["heading"], "edge": bay["edge"]},
+                    }
+                queue.advance(bay, dt / steps, now, player_point, session.heading,
+                              DRIVING["taxi_length"], DRIVING["taxi_width"], departure_ready)
             if not queue.player and not queue.taxis and not queue.departing:
                 replacement = TaxiQueue.create(bay)
                 if all(not taxi_overlap(session.point, session.heading, pose,
@@ -1013,16 +1194,21 @@ class Game:
         bay = self.taxi_bays[session.taxi_queue]
         if not self.taxi_queue_front(session, bay):
             raise RuleError("Wait your turn and stop at the front of the taxi queue.")
+        passengers = session.stand_queues[bay["id"]]
+        if not passengers.ready:
+            raise RuleError("Wait for a passenger group to reach the front of the stand.")
         stop = self.stops[bay["id"]]
         order = self.make_order(session, stop)
         estimate = order.fare - order.extra_fare
+        group = passengers.take(session.elapsed, session.stand_rng)
         order.source = "street"
-        order.customer_point = tuple(bay["sign_point"])
+        order.members = group.members
+        order.passenger, order.traits = group.members[0].passenger, group.members[0].traits
+        order.customer_point = passengers.layout.path[0]
         order.fare = estimate + order.extra_fare
         session.order = order
         self.display_order(session, order, "boarding", "boarding")
-        session.boarding = {"point": order.customer_point, "starts": session.elapsed,
-                            "ends": session.elapsed + 1.8, "traits": order.traits.data()}
+        session.boarding = passengers.boarding(group, session.elapsed)
 
     def citizen_ready(self, session: Session, citizen: Citizen) -> bool:
         stop = self.stops[citizen.stop]
@@ -1162,6 +1348,8 @@ class Game:
         queue_clear_cache = {}
         corridor_cache = {}
         taxi_collision = False
+        session.pedestrian_collision = False
+        accepted_trail = [old]
         confirmed_heading = session.heading
         for trail_index, sample in enumerate(trail):
             destination = (float(sample["x"]), float(sample["y"]))
@@ -1253,8 +1441,10 @@ class Game:
                 sample_cursor = sample_point
                 confirmed_heading = sample_heading
             if taxi_collision:
+                accepted_trail.append(point)
                 break
             cursor = destination
+            accepted_trail.append(cursor)
         if session.paused and total_distance > 0.01:
             raise RuleError("Resume the game before driving.")
         if session.fuel <= 0 and (
@@ -1313,7 +1503,15 @@ class Game:
                 session.closed = {choices[(session.incident - 1) % len(choices)]}
                 session.route_key = None
                 session.dialogue = "traffic"
+        crossing_positions = {
+            citizen.id: (citizen, self.citizen_point(citizen),
+                         (citizen.walk_link, citizen.walk_origin, citizen.path))
+            for citizen in session.citizens
+            if citizen.walk_link is not None
+            and self.walking.links[citizen.walk_link]["kind"] == "crossing"
+        }
         self.advance_city(session, elapsed, payload.get("visible_citizens"))
+        self.hit_crossing_citizens(session, accepted_trail, crossing_positions)
         return taxi_collision
 
     def command(self, session_id: str, seq: int, action: str, payload: dict) -> dict:
@@ -1414,10 +1612,13 @@ class Game:
                         session.point[1] - math.cos(session.heading) * offset,
                     ),
                     "starts": session.elapsed,
-                    "ends": session.elapsed + 1.8,
+                    "ends": session.elapsed + BOARDING_SECONDS
+                    + GROUP_MEMBER_DELAY * max(0, len(session.order.members) - 1),
                     "alighting": True,
                     "traits": session.traits.data(),
                 }
+                if session.order.members:
+                    session.boarding["members"] = [member.data() for member in session.order.members]
             session.route_key = None
         elif action == "next":
             if session.fuel <= 0 and session.phase == "onboard":
@@ -1576,7 +1777,8 @@ class Game:
                 "fare": order.fare,
                 "extra_fare": order.extra_fare,
                 "traits": order.traits.data(),
-                "fare_breakdown": order.traits.charges(order.source),
+                "fare_breakdown": order.charges,
+                "passengers": [member.data() for member in order.members],
                 "source": order.source,
                 "pickup_route": (
                     order.route
@@ -1617,8 +1819,9 @@ class Game:
             "extra_fare": session.extra_fare,
             "traits": session.traits.data(),
             "fare_breakdown": (
-                session.traits.charges(session.order.source) if session.order else {}
+                session.order.charges if session.order else {}
             ),
+            "passengers": [member.data() for member in session.order.members] if session.order else [],
             "meter": (
                 urban_meter(session.meter_units)
                 if session.phase in {"onboard", "complete"}
@@ -1659,7 +1862,7 @@ class Game:
             "selected_exit": session.selected_exit,
             "selected_junction": session.selected_junction,
             "service_ready": bool(target and self.stop_valid(session, target))
-            or (session.phase == "available" and queue_front),
+            or (session.phase == "available" and queue_front and session.stand_queues[bay["id"]].ready),
             "depot_ready": self.stop_valid(session, self.depot),
             "offers": [order_data(o) for o in session.offers],
             "accepted_orders": [order_data(o) for o in accepted],
@@ -1674,15 +1877,33 @@ class Game:
                 "position": len(queue.taxis) + bool(queue.departing) + 1, "capacity": bay["capacity"],
                 "front": queue_front and session.phase in {"available", "pickup"},
                 "target": self.taxi_queue_target(session, bay),
+                "waiting_groups": len(session.stand_queues[bay["id"]].groups),
+                "passenger_capacity": session.stand_queues[bay["id"]].layout.capacity,
             } if bay and queue else None,
             "taxi_queue_taxis": self.taxi_queue_poses(session),
             "taxi_queue_at": session.elapsed,
+            "stand_passengers": [
+                person for key, passengers in session.stand_queues.items()
+                for person in passengers.people(self.taxi_bays[key], session.point, CITIZEN_PRELOAD_RADIUS)
+            ],
+            "stand_boardings": [
+                queue.boarding for key, queue in session.taxi_queues.items()
+                if queue.boarding and math.dist(self.taxi_bays[key]["point"], session.point) <= CITIZEN_PRELOAD_RADIUS
+            ],
+            "pedestrian_collision": session.pedestrian_collision,
+            "pedestrian_crossings": [
+                crossing for crossing in self.walking.crossings
+                if math.dist(crossing["point"], session.point) <= CITIZEN_PRELOAD_RADIUS
+            ],
             "citizens": [
                 {
                     "id": c.id,
                     "point": self.citizen_point(c),
                     "edge": self.stops[c.stop].edge,
                     "hailing": c.hailing,
+                    "hit": c.hit,
+                    "crossing": c.walk_link is not None
+                    and self.walking.links[c.walk_link]["kind"] == "crossing",
                     "passenger": {
                         key: c.passenger[key]
                         for key in ("name", "zh", "role", "role_zh")
@@ -1693,7 +1914,8 @@ class Game:
                             "points": c.path,
                             "distance": c.distance,
                             "direction": c.direction,
-                            "speed": 0 if c.hailing else c.speed,
+                            "speed": 0 if c.hailing or c.waiting else c.speed,
+                            "clamped": c.walk_link is not None,
                             "seeking_curb": c.seeking_curb,
                             "returning_to_walk": c.returning_to_walk,
                         }

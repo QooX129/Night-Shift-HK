@@ -84,8 +84,28 @@ open the map or zoom.
   Stop at the rear to join the queue, then drive forward as taxis ahead depart.
   Queued taxis block driving through them. Phone passengers at a stand can board
   when you stop safely within 13 m of the bay, without waiting in the queue;
-  without a phone order, press **E** at the front to collect a passenger.
-  Pausing freezes queues. Stands without a usable mapped
+  without a phone order, press **E** at the front to collect the first waiting
+  passenger group. Both NPC taxis and the player wait if the passenger line is
+  empty. Groups have 1–4 people, wait in compact clusters (pairs, triangles or
+  two short rows), and move forward together as others board. Groups queue in
+  order with gaps between them, rather than one single-file line of people.
+  The full cluster width and walking paths must fit safe pavement.
+  Each group shares one destination and meter fare; luggage (HK$6 each)
+  and animals (HK$5 each) are charged across all members, without a booking fee.
+  Phone customers wait separately and do not consume the line.
+  Popular stands start with 6–10 groups and refill every 20–50 gameplay seconds;
+  ordinary stands start with 2–6 and refill every 50–120 seconds; quiet stands
+  start with 0–2 and refill every 120–240 seconds. Each arrival adds one group.
+  NPC taxis wait 10 gameplay seconds after the previous departure before
+  starting the next pickup; boarding takes another 1.8–2.85 seconds. Waiting
+  for passengers, a taxi to reach the front, or a blocked exit can take longer.
+  The maximums are 10/6/2 groups, reduced to fit safe pavement and the approach
+  path; arrivals stop while full. No passengers are generated where a safe
+  line cannot fit. Nearby estates or destinations rated at least 2.5 within
+  100 m make a stand popular; other nearby mapped destinations or a primary,
+  secondary or tertiary road make it ordinary; otherwise it is quiet.
+  Queues persist offscreen, and pausing freezes their movement and timers.
+  Stands without a usable mapped
   road or clear space beside it remain markers, without demolishing buildings,
   inventing access roads or creating queues.
 - Settings are available from the welcome and pause menus. They include view,
@@ -98,6 +118,16 @@ open the map or zoom.
   When a direction has multiple exits, hold its key and use a side key to
   select a branch; on larger groups, tap the side key to cycle.
 - Sound starts after the player begins the shift and pauses with the game.
+  Background music is separate: after the first click or keypress it continues
+  through the welcome screen, gameplay, pauses and menus. Settings → Sound has
+  a BGM volume and track selector: A1 Lofi Hip Hop Loop (default), B2 Jazz
+  Improvisation, and A4 Funky Hip Hop Lofi Jam. Master volume also affects BGM.
+  All three are local, wraparound-crossfaded loops, matched within 0.1 LUFS
+  (approximately -22.45 LUFS integrated). Their individual source levels are
+  `bgmLofi`, `bgmJazz` and `bgmFunky` in the sound tuner.
+  To rebuild from the original downloads (named `a1.ogg`, `b2.mp3`, `a4.ogg`),
+  run `node tools/prepare-bgm.mjs /path/to/ffmpeg /path/to/originals`.
+  Sources and credits are listed on the data licence page.
   Engine revs retain their original idle-to-1.65x response for the first 1.5 seconds
   of throttle, then keep rising toward 3x on a longer hold. At the current
   traffic- and slope-adjusted maximum speed, pitch holds steady until speed
@@ -107,8 +137,10 @@ open the map or zoom.
   the corresponding group. Rain audio layers the in-car and light-rain samples
   and follows the 3D rain effect. Audio assets
   are local, and the engine is not a verified Hong Kong taxi recording.
-  The parking-brake sound plays when stopping at a passenger pickup or destination,
-  before boarding or alighting.
+  The parking-brake sound plays only when a moving taxi reaches zero speed at
+  a passenger pickup, destination or taxi stand (including its queue).
+  Passengers hailing or becoming ready while the taxi is already stopped do
+  not trigger it.
   A synthesized 1970 Hz meter beep sounds when boarding finishes and whenever
   the metered fare increases, including waiting-time increments. It uses Notice
   volume and the `meter` tuning level. Fare collection plays the supplied
@@ -127,12 +159,42 @@ Reloading starts a new shift, and restarting the server clears active sessions.
 Citizens are preloaded around the taxi from safe sidewalk areas. Returning to a
 neighborhood restores its citizens, with distant walking approximated while
 they are unloaded. A collected passenger can be replaced after the area unloads.
-Ordinary safe sidewalk cells (100 m across) have three citizens; cells near
-mapped destinations and estates have six. Additional citizens normally walk
+Ordinary safe sidewalk cells (100 m across) alternate between four and five
+citizens; cells near mapped destinations and estates have nine. This is a 50%
+density increase, with ordinary cells averaging 4.5 citizens on a fixed
+checkerboard so revisiting does not redraw their counts. Taxi-stand passenger
+groups and phone customers are additional and never consume these slots.
+Additional citizens normally walk
 within 100 m of a mapped place's center, except when approaching the curb to
 hail a taxi.
 Areas without safe mapped sidewalks have no citizens; 2D fades distant citizens
 before the preload boundary, while 3D uses fog.
+
+Ambient citizens use adaptive pavement corridors up to 3 m wide, with personal
+lanes and gentle lane changes checked against buildings, roads and taxi bays.
+This does not widen drivable roads. They can turn onto connected ground-level
+streets and use safe mapped pedestrian crossings. Signalized crossings use
+simulated pedestrian lights; mapped unsignalized crossings require a traffic
+gap. Unsafe or unmapped crossings are not invented. Existing citizen counts,
+identities, taxi-stand groups and phone customers are preserved.
+
+Wandering stays within 70 m of each citizen's home position, keeping movement
+inside the 400 m preload / 320 m fade buffer without increasing population.
+Unloaded walking is approximated locally; a crossing already in progress can
+finish but does not repeatedly cross offscreen. A moving player taxi can hit
+a crossing citizen: speed drops by 40%, the citizen stumbles without graphic
+effects, pauses for three gameplay seconds, then retreats to the entry pavement.
+NPC taxis do not cause these hits; there are no additional fines or game-over rules.
+
+Walking geometry is prepared offline and shared by sessions; the browser receives
+only nearby crossings and short current walking paths. After changing road
+geometry, widths, building footprints or taxi bays, rebuild with
+`python tools/prepare_pedestrians.py`. The input-hash-validated cache excludes
+decorative building metadata. A missing/stale cache logs a warning and safely
+rebuilds in memory, increasing startup time. Crossing records in
+[data/pedestrian-crossings.json](data/pedestrian-crossings.json) are attributed
+to OpenStreetMap contributors under ODbL-1.0; their source and retrieval date
+are included. Lights and crossing safety are game approximations, not real-world guidance.
 
 Rain is a 3D-only world-space effect with a 150-unit radius (about 300 units across).
 Prewarmed 32-unit weather tiles align with the visual chunk grid, with detailed

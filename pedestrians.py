@@ -23,6 +23,17 @@ def path_pose(points, distance):
     return points[-1]
 
 
+def path_distance(points, point):
+    cursor, best = 0.0, (math.inf, 0.0)
+    for a, b in zip(points, points[1:]):
+        _, distance, fraction = project(point, a, b)
+        length = math.dist(a, b)
+        if distance < best[0]:
+            best = distance, cursor + fraction * length
+        cursor += length
+    return best[1]
+
+
 def advance_walk(distance, direction, travel, length):
     phase = (distance if direction > 0 else 2 * length - distance) + travel
     phase %= 2 * length
@@ -97,13 +108,14 @@ def median_between(a: Point, b: Point, c: Point, d: Point, max_spacing: float) -
 
 
 class Sidewalks:
-    def __init__(self, roads):
+    def __init__(self, roads, prepared_paths=None):
         self.roads = roads
         self.cells = defaultdict(list)
-        self.cache = {}
+        self.cache = dict(prepared_paths or {})
         self.nearby_point = None
         self.nearby_paths = []
         self.edges = []
+        self.walking_edges = []
         seen = set()
         main_road_cells: dict[tuple[int, int], list[tuple[int, Point, Point, float]]] = defaultdict(list)
         for edge in roads.edges.values():
@@ -117,7 +129,7 @@ class Sidewalks:
                 continue
             a, b = roads.nodes[edge.a], roads.nodes[edge.b]
             radius = (edge.width or DRIVING["widths"].get(edge.kind, 10)) / 2
-            self.add(("road", (a, b), radius), (a, b), radius + 1)
+            self.add(("road" if ground else "flyover", (a, b), radius), (a, b), radius + 1)
             if ground and edge.kind in MAIN_ROADS and a != b:
                 keys = list(self.keys((a, b), radius + MAX_MEDIAN_GAP / 2))
                 neighbours = {other for cell in keys for other in main_road_cells[cell]}
@@ -131,6 +143,9 @@ class Sidewalks:
             if (ground and edge.length >= 30 and edge.kind not in {"service", "motorway", "trunk"}
                     and not edge.kind.endswith("_link")):
                 self.edges.append(edge)
+            if (ground and edge.length >= 4 and edge.kind not in {"service", "motorway", "trunk"}
+                    and not edge.kind.endswith("_link")):
+                self.walking_edges.append(edge)
         for shape in roads.document["backdrop"]:
             if shape["kind"] == "building":
                 points = [tuple(point) for point in shape["points"]]
@@ -214,7 +229,7 @@ class Sidewalks:
         for key in self.keys(points, margin):
             self.cells[key].append(obstacle)
 
-    def safe(self, a, b):
+    def safe(self, a, b, allowed_roads=()):
         left, top, right, bottom = self.roads.bounds
         if any(not (left <= p[0] <= right and top <= p[1] <= bottom) for p in (a, b)):
             return False
@@ -225,7 +240,10 @@ class Sidewalks:
                     continue
                 seen.add(id(obstacle))
                 kind, points, radius = obstacle
-                if kind == "road":
+                if kind in {"road", "flyover"}:
+                    if kind == "road" and any(points == tuple(tuple(p) for p in road)
+                           or points == tuple(tuple(p) for p in reversed(road)) for road in allowed_roads):
+                        continue
                     if segment_distance(a, b, *points) < radius + .35:
                         return False
                 elif inside(a, points) or inside(b, points) or any(

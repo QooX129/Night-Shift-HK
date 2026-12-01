@@ -31,7 +31,11 @@ export function doorSide(state, car) {
   return -Math.sin(car.heading) * dx + Math.cos(car.heading) * dy >= 0 ? 1 : -1;
 }
 
-export function describeTraits(traits = {}, messages) {
+export function describeTraits(traits = {}, messages, members = []) {
+  if (members.length) {
+    const details = members.map(member => describeTraits(member.traits, messages)).filter(Boolean).join("; ");
+    return `${messages.passengerGroup} ×${members.length}${details ? ` · ${details}` : ""}`;
+  }
   return [
     traits.luggage ? `${messages.largeLuggage} ×${traits.luggage}` : "",
     traits.bag ? messages[traits.bag] : "",
@@ -40,16 +44,21 @@ export function describeTraits(traits = {}, messages) {
   ].filter(Boolean).join(" · ");
 }
 
-export function describeCharges(charges = {}, traits = {}, messages) {
+export function describeCharges(charges = {}, traits = {}, messages, members = []) {
+  const luggage = members.length ? members.reduce((sum, member) => sum + member.traits.luggage, 0) : traits.luggage;
+  const animals = members.length ? members.map(member => member.traits.animal).filter(Boolean)
+    : traits.animal ? [traits.animal] : [];
+  const animalLabel = [...new Set(animals)].map(animal =>
+    `${messages[animal]} ×${animals.filter(value => value === animal).length}`).join(" · ");
   return [
-    charges.luggage ? `${messages.largeLuggage} ×${traits.luggage} · HK$ ${charges.luggage}` : "",
-    charges.animal ? `${messages[traits.animal]} ×1 · HK$ ${charges.animal}` : "",
+    charges.luggage ? `${messages.largeLuggage} ×${luggage} · HK$ ${charges.luggage}` : "",
+    charges.animal ? `${animalLabel} · HK$ ${charges.animal}` : "",
     charges.booking ? `${messages.phoneBooking} · HK$ ${charges.booking}` : "",
   ].filter(Boolean).join("; ");
 }
 
 export function peopleOnMap(state, car) {
-  const people = (state.citizens ?? []).map(person => {
+  const people = [...(state.citizens ?? []), ...(state.stand_passengers ?? [])].map(person => {
     const motion = person.motion;
     if (!motion?.points?.length) return person;
     const points = motion.points;
@@ -58,7 +67,8 @@ export function peopleOnMap(state, car) {
     if (!length) return person;
     const travel = Math.max(0, state.elapsed - state.citizens_at) * motion.speed;
     let distance = motion.distance, direction = motion.direction;
-    if (motion.returning_to_walk) distance = Math.max(0, distance - travel);
+    if (motion.clamped) distance = Math.max(0, Math.min(length, distance + travel * direction));
+    else if (motion.returning_to_walk) distance = Math.max(0, distance - travel);
     else if (motion.seeking_curb) distance = Math.min(length, distance + travel);
     else if (motion.speed > 0) {
       const phase = ((direction > 0 ? distance : 2 * length - distance) + travel) % (2 * length);
@@ -70,34 +80,62 @@ export function peopleOnMap(state, car) {
     const a = points[index], b = points[index + 1], t = lengths[index] ? distance / lengths[index] : 0;
     return { ...person, point: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
       heading: Math.atan2((b[1] - a[1]) * direction, (b[0] - a[0]) * direction),
-      walking: motion.speed > 0 && (!motion.seeking_curb || distance < length),
+      walking: motion.speed > 0 && (motion.clamped
+        ? direction > 0 ? distance < length : distance > 0
+        : !motion.seeking_curb || distance < length),
       walkSpeed: motion.speed };
   });
   if (state.customer) people.push({ id: "customer", point: state.customer, hailing: true,
     ...(state.traits ? { traits: state.traits } : {}) });
-  if (state.boarding) {
-    const { point, starts, ends, alighting } = state.boarding;
-    const progress = Math.max(0, Math.min(1, (state.elapsed - starts) / (ends - starts)));
-    const side = doorSide(state, car);
-    const door = [car.x - Math.sin(car.heading) * 1.2 * side, car.y + Math.cos(car.heading) * 1.2 * side];
-    // Boarding walks curb -> door then shrinks inside; alighting grows at the door then walks to the curb.
-    const t = alighting ? 1 - progress : progress;
-    const walk = Math.min(1, t / 0.8);
-    people.push({
-      id: alighting ? "alighting" : "boarding", point: [point[0] + (door[0] - point[0]) * walk,
-        point[1] + (door[1] - point[1]) * walk],
-      hailing: false, boarding: true, scale: t > 0.8 ? (1 - t) / 0.2 : 1,
-      traits: state.boarding.traits ?? state.traits,
-      heading: Math.atan2(alighting ? point[1] - door[1] : door[1] - point[1],
-        alighting ? point[0] - door[0] : door[0] - point[0]),
-      walking: t < .8, walkSpeed: 1.1,
-    });
+  for (const boarding of [...(state.stand_boardings ?? []), ...(state.boarding ? [state.boarding] : [])]) {
+    const { point, starts, ends, alighting } = boarding;
+    const vehicle = boarding.vehicle ?? car;
+    const members = boarding.members?.length ? boarding.members : [{}];
+    const duration = ends - starts - .35 * (members.length - 1);
+    const side = doorSide({ boarding }, vehicle);
+    const door = [vehicle.x - Math.sin(vehicle.heading) * 1.2 * side,
+      vehicle.y + Math.cos(vehicle.heading) * 1.2 * side];
+    for (const [index, member] of members.entries()) {
+      const progress = Math.max(0, Math.min(1, (state.elapsed - starts - index * .35) / duration));
+      // Each member follows the pavement to the front before crossing to the door.
+      const origin = member.point ?? point;
+      const approach = Math.hypot(point[0] - origin[0], point[1] - origin[1]);
+      const crossing = Math.hypot(door[0] - point[0], door[1] - point[1]);
+      const t = alighting ? 1 - progress : progress;
+      const walk = Math.min(1, t / .8), distance = walk * (approach + crossing);
+      const [a, b, fraction] = approach && distance < approach
+        ? [origin, point, distance / approach]
+        : [point, door, crossing ? (distance - approach) / crossing : 1];
+      people.push({
+        id: member.id ?? (alighting ? "alighting" : "boarding"),
+        point: [a[0] + (b[0] - a[0]) * fraction, a[1] + (b[1] - a[1]) * fraction],
+        edge: vehicle.edge, hailing: false, boarding: true,
+        scale: t > .8 ? (1 - t) / .2 : 1,
+        traits: member.traits ?? boarding.traits ?? state.traits,
+        heading: Math.atan2((b[1] - a[1]) * (alighting ? -1 : 1),
+          (b[0] - a[0]) * (alighting ? -1 : 1)),
+        walking: t < .8, walkSpeed: 1.1,
+      });
+    }
   }
   return people;
 }
 
+export function citizenHitLean(person, elapsed) {
+  if (!person.hit) return 0;
+  const age = Math.max(0, elapsed - person.hit.at);
+  return .65 * Math.min(1, age / .25) * Math.max(0, Math.min(1, (3 - age) / .5));
+}
+
+export function pedestrianSignal(crossing, elapsed) {
+  return !crossing.signalized
+    || (elapsed + crossing.offset) % crossing.cycle < crossing.green_seconds - 1;
+}
+
 export function drawCitizen(context, person, elapsed) {
   const c = context, traits = person.traits ?? {};
+  const lean = citizenHitLean(person, elapsed);
+  if (lean) c.rotate(lean);
   const swing = person.walking ? Math.sin(elapsed * (person.walkSpeed ?? 1.1) * 7) * .6 : 0;
   c.strokeStyle = person.hailing ? "#ffac6e" : "#c3d1dc";
   c.fillStyle = person.boarding ? "#92d7b6" : person.hailing ? "#ffac6e" : "#c3d1dc";
@@ -116,6 +154,7 @@ export function drawCitizen(context, person, elapsed) {
     c.moveTo(-.6, 1.8); c.lineTo(-.6 + Math.cos(spin), 1.8 + Math.sin(spin)); c.stroke();
     c.beginPath(); c.arc(1.8, 2.8, .35, 0, Math.PI * 2); c.stroke();
   }
+
   c.lineWidth = .25; c.fillStyle = "#bb8556"; c.strokeStyle = "#e9cf9a";
   for (let i = 0; i < (traits.luggage ?? 0); i++) {
     const x = i === 0 ? -3.1 : 1.8;
