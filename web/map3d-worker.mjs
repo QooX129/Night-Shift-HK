@@ -1,4 +1,4 @@
-import { Map3DView } from "./map3d.mjs?v=pedestrian-network-1";
+import { Map3DView } from "./map3d.mjs?v=advert-signs-3";
 import { MapView } from "./map.mjs?v=pedestrian-network-1";
 import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
 

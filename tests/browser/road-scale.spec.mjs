@@ -368,7 +368,7 @@ test("street details extend beyond Nathan Road and stop at junction openings", a
         });
       return { nathanCrossing, crossStreetLines, depth, boxes: boxes.length, maxNathanMarking: Math.max(...nathanMarkings),
         crossingCenter: (Math.min(...crossingLateral) + Math.max(...crossingLateral)) / 2,
-        jointColors, readableBack: p?.count === 12 && uv.getX(0) !== uv.getX(6) };
+        jointColors, readableBack: p?.count === 36 && uv.getX(0) !== uv.getX(6) };
     } finally { view.dispose(); view.renderer.forceContextLoss(); canvas.remove(); }
   });
   expect.soft(result.nathanCrossing).toBe(false);
@@ -473,7 +473,7 @@ test("Hong Kong street details follow nearby buildings and ground-level Nathan R
         advertCount: adverts.length,
         advertVertices: advert.count,
         advertX: Array.from({ length: advert.count }, (_, i) => advert.getX(i)),
-        landmarkUv: Array.from({ length: uv.count }, (_, i) => uv.getX(i)),
+        landmarkUv: Array.from({ length: 6 }, (_, i) => uv.getX(i)),
         landmarkGlass: view.buildings.some(mesh => mesh.userData.cityLandmark
           && mesh.material === view.landmarkMaterial && mesh.material.map),
         yellowVertices: details.reduce((sum, mesh) => sum + (mesh.userData.streetRanges.yellow?.[1] ?? 0), 0),
@@ -486,11 +486,11 @@ test("Hong Kong street details follow nearby buildings and ground-level Nathan R
     } finally { view.dispose(); view.renderer.forceContextLoss(); canvas.remove(); }
   });
   expect(result.advertCount).toBe(1);
-  expect(result.advertVertices).toBe(6);
+  expect(result.advertVertices).toBe(30);
   expect(Math.min(...result.advertX)).toBeGreaterThanOrEqual(10);
   expect(Math.max(...result.advertX)).toBeLessThanOrEqual(25);
-  expect(Math.min(...result.landmarkUv)).toBeCloseTo(.8, 5);
-  expect(Math.max(...result.landmarkUv)).toBeCloseTo(1, 5);
+  expect(Math.min(...result.landmarkUv)).toBeCloseTo(5 / 1024, 5);
+  expect(Math.max(...result.landmarkUv)).toBeCloseTo(123 / 1024, 5);
   expect(result.landmarkGlass).toBe(true);
   expect(result.yellowVertices).toBeGreaterThan(0);
   expect(result.crossingVertices).toBeGreaterThan(0);

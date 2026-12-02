@@ -7,6 +7,7 @@ import { Map3DView } from "../web/map3d.mjs";
 import { surfacePose, isElevatedRoad, isGroundRoad } from "../web/elevation.mjs";
 import { staticCollisionLines } from "../web/collision-lines.mjs";
 import { appendFacilityFacade } from "../web/facility-facades.mjs";
+import { advertStyle, advertAspect, advertSize, facilityAdvertStyle, appendAdvertSign } from "../web/advertisement-signs.mjs";
 import { roadWidth } from "../web/road-width.mjs";
 import * as THREE from "../web/vendor/three/three.module.min.js";
 
@@ -127,6 +128,43 @@ test("facility styles use distinct atlas cells and orient outward regardless of 
     footprint, 0, 3), /Unknown facility style/);
 });
 
+test("advertisement designs match mapped facility types and have stable, thick geometry", () => {
+  assert.notEqual(facilityAdvertStyle("restaurant"), facilityAdvertStyle("convenience"));
+  assert.notEqual(facilityAdvertStyle("circle-k"), facilityAdvertStyle("seven-eleven"));
+  assert.equal(facilityAdvertStyle("police"), undefined);
+  assert.equal(new Set(Array.from({ length: 16 }, (_, seed) => advertStyle(seed))).size, 16);
+  const corners = [[0, 0, 0], [4, 0, 0], [4, 2, 0], [0, 2, 0]];
+  const positions = [], uvs = [];
+  appendAdvertSign(positions, uvs, corners, [0, 0, -.18], facilityAdvertStyle("restaurant"), 4, false, true);
+  assert.equal(positions.length / 3, 36);
+  assert.equal(uvs.length / 2, 36);
+  assert(positions.some((value, i) => i % 3 === 2 && value === -.18));
+  assert.notEqual(uvs[0], uvs[12], "opposite faces read in the correct direction");
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+  for (const [origin, direction] of [[[2, 3, -.09], [0, -1, 0]], [[2, 1, 2], [0, 0, -1]],
+    [[2, 1, -2], [0, 0, 1]]]) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction));
+    assert(ray.intersectObject(mesh).length, "all exterior faces are visible from outside");
+  }
+  geometry.dispose(); mesh.material.dispose();
+  const repeated = [], repeatedUvs = [];
+  appendAdvertSign(repeated, repeatedUvs, corners, [0, 0, -.18], facilityAdvertStyle("restaurant"), 4, false, true);
+  assert.deepEqual(repeated, positions);
+  assert.deepEqual(repeatedUvs, uvs);
+  const variantUvs = [];
+  appendAdvertSign([], variantUvs, corners, [0, 0, -.18], facilityAdvertStyle("restaurant"), 20);
+  assert.notEqual(variantUvs[0], uvs[0], "the same design can have different weathering");
+  for (let style = 0; style < 24; style++) {
+    const coords = [];
+    appendAdvertSign([], coords, corners, [0, 0, -.18], style, 0);
+    const width = Math.abs(coords[2] - coords[0]) * 1024;
+    const height = Math.abs(coords[5] - coords[1]) * 896;
+    assert(Math.abs(width / height - advertAspect(style)) < 1e-10, `style ${style} keeps atlas proportions`);
+  }
+});
+
 test("facility facades share the building fade and are disposed with streamed geometry", () => {
   const view = Object.assign(Object.create(Map3DView.prototype), {
     data: { driving: { widths: {} }, backdrop: [{ id: 7, kind: "building",
@@ -140,7 +178,9 @@ test("facility facades share the building fade and are disposed with streamed ge
   for (let i = 0; i < 10; i++) view.updateStreamedCity();
   const building = view.buildings.find(mesh => mesh.name === "building-block");
   const facade = view.buildings.find(mesh => mesh.name === "city-facilities");
+  const advert = view.buildings.find(mesh => mesh.name === "city-advertisements");
   assert(facade);
+  assert.equal(advert, undefined, "a mapped shop keeps its fascia without an extra advertisement");
   assert.equal(facade.userData.cityFadeRanges[0].feature, building.userData.cityFadeRanges[0].feature);
   let disposed = false;
   facade.geometry.addEventListener("dispose", () => { disposed = true; });
@@ -1415,7 +1455,7 @@ test("streamed roofs have curved transparent covers and pillars clear of the fly
   view.roofPostMaterial.dispose();
 });
 
-test("each shop sign is either wall-mounted or projecting, with a wall fallback", () => {
+test("each advertisement is either wall-mounted or projecting, with a wall fallback", () => {
   const view = Object.create(Map3DView.prototype);
   view.data = { driving: { widths: { primary: 9 } } };
   view.elevation = { buildings: [] };
@@ -1441,13 +1481,97 @@ test("each shop sign is either wall-mounted or projecting, with a wall fallback"
   const projecting = sign(10, 8);
   const wall = sign(13, 8);
   const restricted = sign(12, 6);
-  assert.equal(projecting.positions.length / 3, 12, "one double-sided projecting sign");
+  const touching = sign(12, 0);
+  assert.equal(projecting.positions.length / 3, 36, "one double-sided sign with four thickness faces");
   assert.notEqual(projecting.uvs[0], projecting.uvs[12], "reverse face remains readable");
-  assert.equal(wall.positions.length / 3, 6, "random wall placement produces one sign");
-  assert.equal(restricted.positions.length / 3, 6, "insufficient clearance falls back to one wall sign");
+  assert.equal(wall.positions.length / 3, 30, "wall sign includes four thickness faces");
+  assert.equal(restricted.positions.length / 3, 30, "insufficient clearance falls back to a thick wall sign");
+  const depths = touching.positions.filter((_, i) => i % 3 === 2);
+  assert(Math.max(...depths) - Math.min(...depths) > .17, "a wall on the road center still has thickness");
   assert.deepEqual(sign(10, 8), projecting, "placement remains stable across rebuilds");
   view.cityMaterial.dispose();
   view.advertMaterial.dispose();
+});
+
+test("unobstructed signs retain their design proportions and target a 7:3 projection mix", () => {
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    data: { driving: { widths: { primary: 9 } } }, elevation: { buildings: [] },
+    nodes: { a: [-1000, 0], b: [10000, 0] }, scene: new THREE.Scene(),
+    cityMaterial: new THREE.MeshBasicMaterial(), advertMaterial: new THREE.MeshBasicMaterial(),
+  });
+  const road = { a: "a", b: "b", kind: "primary", width: 9 };
+  view.groundMap = { roadIndex: { query: () => [road] } };
+  let projecting = 0, total = 0;
+  const sizes = new Set();
+  for (let i = 0; i < 300; i++) {
+    const left = i * 17, seed = Math.abs(Math.round((left + 7.5) * 13 + 24 * 7));
+    if (seed % 3) continue;
+    const footprint = { kind: "building", building: { height: 15, base: 0 },
+      points: [[left, 20], [left + 15, 20], [left + 15, 28], [left, 28]] };
+    const task = view.cityGeometry([footprint]);
+    let result;
+    do { result = task.next(); } while (!result.done);
+    const mesh = result.value.find(item => item.name === "city-advertisements");
+    const position = mesh.geometry.getAttribute("position");
+    const width = Math.max(...Array.from({ length: 6 }, (_, index) =>
+      Math.hypot(position.getX(index) - position.getX(0), position.getZ(index) - position.getZ(0))));
+    const heights = Array.from({ length: 6 }, (_, index) => position.getY(index));
+    const height = Math.max(...heights) - Math.min(...heights);
+    assert(Math.abs(width / height - advertAspect(advertStyle(seed))) < .001);
+    const expected = advertSize(advertStyle(seed), seed, position.count === 36 ? 6.4 : 8,
+      15 - .3 - (position.count === 36 ? 5.1 : 3.2));
+    assert(Math.abs(width - expected.width) < .001 && Math.abs(height - expected.height) < .001,
+      "rendered geometry uses the enlarged dimensions where space permits");
+    projecting += Number(position.count === 36);
+    total++;
+    sizes.add(height.toFixed(2));
+    for (const item of result.value) { view.scene.remove(item); item.geometry.dispose(); }
+  }
+  assert(projecting / total >= .62 && projecting / total <= .78, `${projecting}/${total} project`);
+  assert(sizes.size >= 3, "signs use different sizes");
+  view.cityMaterial.dispose(); view.advertMaterial.dispose();
+});
+
+test("larger advertisements preserve size variation, proportions and placement limits", () => {
+  for (const style of [0, 1, 3, 16]) {
+    const sizes = Array.from({ length: 100 }, (_, seed) => advertSize(style, seed, 100, 100));
+    const heights = [...new Set(sizes.map(size => size.height))].sort((a, b) => a - b);
+    assert.equal(heights.length, 3);
+    assert(Math.abs(heights[2] / heights[0] - 1.5) < 1e-10);
+    assert(Math.abs(heights[1] - (advertAspect(style) < .7 ? 5.6 : 3.3)) < 1e-10);
+    for (const size of sizes) assert(Math.abs(size.width / size.height - advertAspect(style)) < 1e-10);
+    const limited = advertSize(style, 0, 2, 1);
+    assert(limited.width <= 2 && limited.height <= 1);
+  }
+});
+
+test("larger advertisements remain clear of roads", () => {
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    data: { driving: { widths: { primary: 9 } } }, nodes: { a: [-1000, 0], b: [1000, 0] },
+    scene: new THREE.Scene(), cityMaterial: new THREE.MeshBasicMaterial(),
+    facilityMaterial: new THREE.MeshBasicMaterial(), advertMaterial: new THREE.MeshBasicMaterial(),
+  });
+  const road = { a: "a", b: "b", kind: "primary", width: 9 };
+  view.groundMap = { roadIndex: { query: () => [road] } };
+  const build = (left, z) => {
+    const task = view.cityGeometry([{ kind: "building", building: { height: 15, base: 0 },
+      points: [[left, z], [left + 8, z], [left + 8, z + 8], [left, z + 8]] }]);
+    let result;
+    do { result = task.next(); } while (!result.done);
+    const geometry = result.value.find(mesh => mesh.name === "city-advertisements")?.geometry;
+    const positions = geometry ? Array.from(geometry.getAttribute("position").array) : [];
+    for (const mesh of result.value) { view.scene.remove(mesh); mesh.geometry.dispose(); }
+    return positions;
+  };
+  const open = Array.from({ length: 20 }, (_, i) => build(i * 10, 8))
+    .find(positions => positions.length / 3 === 36);
+  assert(open, "at least one eligible sign projects");
+  assert(Math.min(...open.filter((_, i) => i % 3 === 2)) > 5,
+    "projecting signs stay outside the road with clearance");
+  const restricted = Array.from({ length: 20 }, (_, i) => build(i * 10, 5.2)).filter(positions => positions.length);
+  assert(restricted.length > 0);
+  assert(restricted.every(positions => positions.length / 3 === 30), "nearby road forces wall-mounted signs");
+  view.cityMaterial.dispose(); view.facilityMaterial.dispose(); view.advertMaterial.dispose();
 });
 
 test("OSM building types tint apartment, commercial, and industrial facades differently", () => {

@@ -64,7 +64,7 @@ test("Ferry Street does not render roadside rails over missing road surfaces", a
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled({ timeout: 100_000 });
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=pedestrian-network-1");
+    const { Map3DView } = await import("/map3d.mjs?v=advert-signs-3");
     const THREE = await import("/vendor/three/three.module.min.js");
     const render = Map3DView.prototype.render;
     const view = await new Promise((resolve, reject) => {
@@ -122,7 +122,7 @@ for (const fixture of [
   test(`the mapped ${fixture.name} renders below its overlapping flyovers`, async ({ page }) => {
     await page.goto("/");
     const result = await page.evaluate(async fixture => {
-      const { Map3DView } = await import("/map3d.mjs?v=pedestrian-network-1");
+      const { Map3DView } = await import("/map3d.mjs?v=advert-signs-3");
       const { surfacePose } = await import("/elevation.mjs?v=tunnel-clearance-1");
       const THREE = await import("/vendor/three/three.module.min.js");
       const { default: clipping } = await import("/vendor/polygon-clipping/polygon-clipping.mjs");
@@ -185,7 +185,7 @@ test("mapped facility facades stream into the actual 3D scene", async ({ page })
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled({ timeout: 100_000 });
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=pedestrian-network-1");
+    const { Map3DView } = await import("/map3d.mjs?v=advert-signs-3");
     const render = Map3DView.prototype.render;
     await new Promise(resolve => {
       Map3DView.prototype.render = function (...args) {
@@ -203,9 +203,15 @@ test("mapped facility facades stream into the actual 3D scene", async ({ page })
   { timeout: 30_000 }).toBe(true);
   const result = await page.evaluate(() => {
     const view = window.facilityView;
+    const adverts = view.buildings.filter(mesh => mesh.name === "city-advertisements");
+    const facilityFeatures = new Set(view.buildings.filter(mesh => mesh.name === "city-facilities")
+      .flatMap(mesh => mesh.userData.cityFadeRanges.map(range => range.feature)));
     const normalizeOverlaps = overlaps => [...overlaps].map(([shape, blockers]) =>
       [shape.id, blockers.map(({ footprint }) => footprint.id)]);
     return {
+      facilitySigns: adverts.flatMap(mesh => mesh.userData.cityFadeRanges)
+        .filter(range => facilityFeatures.has(range.feature)).length,
+      sharedAdvertAtlas: adverts.every(mesh => mesh.material.map === view.advertMaterial.map),
       workerMatchesMainThread: JSON.stringify(normalizeOverlaps(view.cityLayerOverlaps))
         === JSON.stringify(normalizeOverlaps(view.buildingLayerOverlaps(view.data.backdrop, shape => shape.building))),
       mappedBrands: view.data.backdrop.flatMap(shape => shape.facilities ?? [])
@@ -227,6 +233,8 @@ test("mapped facility facades stream into the actual 3D scene", async ({ page })
     };
   });
   expect(result.mappedBrands).toBeGreaterThan(0);
+  expect(result.facilitySigns).toBe(0);
+  expect(result.sharedAdvertAtlas).toBe(true);
   expect(result.workerMatchesMainThread).toBe(true);
   expect(result.ranges).toBe(true);
   expect(result.depthGeometry).toBe(true);
@@ -236,7 +244,7 @@ test("mapped facility facades stream into the actual 3D scene", async ({ page })
 test("loaded visual chunks immediately block rain and existing ground ripples", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=pedestrian-network-1");
+    const { Map3DView } = await import("/map3d.mjs?v=advert-signs-3");
     const canvas = document.body.appendChild(document.createElement("canvas"));
     const view = new Map3DView(canvas, {
       bounds: [-24, -18, 24, 18], nodes: { a: [-20, 0], b: [20, 0] },
@@ -298,7 +306,7 @@ test("loaded visual chunks immediately block rain and existing ground ripples", 
 test("starting a 3D shift waits for road markings to finish", async ({ page }) => {
   test.setTimeout(150_000);
   await page.addInitScript(() => { window.holdRoadMarkings = true; });
-  await page.route("**/map3d.mjs?v=pedestrian-network-1", async route => {
+  await page.route("**/map3d.mjs?v=advert-signs-3", async route => {
     const response = await route.fetch();
     const source = await response.text();
     const marker = "    if (this.roadBuildTask) {";
@@ -331,7 +339,7 @@ test("starting a 3D shift waits for road markings to finish", async ({ page }) =
 });
 
 test("road construction failure reports an error and permits 2D startup", async ({ page }) => {
-  await page.route("**/map3d.mjs?v=pedestrian-network-1", async route => {
+  await page.route("**/map3d.mjs?v=advert-signs-3", async route => {
     const response = await route.fetch();
     const source = await response.text();
     const marker = "        while (performance.now() < deadline && steps++ < (preparing ? 1024 : 48)) {";
@@ -356,7 +364,7 @@ test("map bootstrap streams nearby visuals while driving and 3D construction rem
   await expect(page.locator("#start")).toBeEnabled();
   await expect(page.locator("#map-3d")).toBeVisible();
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=pedestrian-network-1");
+    const { Map3DView } = await import("/map3d.mjs?v=advert-signs-3");
     const render = Map3DView.prototype.render;
     await new Promise(resolve => {
       Map3DView.prototype.render = function (...args) {

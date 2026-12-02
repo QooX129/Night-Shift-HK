@@ -15,6 +15,8 @@ import { project } from "./physics.mjs?v=tunnel-clearance-1";
 import { visualStream } from "./map-stream.mjs?v=facilities-1";
 import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
 import { facilityTexture, appendFacilityFacade } from "./facility-facades.mjs";
+import { advertTexture, advertStyle, advertSize, advertProjects, appendAdvertSign }
+  from "./advertisement-signs.mjs?v=advert-signs-3";
 
 const CHASE_PITCH = Math.atan2(.52, .9);
 const MIN_CHASE_PITCH = Math.PI / 10;
@@ -297,7 +299,7 @@ export class Map3DView {
       this.boundaryScene.add(this.overlays);
       this.overlayKey = null;
       this.buildMarkers();
-      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=pedestrian-network-1", import.meta.url), { type: "module" });
+      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=advert-signs-3", import.meta.url), { type: "module" });
       this.curbWorkerPending = Boolean(this.roadBuildTask);
       this.detailWorker.postMessage({ type: "init", map: this.data,
         edges: this.elevation ? this.groundMap.unique.filter(isSurfaceRoad)
@@ -322,7 +324,7 @@ export class Map3DView {
         this.canvas.dispatchEvent(new CustomEvent("renderererror", { detail: event.message }));
       };
       if (this.stream) {
-        this.cityWorker = new Worker(new URL("./map3d-worker.mjs?v=pedestrian-network-1", import.meta.url), { type: "module" });
+        this.cityWorker = new Worker(new URL("./map3d-worker.mjs?v=advert-signs-3", import.meta.url), { type: "module" });
         this.cityWorker.onmessage = ({ data }) => this.receiveCityOverlaps(data);
         this.cityWorker.onerror = event => {
           console.error("3D city worker failed", event.message);
@@ -2033,8 +2035,11 @@ export class Map3DView {
     };
     this.buildingFadeMaterials ??= new Map();
     const masked = material.clone();
+    const compile = material.onBeforeCompile;
+    const cacheKey = material.customProgramCacheKey();
     for (const [target, transparent] of [[masked, false], [faded, true]]) {
-      target.onBeforeCompile = shader => {
+      target.onBeforeCompile = (shader, renderer) => {
+        compile.call(target, shader, renderer);
         shader.vertexShader = shader.vertexShader
           .replace("#include <common>", "#include <common>\nattribute float buildingFade;\nvarying float vBuildingFade;")
           .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBuildingFade = buildingFade;");
@@ -2045,7 +2050,7 @@ export class Map3DView {
             ${transparent ? "diffuseColor.a *= mix(1.0, opacity, vBuildingFade) / opacity;" : ""}
             #include <opaque_fragment>`);
       };
-      target.customProgramCacheKey = () => `whole-building-fade-smooth-${transparent ? "faded" : "solid"}`;
+      target.customProgramCacheKey = () => `${cacheKey}-whole-building-fade-smooth-${transparent ? "faded" : "solid"}`;
     }
     faded.forceSinglePass = true;
     this.buildingFadeMaterials.set(material, { masked, faded });
@@ -2265,42 +2270,26 @@ export class Map3DView {
     this.fadedLandmarkMaterial.transparent = true;
     this.fadedLandmarkMaterial.opacity = .12;
     this.fadedLandmarkMaterial.depthWrite = false;
-    const adverts = document.createElement("canvas");
-    adverts.width = 1280; adverts.height = 256;
-    const poster = adverts.getContext("2d");
-    const designs = [
-      ["明亮眼鏡", "OPTICAL", "#efe9dc", "#a94e40"],
-      ["日常茶室", "TEA HOUSE", "#e7dfc4", "#58735d"],
-      ["生活百貨", "EVERYDAY GOODS", "#e7e2d7", "#476c78"],
-      ["街坊良品", "LOCAL FAVOURITES", "#eee1cf", "#a45f4d"],
-      ["朗豪坊", "LANGHAM PLACE", "#dce7e5", "#516d78"],
-    ];
-    designs.forEach(([title, subtitle, background, accent], index) => {
-      const x = index * 256;
-      poster.fillStyle = background; poster.fillRect(x, 0, 256, 256);
-      poster.fillStyle = accent; poster.fillRect(x, 0, 256, 14); poster.fillRect(x, 210, 256, 46);
-      poster.textAlign = "center"; poster.fillStyle = "#263b3b";
-      poster.font = "bold 34px sans-serif"; poster.fillText(title, x + 128, 59, 238);
-      poster.font = "bold 16px sans-serif"; poster.fillText(subtitle, x + 128, 84, 232);
-      poster.strokeStyle = accent; poster.lineWidth = 6;
-      if (index === 0) {
-        poster.strokeRect(x + 54, 118, 58, 38); poster.strokeRect(x + 144, 118, 58, 38);
-        poster.beginPath(); poster.moveTo(x + 112, 137); poster.lineTo(x + 144, 137); poster.stroke();
-      } else {
-        poster.fillStyle = accent; poster.fillRect(x + 100, 105, 56, 76);
-        poster.fillStyle = background; poster.fillRect(x + 112, 118, 32, 35);
-      }
-      poster.fillStyle = "#fffdf2"; poster.font = "bold 14px sans-serif";
-      poster.fillText(index === 4 ? "MONG KOK" : "旺角 · MONG KOK", x + 128, 239, 230);
-    });
-    const advertTexture = new THREE.CanvasTexture(adverts);
-    advertTexture.colorSpace = THREE.SRGBColorSpace;
-    advertTexture.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-    this.resources.push(advertTexture);
-    this.advertMaterial = new THREE.MeshBasicMaterial({ map: advertTexture });
+    const adverts = advertTexture();
+    adverts.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    this.resources.push(adverts);
+    this.advertMaterial = new THREE.MeshBasicMaterial({ map: adverts, alphaTest: .3 });
+    this.advertTime = { value: 0 };
+    this.advertMaterial.onBeforeCompile = shader => {
+      shader.uniforms.advertTime = this.advertTime;
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float advertTime;")
+        .replace("#include <map_fragment>", `#include <map_fragment>
+          if (vMapUv.y > 1.0 / 7.0) {
+            float phase = floor(vMapUv.x * 8.0) + floor((1.0 - vMapUv.y) * 7.0) * 8.0;
+            diffuseColor.rgb *= 0.91 + 0.09 * sin(advertTime * 1.6 + phase);
+          }`);
+    };
+    this.advertMaterial.customProgramCacheKey = () => "city-advert-animation";
     this.fadedAdvertMaterial = this.advertMaterial.clone();
     this.fadedAdvertMaterial.transparent = true;
     this.fadedAdvertMaterial.opacity = .12;
+    this.fadedAdvertMaterial.alphaTest = this.advertMaterial.alphaTest * this.fadedAdvertMaterial.opacity;
     this.fadedAdvertMaterial.depthWrite = false;
     const facilityMap = facilityTexture();
     facilityMap.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
@@ -2533,6 +2522,10 @@ export class Map3DView {
     try {
     const buildingMetadata = new Map((this.elevation?.buildings || []).map(b => [b.index, b]));
     const metadataFor = (footprint, index) => footprint.building ?? buildingMetadata.get(footprint.id ?? index);
+    const projectionLimit = (center, roads) => roads.reduce((limit, edge) => isSurfaceRoad(edge)
+      ? Math.min(limit, project(center, this.nodes[edge.a], this.nodes[edge.b]).distance
+        - roadWidth(this.data.driving, edge) / 2 - .68)
+      : limit, 6.48);
     layerOverlaps ??= this.buildingLayerOverlaps(footprints, metadataFor);
     const parks = (this.data.backdrop ?? footprints).filter(shape => shape.kind === "park" && Number(shape.layer) > 0);
     const parkBottoms = new Map();
@@ -2767,7 +2760,9 @@ export class Map3DView {
           const ground = this.elevation ? this.groundSurfaceHeight(x, y, nearby) : base;
           const bottom = Math.min(base, ground) + .1;
           const facadeHeight = Math.min(3.8, base + height - bottom - .2);
-          if (facadeHeight > 1) appendFacilityFacade(tile.facilities, tile.facilityUvs, facility, points, bottom, facadeHeight);
+          if (facadeHeight > 1) {
+            appendFacilityFacade(tile.facilities, tile.facilityUvs, facility, points, bottom, facadeHeight);
+          }
         }
       }
       const hasFacilityFacades = tile.facilities.length / 3 > tile.features.at(-1).facilityStart;
@@ -2786,44 +2781,40 @@ export class Map3DView {
           }
         }
         if (best) {
-          const index = metadata?.osm_way === 102411832 ? 4 : seed % 4;
-          const uvs = [[index / 5, 0], [(index + 1) / 5, 0], [(index + 1) / 5, 1], [index / 5, 1]];
-          const reverseUvs = [[(index + 1) / 5, 0], [index / 5, 0], [index / 5, 1], [(index + 1) / 5, 1]];
+          const style = advertStyle(seed, metadata?.osm_way === 102411832);
           const direction = Math.sign(-best.dy * (best.nearest.x - best.center.x)
-            + best.dx * (best.nearest.y - best.center.y));
+            + best.dx * (best.nearest.y - best.center.y))
+            || Math.sign(-best.dy * (best.center.x - cx) + best.dx * (best.center.y - cy)) || 1;
           let projected = false;
-          if (!landmark && seed % 2 === 0) {
+          if (!landmark && advertProjects(seed)) {
             const nx = -best.dy * direction, ny = best.dx * direction;
-            const depth = Math.min(3, best.distance - roadWidth(this.data.driving, best.edge) / 2 - .6);
-            const tip = { x: best.center.x + nx * depth, y: best.center.y + ny * depth };
-            const nearby = this.groundMap.roadIndex.query([tip.x - 20, tip.y - 20, tip.x + 20, tip.y + 20]);
-            if (direction && depth >= 1.2 && nearby.every(edge => !isSurfaceRoad(edge)
-                || project(tip, this.nodes[edge.a], this.nodes[edge.b]).distance
-                  > roadWidth(this.data.driving, edge) / 2 + .5)) {
-              const bottom = base + openingTop + 5.1;
-              const top = Math.min(bottom + 3.2, (metadata?.base ?? 0) + height - .3);
+            const nearby = this.groundMap.roadIndex.query([best.center.x - 20, best.center.y - 20,
+              best.center.x + 20, best.center.y + 20]);
+            const bottom = base + openingTop + 5.1;
+            const limit = projectionLimit(best.center, nearby);
+            const size = advertSize(style, seed, Math.max(0, limit - .08), base + height - .3 - bottom);
+            if (size.width >= .5 && size.height >= .4) {
+              const top = bottom + size.height;
               const corner = (distance, y) => [best.center.x + nx * distance, y, best.center.y + ny * distance];
-              const points = [corner(.08, bottom), corner(depth, bottom), corner(depth, top), corner(.08, top)];
-              for (const i of [0, 1, 2, 0, 2, 3]) {
-                tile.adverts.push(...points[i]); tile.advertUvs.push(...uvs[i]);
-              }
-              for (const i of [0, 2, 1, 0, 3, 2]) {
-                tile.adverts.push(...points[i]); tile.advertUvs.push(...reverseUvs[i]);
-              }
+              const corners = [corner(.08, bottom), corner(.08 + size.width, bottom),
+                corner(.08 + size.width, top), corner(.08, top)];
+              appendAdvertSign(tile.adverts, tile.advertUvs, corners,
+                [best.dx * direction * .18, 0, best.dy * direction * .18], style, seed, false, true);
               projected = true;
             }
           }
           if (!projected) {
-            const width = Math.min(metadata?.osm_way === 102411832 ? 8 : 3.5, best.length - .5);
-            const bottom = base + openingTop + 3.2, top = Math.min(bottom + 3.2, base + height - .3);
-            const offsetX = best.distance ? (best.nearest.x - best.center.x) / best.distance * .08 : 0;
-            const offsetY = best.distance ? (best.nearest.y - best.center.y) / best.distance * .08 : 0;
-            const corner = (side, y) => [best.center.x + offsetX + best.dx * width * side,
-              y, best.center.y + offsetY + best.dy * width * side];
-            const points = [corner(-.5, bottom), corner(.5, bottom), corner(.5, top), corner(-.5, top)];
-            for (const i of direction < 0 ? [0, 2, 1, 0, 3, 2] : [0, 1, 2, 0, 2, 3]) {
-              tile.adverts.push(...points[i]); tile.advertUvs.push(...(direction < 0 ? reverseUvs[i] : uvs[i]));
-            }
+            const bottom = base + openingTop + 3.2;
+            const size = advertSize(style, seed, Math.min(metadata?.osm_way === 102411832 ? 16 : 8, best.length - .5),
+              base + height - .3 - bottom);
+            const top = bottom + size.height;
+            const offsetX = -best.dy * direction * .08;
+            const offsetY = best.dx * direction * .08;
+            const corner = (side, y) => [best.center.x + offsetX + best.dx * size.width * side,
+              y, best.center.y + offsetY + best.dy * size.width * side];
+            const corners = [corner(-.5, bottom), corner(.5, bottom), corner(.5, top), corner(-.5, top)];
+            appendAdvertSign(tile.adverts, tile.advertUvs, corners,
+              [-offsetX * 2.25, 0, -offsetY * 2.25], style, seed, direction < 0);
           }
         }
       }
@@ -4151,6 +4142,7 @@ export class Map3DView {
   render(car, state, lang, approach, previewExit = null, preparing = false) {
     // Use the animation-frame time the taxi was stepped with; performance.now() jitters with prior work.
     const now = document.timeline?.currentTime ?? performance.now();
+    if (this.advertTime) this.advertTime.value = this.reducedMotion ? 0 : now / 1000;
     const dt = this.lastRender ? Math.min((now - this.lastRender) / 1000, 0.1) : 1;
     this.updateCameraHeading(car.heading, dt);
     const edge = this.edges.get(car.edge);

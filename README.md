@@ -294,6 +294,17 @@ non-replaced building facade are omitted. These are estimated visual
 associations, not surveyed storefront positions.
 Raised signs and window frames add shallow visual depth without changing
 building or driving collisions.
+Commercial façades keep their category or mapped-brand fascia without an extra
+advertisement above the shop. Other mapped services are not assigned invented
+businesses. Elsewhere, fictional signs use varied designs and weathered,
+chipped edges. Signs share a
+texture atlas and streamed batches; they retain each design's proportions and
+use three size variants with a 1.5× largest-to-smallest ratio before fitting to
+available space. Around 70% are selected to project from buildings, falling back
+to wall mounting where height or road clearance is insufficient. Their subtle
+lighting animation stops when reduced motion is enabled. The source package
+does not provide individual shop names, so generic mapped businesses retain
+category labels.
 The renderer also skips attachments on buildings with elevated floors, road
 openings, unsuitable heights, or platform/podium geometry, so the attached
 counts below are not a guarantee that every facade is displayed.

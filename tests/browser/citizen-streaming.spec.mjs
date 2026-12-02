@@ -40,7 +40,7 @@ test("2D citizens fade before the preload boundary without hiding the phone cust
 test("3D does not create models for preloaded citizens beyond the fog", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=pedestrian-network-1");
+    const { Map3DView } = await import("/map3d.mjs?v=advert-signs-3");
     const THREE = await import("/vendor/three/three.module.min.js");
     const scene = new THREE.Scene();
     scene.fog = new THREE.Fog("#101a21", 65, 210);

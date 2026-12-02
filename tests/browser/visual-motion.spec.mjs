@@ -1,5 +1,76 @@
 import { test, expect } from "@playwright/test";
 
+test("advertisement atlas renders chipped signs and shared animation through building fades", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { Map3DView } = await import("/map3d.mjs?v=advert-signs-3");
+    const { appendAdvertSign } = await import("/advertisement-signs.mjs?v=advert-signs-3");
+    const THREE = await import("/vendor/three/three.module.min.js");
+    const renderer = new THREE.WebGLRenderer();
+    renderer.setSize(128, 128);
+    const view = Object.assign(Object.create(Map3DView.prototype), {
+      renderer, scene: new THREE.Scene(), sceneSize: new THREE.Vector2(128, 128),
+      resources: [], data: { backdrop: [] }, stream: {}, refreshRainFootprints() {},
+    });
+    view.buildCity();
+    const atlas = view.advertMaterial.map.image;
+    const alpha = atlas.getContext("2d").getImageData(0, 0, 128, 128).data;
+    let chipped = 0, painted = 0;
+    for (let i = 3; i < alpha.length; i += 4) {
+      if (alpha[i] === 0) chipped++;
+      if (alpha[i] === 255) painted++;
+    }
+    const positions = [], uvs = [];
+    appendAdvertSign(positions, uvs, [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]],
+      [0, 0, -.18], 0, 0);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geometry.setAttribute("buildingFade", new THREE.Float32BufferAttribute(
+      new Float32Array(positions.length / 3), 1));
+    const mesh = new THREE.Mesh(geometry, view.advertMaterial);
+    view.scene.add(mesh);
+    const camera = new THREE.OrthographicCamera(-1.3, 1.3, 1.3, -1.3, .1, 20);
+    camera.position.z = 5;
+    const target = new THREE.WebGLRenderTarget(128, 128);
+    renderer.setRenderTarget(target);
+    const sample = material => {
+      mesh.material = material;
+      renderer.render(view.scene, camera);
+      const pixels = new Uint8Array(128 * 128 * 4);
+      renderer.readRenderTargetPixels(target, 0, 0, 128, 128, pixels);
+      return pixels;
+    };
+    view.advertTime.value = 0;
+    const first = sample(view.advertMaterial);
+    view.advertTime.value = 1;
+    const second = sample(view.advertMaterial);
+    const fades = view.buildingFadeMaterials.get(view.advertMaterial);
+    const masked = sample(fades.masked);
+    geometry.getAttribute("buildingFade").array.fill(.5);
+    geometry.getAttribute("buildingFade").needsUpdate = true;
+    const faded = sample(fades.faded);
+    const changed = first.some((value, i) => value !== second[i]);
+    const visible = first.some((value, i) => i % 4 !== 3 && value > 0);
+    const maskedVisible = masked.some((value, i) => i % 4 !== 3 && value > 0);
+    const fadedVisible = faded.some((value, i) => i % 4 !== 3 && value > 0);
+    geometry.dispose(); target.dispose();
+    for (const resource of view.resources) resource.dispose();
+    renderer.dispose(); renderer.forceContextLoss();
+    return { chipped, painted, changed, visible, maskedVisible, fadedVisible };
+  });
+  expect(result.chipped).toBeGreaterThan(0);
+  expect(result.painted).toBeGreaterThan(0);
+  expect(result.visible).toBe(true);
+  expect(result.changed).toBe(true);
+  expect(errors).toEqual([]);
+  expect(result.maskedVisible).toBe(true);
+  expect(result.fadedVisible).toBe(true);
+});
+
 test("3D chase camera follows the taxi evenly when render start time jitters", async ({ page }) => {
   test.setTimeout(90000);
   await page.addInitScript(() => localStorage.setItem("night-shift-hk.settings.v1", JSON.stringify({
@@ -10,7 +81,7 @@ test("3D chase camera follows the taxi evenly when render start time jitters", a
   await page.locator("#start").click();
   await expect(page.locator("#map-3d")).toBeVisible({ timeout: 30000 });
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=pedestrian-network-1");
+    const { Map3DView } = await import("/map3d.mjs?v=advert-signs-3");
     const render = Map3DView.prototype.render;
     let frame = 0;
     window.cameraSamples = [];
