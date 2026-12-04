@@ -23,7 +23,7 @@ test("handbrake slide trails pass server movement validation", async ({ page }) 
       for (let frame = 0; frame < 18; frame++) {
         const tap = batch === 5 && frame === 0;
         stepCar(car, { gas: batch < 5, handbrake: tap, right: tap }, 1 / 60, {
-          roads, closed: new Set(state.closed), fuel: state.fuel, traffic: state.traffic[roads.edges.get(car.edge).way] || 1,
+          roads, closed: new Set(state.closed), fuel: state.fuel,
         });
         if (!tap && Math.abs(car.slip) > .02) slips++;
         trail.push({ x: car.x, y: car.y, heading: car.heading });

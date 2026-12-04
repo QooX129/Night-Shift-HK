@@ -1,0 +1,6367 @@
+{
+  "attribution": "© Hong Kong SAR Government, Transport Department, DATA.GOV.HK and CSDI. Government data; not relicensed as MIT or ODbL. Review source reuse terms.",
+  "bounds": [
+    -875.36,
+    -1113.2,
+    875.36,
+    1113.2
+  ],
+  "coordinate_system": "local metres; x east, y south; 111320m/degree",
+  "district_sha256": "9b326fdea92c88d392649f3408dc9725e2f7a5ecb11e83b418ab430442e76228",
+  "manifest_sha256": "b08b0900ef9099304388b69b56ff87dd05c7acc92f6b954f268f8717971fed3f",
+  "origin": [
+    22.314,
+    114.1695
+  ],
+  "red_minibuses": "ambient-only",
+  "route_scope": {
+    "district_route_count": 698,
+    "excluded_routes": [
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000007
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000008
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000009
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000010
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000013
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000013
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000015
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000016
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000035
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000044
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000045
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000046
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000048
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000052
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000054
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000055
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000059
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000059
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000061
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000074
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000075
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000094
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000099
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000142
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000192
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000192
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000199
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000199
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000204
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000205
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000217
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000220
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000223
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000223
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000225
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000228
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000229
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000231
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000231
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000236
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000236
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000243
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000243
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000246
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000249
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000256
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000256
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000261
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000261
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000262
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000262
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000265
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000265
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000271
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000283
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000289
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000290
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000290
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000293
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000300
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000312
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000312
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000313
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000313
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000316
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000316
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000325
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000329
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000330
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000331
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000332
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000333
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000334
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000334
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000335
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000337
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000344
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000353
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000360
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000360
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000368
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000368
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000372
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000386
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000403
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000403
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000405
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000405
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000406
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000406
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000412
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000412
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000437
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000439
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000441
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000441
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000454
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000454
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000461
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000467
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000467
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000473
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000473
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000492
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000513
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000514
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000522
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000522
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000523
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000527
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000529
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000529
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000532
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000542
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000587
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000592
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000612
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000612
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000619
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000621
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000622
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000623
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000626
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000632
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000632
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000633
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000633
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000640
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000641
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000647
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000655
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000655
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000663
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000663
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000664
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000665
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000666
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000668
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000669
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000671
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000687
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000687
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000688
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000690
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000701
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000705
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000706
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000706
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000707
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000710
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000710
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000718
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000730
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000731
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1000731
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1000739
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1001
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1002
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1006
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1006
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1008
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1008
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1015
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1015
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1016
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1017
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1019
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1019
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1024
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1024
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1032
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1032
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1033
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1034
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1034
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1036
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1037
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1037
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1038
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1038
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1040
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1044
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1044
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1046
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1047
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1047
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1050
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1051
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1051
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1053
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1053
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1054
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1054
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1056
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1056
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1057
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1057
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1061
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1061
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1064
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1066
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1068
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1071
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1073
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1073
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1078
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1079
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1079
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1081
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1089
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1092
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1093
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1096
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1096
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1098
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1101
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1101
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1103
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1108
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1108
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1113
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1113
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1115
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1115
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1120
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1122
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1122
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1123
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1123
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1149
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1149
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1158
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1158
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1165
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1165
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1169
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1169
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1174
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1176
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1176
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1178
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1178
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1180
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1180
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1184
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1184
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1187
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1187
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1191
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1191
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1193
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1193
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1194
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1195
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1203
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1203
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1210
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1210
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1213
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1214
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1214
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1220
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1224
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1224
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1228
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1228
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1229
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1229
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1239
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1239
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1245
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1245
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1249
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1249
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1253
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1253
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1262
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1262
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1269
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1269
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1277
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1277
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1280
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1280
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1288
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1288
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1295
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1295
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1297
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1297
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1299
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1299
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1300
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1300
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1310
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1310
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1324
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1324
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1326
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1326
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1334
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1334
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1336
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1336
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1370
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1370
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1371
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1371
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1392
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1392
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1393
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1393
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1394
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1394
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1396
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1396
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1397
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1400
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1401
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1403
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1403
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1407
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1408
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1408
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1410
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1412
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1413
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1414
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1415
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1418
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1418
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1419
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1419
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1420
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1421
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1421
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1423
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1431
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1431
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1432
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1432
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1433
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1433
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1434
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1434
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1435
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1435
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1437
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1437
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1441
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1441
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1443
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1443
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1444
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1444
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1484
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1484
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1499
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1499
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1505
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1505
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1506
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1513
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1513
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1514
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1515
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1569
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1595
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1655
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1656
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1657
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1658
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1659
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1660
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1661
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1663
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1665
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1665
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1667
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1667
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1671
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1672
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1673
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1673
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1674
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1675
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1675
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1676
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1676
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1677
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1682
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1682
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1688
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1688
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1689
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1689
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1695
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1695
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1696
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1696
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1697
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1697
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1710
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1711
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1745
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1745
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1747
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1747
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1790
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1791
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1795
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1796
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1799
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1800
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1801
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1802
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1802
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1805
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1805
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1806
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1807
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1807
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1808
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1818
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1861
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1892
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1892
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1897
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1951
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1991
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1991
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1992
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 1992
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8009
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8012
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8012
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8064
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8071
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8073
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8091
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8094
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8097
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8100
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8101
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8104
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8115
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8124
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8126
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8127
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8131
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8131
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8150
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8161
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8177
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8191
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8198
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8199
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8199
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8203
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8203
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8221
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8229
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8229
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8239
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8239
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8240
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8242
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8243
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8243
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8247
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8248
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8249
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8250
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8250
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8264
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8264
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8266
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8273
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8274
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8277
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8279
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8281
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8291
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8292
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8307
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8308
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8309
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8309
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8311
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8311
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8312
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8312
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8318
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8332
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8332
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8346
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8352
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8357
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8358
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8358
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8364
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8365
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8365
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8367
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8376
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8376
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8379
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8380
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8393
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8400
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8402
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8404
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8413
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8413
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8414
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8415
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8427
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8427
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8428
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8448
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8448
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8449
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8449
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8470
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8470
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8475
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8476
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8477
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8477
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8482
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8505
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8505
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8510
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8511
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8512
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8512
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8513
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8521
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8522
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8522
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8523
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8525
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8525
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8535
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8538
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8545
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8546
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8548
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8554
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8559
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8576
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8576
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8578
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8579
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8591
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8600
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8600
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8606
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8614
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8615
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8617
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8618
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8619
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8626
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8626
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8637
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8642
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8642
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8643
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8666
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8666
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8667
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8669
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8669
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8670
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8685
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8686
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8687
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8688
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8691
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8704
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8705
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8710
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8715
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8721
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8727
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8730
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8736
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8743
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8750
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8755
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8756
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8756
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8762
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8781
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8784
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8792
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8793
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8798
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8800
+      },
+      {
+        "direction": 2,
+        "mode": "bus",
+        "route_id": 8800
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8801
+      },
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 8802
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2000976
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2000978
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2000981
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2000982
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2000983
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2000985
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2000986
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2000996
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2000996
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2000998
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2000998
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2001000
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2001001
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2001002
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2001003
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2001003
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2001161
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2001161
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2001557
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2002329
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2002329
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2002331
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2002331
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2002333
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2002333
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2002335
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2002336
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2002815
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2002815
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2002849
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2002850
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2003108
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2003339
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2003438
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2003471
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2003537
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2003538
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2003570
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2003681
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2003681
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2003683
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2003683
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2004033
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2004033
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2004084
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2004084
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2004395
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2004463
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2004463
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2004725
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2004762
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2004762
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2006276
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2006276
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2006283
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2006309
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2006309
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2006312
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2006312
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2006314
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2006315
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2006315
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2006317
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2006318
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2006318
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2006677
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2007233
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2007233
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2007234
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2007433
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2007433
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2008226
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2008226
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2008786
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2008786
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2008850
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2008850
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2008851
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2008851
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2008852
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2008852
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2008883
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2008883
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2009116
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2009642
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2010277
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2010277
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2010278
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2010698
+      },
+      {
+        "direction": 2,
+        "mode": "gmb",
+        "route_id": 2010698
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2010731
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2010764
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2011424
+      }
+    ],
+    "included_route_count": 2,
+    "kind": "explicit",
+    "selected_routes": [
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 1001
+      },
+      {
+        "direction": 1,
+        "mode": "gmb",
+        "route_id": 2000977
+      }
+    ]
+  },
+  "routes": [
+    {
+      "direction": 1,
+      "district_sections": [
+        {
+          "end_m": 7447.708882932462,
+          "start_m": 5148.273134661797
+        }
+      ],
+      "geometry_reversed": true,
+      "mode": "bus",
+      "path": [
+        [
+          2362.634484,
+          -3509.141026
+        ],
+        [
+          2376.531014,
+          -3509.742742
+        ],
+        [
+          2382.828993,
+          -3505.720948
+        ],
+        [
+          2391.725865,
+          -3497.476691
+        ],
+        [
+          2395.32462,
+          -3494.359933
+        ],
+        [
+          2410.41888,
+          -3476.56482
+        ],
+        [
+          2402.919857,
+          -3467.618608
+        ],
+        [
+          2334.03743,
+          -3466.419469
+        ],
+        [
+          2244.960204,
+          -3465.221986
+        ],
+        [
+          2240.36172,
+          -3468.740919
+        ],
+        [
+          2231.463986,
+          -3468.540716
+        ],
+        [
+          2224.265826,
+          -3468.440874
+        ],
+        [
+          2221.166225,
+          -3464.218982
+        ],
+        [
+          2111.994135,
+          -3462.419458
+        ],
+        [
+          2008.620586,
+          -3460.71922
+        ],
+        [
+          1983.526971,
+          -3459.816483
+        ],
+        [
+          1972.729664,
+          -3458.711528
+        ],
+        [
+          1958.833048,
+          -3456.199412
+        ],
+        [
+          1892.449181,
+          -3442.934716
+        ],
+        [
+          1878.952763,
+          -3444.242572
+        ],
+        [
+          1872.854245,
+          -3442.936148
+        ],
+        [
+          1871.753054,
+          -3422.327934
+        ],
+        [
+          1872.550385,
+          -3387.947209
+        ],
+        [
+          1873.848336,
+          -3364.121915
+        ],
+        [
+          1873.948151,
+          -3361.910286
+        ],
+        [
+          1876.846028,
+          -3343.010761
+        ],
+        [
+          1881.143954,
+          -3330.042301
+        ],
+        [
+          1889.140609,
+          -3313.253493
+        ],
+        [
+          1901.936073,
+          -3297.97225
+        ],
+        [
+          1910.633238,
+          -3291.135678
+        ],
+        [
+          1919.930249,
+          -3284.500113
+        ],
+        [
+          1928.627618,
+          -3280.578851
+        ],
+        [
+          1936.525274,
+          -3277.662929
+        ],
+        [
+          1942.323546,
+          -3275.450862
+        ],
+        [
+          1956.219534,
+          -3271.931297
+        ],
+        [
+          1968.916223,
+          -3273.337699
+        ],
+        [
+          2009.605063,
+          -3270.821239
+        ],
+        [
+          2027.000285,
+          -3269.714004
+        ],
+        [
+          2028.3,
+          -3270.518123
+        ],
+        [
+          2029.199807,
+          -3271.121218
+        ],
+        [
+          2031.799197,
+          -3272.226815
+        ],
+        [
+          2034.598467,
+          -3272.528168
+        ],
+        [
+          2036.597912,
+          -3272.326945
+        ],
+        [
+          2039.3971,
+          -3271.623015
+        ],
+        [
+          2041.296473,
+          -3270.215461
+        ],
+        [
+          2042.695988,
+          -3268.908476
+        ],
+        [
+          2043.895531,
+          -3267.299924
+        ],
+        [
+          2045.09505,
+          -3265.389786
+        ],
+        [
+          2045.994574,
+          -3262.574919
+        ],
+        [
+          2046.29431,
+          -3260.363272
+        ],
+        [
+          2045.594142,
+          -3256.040614
+        ],
+        [
+          2048.093033,
+          -3250.812935
+        ],
+        [
+          2049.6923,
+          -3247.193782
+        ],
+        [
+          2052.291211,
+          -3242.569263
+        ],
+        [
+          2057.489373,
+          -3237.441883
+        ],
+        [
+          2065.186336,
+          -3226.182064
+        ],
+        [
+          2069.784246,
+          -3216.229372
+        ],
+        [
+          2071.383317,
+          -3210.398595
+        ],
+        [
+          2072.282528,
+          -3203.964708
+        ],
+        [
+          2072.881719,
+          -3196.324507
+        ],
+        [
+          2072.2805,
+          -3179.938448
+        ],
+        [
+          2071.179972,
+          -3170.086769
+        ],
+        [
+          2070.17952,
+          -3161.441421
+        ],
+        [
+          2069.479248,
+          -3155.912425
+        ],
+        [
+          2069.279184,
+          -3154.505046
+        ],
+        [
+          2067.678621,
+          -3142.542315
+        ],
+        [
+          2065.37785,
+          -3125.754285
+        ],
+        [
+          2057.675231,
+          -3068.654863
+        ],
+        [
+          2051.673125,
+          -3022.91499
+        ],
+        [
+          2049.171563,
+          -2995.470971
+        ],
+        [
+          2051.870278,
+          -2989.338518
+        ],
+        [
+          2050.769051,
+          -2970.740873
+        ],
+        [
+          2045.270206,
+          -2965.513861
+        ],
+        [
+          2044.769703,
+          -2957.672694
+        ],
+        [
+          2044.76962,
+          -2956.667411
+        ],
+        [
+          2044.769113,
+          -2950.535184
+        ],
+        [
+          2050.267018,
+          -2944.503024
+        ],
+        [
+          2048.76612,
+          -2928.41862
+        ],
+        [
+          2047.164872,
+          -2907.70992
+        ],
+        [
+          2045.561642,
+          -2862.97495
+        ],
+        [
+          2044.559554,
+          -2834.123404
+        ],
+        [
+          2044.057702,
+          -2809.896119
+        ],
+        [
+          2043.856259,
+          -2791.700507
+        ],
+        [
+          2045.753935,
+          -2770.48887
+        ],
+        [
+          2048.152079,
+          -2756.816816
+        ],
+        [
+          2051.549824,
+          -2742.038865
+        ],
+        [
+          2055.447552,
+          -2728.969853
+        ],
+        [
+          2058.245996,
+          -2720.525237
+        ],
+        [
+          2063.043497,
+          -2708.159845
+        ],
+        [
+          2070.939703,
+          -2691.773054
+        ],
+        [
+          2080.53525,
+          -2673.978716
+        ],
+        [
+          2092.530128,
+          -2657.289976
+        ],
+        [
+          2099.427245,
+          -2648.54341
+        ],
+        [
+          2103.925349,
+          -2642.712374
+        ],
+        [
+          2114.221276,
+          -2632.558107
+        ],
+        [
+          2133.113912,
+          -2615.567141
+        ],
+        [
+          2142.210435,
+          -2608.328285
+        ],
+        [
+          2143.309511,
+          -2601.793843
+        ],
+        [
+          2149.207256,
+          -2597.169007
+        ],
+        [
+          2159.003695,
+          -2591.63906
+        ],
+        [
+          2166.001568,
+          -2592.34212
+        ],
+        [
+          2190.792496,
+          -2578.064808
+        ],
+        [
+          2208.686056,
+          -2569.216638
+        ],
+        [
+          2233.077548,
+          -2560.367827
+        ],
+        [
+          2248.87213,
+          -2555.742002
+        ],
+        [
+          2262.667518,
+          -2553.026395
+        ],
+        [
+          2297.355948,
+          -2546.689682
+        ],
+        [
+          2301.153921,
+          -2538.345448
+        ],
+        [
+          2304.852561,
+          -2536.435039
+        ],
+        [
+          2293.153877,
+          -2512.208873
+        ],
+        [
+          2287.154502,
+          -2499.140782
+        ],
+        [
+          2270.555472,
+          -2454.608354
+        ],
+        [
+          2249.65465,
+          -2375.796146
+        ],
+        [
+          2247.954619,
+          -2369.664079
+        ],
+        [
+          2229.053608,
+          -2293.46538
+        ],
+        [
+          2213.353149,
+          -2232.747723
+        ],
+        [
+          2211.153072,
+          -2224.00196
+        ],
+        [
+          2209.353069,
+          -2217.467784
+        ],
+        [
+          2210.052112,
+          -2209.727032
+        ],
+        [
+          2207.152071,
+          -2198.769709
+        ],
+        [
+          2201.652413,
+          -2182.384096
+        ],
+        [
+          2195.1533,
+          -2168.109671
+        ],
+        [
+          2189.155045,
+          -2164.89332
+        ],
+        [
+          2186.755428,
+          -2160.168708
+        ],
+        [
+          2186.255488,
+          -2158.962414
+        ],
+        [
+          2182.856122,
+          -2153.23261
+        ],
+        [
+          2182.555563,
+          -2145.994592
+        ],
+        [
+          2171.058505,
+          -2135.138583
+        ],
+        [
+          2151.463754,
+          -2118.854766
+        ],
+        [
+          2128.270027,
+          -2099.65592
+        ],
+        [
+          2106.275969,
+          -2080.758519
+        ],
+        [
+          2098.678137,
+          -2075.431177
+        ],
+        [
+          2086.781637,
+          -2068.194162
+        ],
+        [
+          2070.386742,
+          -2061.359635
+        ],
+        [
+          2055.791413,
+          -2056.636036
+        ],
+        [
+          2028.500194,
+          -2048.093396
+        ],
+        [
+          2005.207796,
+          -2041.862537
+        ],
+        [
+          1985.614358,
+          -2038.546674
+        ],
+        [
+          1971.919067,
+          -2037.743532
+        ],
+        [
+          1957.923976,
+          -2038.146742
+        ],
+        [
+          1936.331675,
+          -2040.460563
+        ],
+        [
+          1920.437354,
+          -2042.37181
+        ],
+        [
+          1831.169164,
+          -2052.933774
+        ],
+        [
+          1827.170857,
+          -2057.357302
+        ],
+        [
+          1818.973765,
+          -2058.262625
+        ],
+        [
+          1818.273358,
+          -2048.712474
+        ],
+        [
+          1821.771887,
+          -2044.992681
+        ],
+        [
+          1819.671267,
+          -2025.188728
+        ],
+        [
+          1817.169521,
+          -1986.686515
+        ],
+        [
+          1814.170351,
+          -1983.369283
+        ],
+        [
+          1814.2699,
+          -1977.237042
+        ],
+        [
+          1814.069425,
+          -1969.194782
+        ],
+        [
+          1817.667779,
+          -1963.665472
+        ],
+        [
+          1812.663239,
+          -1870.576488
+        ],
+        [
+          1808.96429,
+          -1866.455075
+        ],
+        [
+          1809.263639,
+          -1858.41278
+        ],
+        [
+          1809.363209,
+          -1852.582124
+        ],
+        [
+          1812.162037,
+          -1850.16925
+        ],
+        [
+          1810.6599,
+          -1810.561147
+        ],
+        [
+          1805.652855,
+          -1678.869219
+        ],
+        [
+          1801.654151,
+          -1676.054694
+        ],
+        [
+          1801.553757,
+          -1669.620879
+        ],
+        [
+          1798.747355,
+          -1558.235531
+        ],
+        [
+          1796.842864,
+          -1480.125034
+        ],
+        [
+          1796.842811,
+          -1479.320806
+        ],
+        [
+          1790.645125,
+          -1478.315939
+        ],
+        [
+          1789.045454,
+          -1473.993321
+        ],
+        [
+          1786.346021,
+          -1466.85598
+        ],
+        [
+          1727.668026,
+          -1457.41011
+        ],
+        [
+          1680.285805,
+          -1449.069157
+        ],
+        [
+          1635.902566,
+          -1442.336344
+        ],
+        [
+          1627.506054,
+          -1446.659546
+        ],
+        [
+          1620.508679,
+          -1445.252541
+        ],
+        [
+          1613.911151,
+          -1443.84551
+        ],
+        [
+          1610.012361,
+          -1438.417189
+        ],
+        [
+          1523.744785,
+          -1419.120255
+        ],
+        [
+          1412.087282,
+          -1399.220769
+        ],
+        [
+          1404.89003,
+          -1397.914203
+        ],
+        [
+          1385.197611,
+          -1395.703393
+        ],
+        [
+          1294.032508,
+          -1377.712244
+        ],
+        [
+          1287.835139,
+          -1383.844697
+        ],
+        [
+          1282.337251,
+          -1382.839601
+        ],
+        [
+          1279.738252,
+          -1382.437576
+        ],
+        [
+          1274.939871,
+          -1374.797573
+        ],
+        [
+          1135.993522,
+          -1347.357347
+        ],
+        [
+          1108.804078,
+          -1342.029984
+        ],
+        [
+          1105.705283,
+          -1341.426884
+        ],
+        [
+          1091.010998,
+          -1338.612413
+        ],
+        [
+          1068.819636,
+          -1334.189626
+        ],
+        [
+          1040.830553,
+          -1328.862159
+        ],
+        [
+          1011.541995,
+          -1323.132549
+        ],
+        [
+          985.95201,
+          -1318.106528
+        ],
+        [
+          945.867734,
+          -1310.567438
+        ],
+        [
+          939.770132,
+          -1309.662756
+        ],
+        [
+          935.071978,
+          -1308.758055
+        ],
+        [
+          923.976337,
+          -1306.345496
+        ],
+        [
+          923.07669,
+          -1306.144449
+        ],
+        [
+          917.978696,
+          -1305.239747
+        ],
+        [
+          917.478893,
+          -1305.139224
+        ],
+        [
+          915.279758,
+          -1304.737133
+        ],
+        [
+          908.782314,
+          -1303.430329
+        ],
+        [
+          848.206224,
+          -1295.187476
+        ],
+        [
+          763.639707,
+          -1278.902138
+        ],
+        [
+          570.116995,
+          -1241.403903
+        ],
+        [
+          562.420087,
+          -1239.99641
+        ],
+        [
+          543.027892,
+          -1235.874487
+        ],
+        [
+          537.330111,
+          -1240.096605
+        ],
+        [
+          519.037471,
+          -1236.778896
+        ],
+        [
+          511.940417,
+          -1229.74179
+        ],
+        [
+          385.591576,
+          -1204.808216
+        ],
+        [
+          352.405075,
+          -1198.47409
+        ],
+        [
+          271.038284,
+          -1182.990364
+        ],
+        [
+          266.140366,
+          -1179.572241
+        ],
+        [
+          259.343159,
+          -1177.963568
+        ],
+        [
+          122.299429,
+          -1154.133305
+        ],
+        [
+          103.807079,
+          -1150.312453
+        ],
+        [
+          49.129723,
+          -1139.654028
+        ],
+        [
+          36.534943,
+          -1137.341292
+        ],
+        [
+          19.242118,
+          -1134.123565
+        ],
+        [
+          5.747727,
+          -1131.509175
+        ],
+        [
+          -47.130259,
+          -1121.453668
+        ],
+        [
+          -71.420135,
+          -1117.029132
+        ],
+        [
+          -90.712078,
+          -1113.409062
+        ],
+        [
+          -112.402872,
+          -1106.873505
+        ],
+        [
+          -112.00289,
+          -1104.259786
+        ],
+        [
+          -105.405124,
+          -1095.916288
+        ],
+        [
+          -104.805264,
+          -1094.006279
+        ],
+        [
+          -100.105953,
+          -1071.488151
+        ],
+        [
+          -90.107516,
+          -1024.541879
+        ],
+        [
+          -84.008093,
+          -988.35194
+        ],
+        [
+          -77.00877,
+          -946.431919
+        ],
+        [
+          -66.91035,
+          -896.168189
+        ],
+        [
+          -45.213368,
+          -776.540354
+        ],
+        [
+          -48.211812,
+          -771.312713
+        ],
+        [
+          -46.112183,
+          -760.95838
+        ],
+        [
+          -44.712399,
+          -753.418811
+        ],
+        [
+          -37.914741,
+          -741.858377
+        ],
+        [
+          -28.116731,
+          -697.224195
+        ],
+        [
+          -10.019973,
+          -602.929302
+        ],
+        [
+          -14.117738,
+          -594.183112
+        ],
+        [
+          -13.417873,
+          -590.664646
+        ],
+        [
+          -12.717989,
+          -586.744067
+        ],
+        [
+          -6.120617,
+          -580.913736
+        ],
+        [
+          -3.52117,
+          -568.649377
+        ],
+        [
+          18.274522,
+          -455.455243
+        ],
+        [
+          30.272021,
+          -393.027552
+        ],
+        [
+          62.264986,
+          -224.241485
+        ],
+        [
+          74.362159,
+          -160.104761
+        ],
+        [
+          68.465096,
+          -156.183884
+        ],
+        [
+          69.8647,
+          -150.252757
+        ],
+        [
+          70.864442,
+          -145.427427
+        ],
+        [
+          77.761342,
+          -142.210815
+        ],
+        [
+          89.558543,
+          -77.772475
+        ],
+        [
+          86.660514,
+          -63.798869
+        ],
+        [
+          87.260354,
+          -60.883565
+        ],
+        [
+          87.960185,
+          -57.063507
+        ],
+        [
+          95.157061,
+          -50.026811
+        ],
+        [
+          104.554774,
+          2.448741
+        ],
+        [
+          122.250081,
+          95.93965
+        ],
+        [
+          117.352834,
+          105.188487
+        ],
+        [
+          118.752445,
+          112.325964
+        ],
+        [
+          120.052128,
+          120.066617
+        ],
+        [
+          127.548806,
+          128.209132
+        ],
+        [
+          145.843922,
+          231.551867
+        ],
+        [
+          153.041908,
+          271.561996
+        ],
+        [
+          159.44007,
+          306.646256
+        ],
+        [
+          160.139855,
+          310.164733
+        ],
+        [
+          166.038132,
+          342.534742
+        ],
+        [
+          176.135171,
+          399.13201
+        ],
+        [
+          177.035189,
+          411.899119
+        ],
+        [
+          180.334756,
+          445.475579
+        ],
+        [
+          178.935988,
+          459.650177
+        ],
+        [
+          180.036069,
+          477.041601
+        ],
+        [
+          186.535152,
+          542.887659
+        ],
+        [
+          187.335022,
+          550.62834
+        ],
+        [
+          187.435026,
+          552.136267
+        ],
+        [
+          192.03455,
+          604.612084
+        ],
+        [
+          187.237358,
+          613.559315
+        ],
+        [
+          188.037305,
+          623.511628
+        ],
+        [
+          188.637201,
+          629.241742
+        ],
+        [
+          194.634264,
+          634.167431
+        ],
+        [
+          199.433639,
+          686.743777
+        ],
+        [
+          201.033361,
+          702.526728
+        ],
+        [
+          207.932333,
+          776.415096
+        ],
+        [
+          211.231749,
+          809.790519
+        ],
+        [
+          213.43132,
+          831.102533
+        ],
+        [
+          217.130901,
+          876.139279
+        ],
+        [
+          219.930297,
+          902.276655
+        ],
+        [
+          223.029985,
+          941.985402
+        ],
+        [
+          219.532178,
+          950.932582
+        ],
+        [
+          220.631993,
+          962.895465
+        ],
+        [
+          221.43189,
+          972.546197
+        ],
+        [
+          225.929721,
+          980.387285
+        ],
+        [
+          231.429687,
+          1068.349761
+        ],
+        [
+          231.52972,
+          1070.963505
+        ],
+        [
+          233.629787,
+          1107.455376
+        ],
+        [
+          237.230367,
+          1184.76188
+        ],
+        [
+          233.132851,
+          1191.09533
+        ],
+        [
+          233.432842,
+          1195.820173
+        ],
+        [
+          233.832751,
+          1199.740781
+        ],
+        [
+          238.430352,
+          1204.46548
+        ],
+        [
+          241.930302,
+          1262.269412
+        ],
+        [
+          251.5299,
+          1416.681322
+        ],
+        [
+          256.129762,
+          1494.490468
+        ],
+        [
+          257.829409,
+          1514.093531
+        ],
+        [
+          263.428927,
+          1601.352365
+        ],
+        [
+          260.130952,
+          1604.77045
+        ],
+        [
+          260.331078,
+          1612.410634
+        ],
+        [
+          261.030835,
+          1617.63811
+        ],
+        [
+          266.128011,
+          1622.262274
+        ],
+        [
+          269.127512,
+          1662.47371
+        ],
+        [
+          269.827495,
+          1675.140321
+        ],
+        [
+          271.627344,
+          1704.394154
+        ],
+        [
+          275.226809,
+          1755.965335
+        ],
+        [
+          270.229957,
+          1762.198279
+        ],
+        [
+          270.429933,
+          1765.214138
+        ],
+        [
+          270.629954,
+          1769.737929
+        ],
+        [
+          276.426641,
+          1773.658373
+        ],
+        [
+          279.326244,
+          1817.086744
+        ],
+        [
+          283.825985,
+          1897.409157
+        ],
+        [
+          286.325572,
+          1933.699999
+        ],
+        [
+          282.827953,
+          1942.747702
+        ],
+        [
+          283.227878,
+          1948.276777
+        ],
+        [
+          283.527891,
+          1954.710615
+        ],
+        [
+          287.026003,
+          1962.250173
+        ],
+        [
+          291.0253,
+          2020.05415
+        ],
+        [
+          292.325068,
+          2038.953539
+        ],
+        [
+          294.024311,
+          2048.403202
+        ],
+        [
+          300.022839,
+          2123.598623
+        ],
+        [
+          295.825691,
+          2132.847404
+        ],
+        [
+          296.825396,
+          2143.805022
+        ],
+        [
+          288.930279,
+          2144.408431
+        ],
+        [
+          286.232077,
+          2148.932312
+        ],
+        [
+          282.334656,
+          2154.763106
+        ],
+        [
+          254.651812,
+          2157.277199
+        ],
+        [
+          233.864682,
+          2158.584761
+        ],
+        [
+          184.39525,
+          2159.692324
+        ],
+        [
+          170.603772,
+          2159.994425
+        ],
+        [
+          167.605751,
+          2163.412521
+        ],
+        [
+          133.127238,
+          2168.440313
+        ],
+        [
+          93.851597,
+          2170.754106
+        ],
+        [
+          88.7547,
+          2169.648507
+        ],
+        [
+          25.893999,
+          2179.603702
+        ],
+        [
+          18.698563,
+          2182.016736
+        ],
+        [
+          7.105979,
+          2187.144265
+        ],
+        [
+          -1.288563,
+          2192.573233
+        ],
+        [
+          -7.68424,
+          2200.012685
+        ],
+        [
+          -13.380344,
+          2207.452105
+        ],
+        [
+          -20.575772,
+          2209.664099
+        ],
+        [
+          -25.971511,
+          2227.960629
+        ],
+        [
+          -28.969159,
+          2237.712083
+        ],
+        [
+          -30.368127,
+          2240.929078
+        ],
+        [
+          -32.566617,
+          2243.743999
+        ],
+        [
+          -34.665229,
+          2245.352568
+        ],
+        [
+          -37.06367,
+          2246.659566
+        ],
+        [
+          -39.961834,
+          2247.262889
+        ],
+        [
+          -41.860652,
+          2247.262986
+        ],
+        [
+          -44.359116,
+          2246.861
+        ],
+        [
+          -46.258006,
+          2245.453693
+        ],
+        [
+          -47.657202,
+          2244.14689
+        ],
+        [
+          -49.056424,
+          2242.337443
+        ],
+        [
+          -49.856009,
+          2240.729022
+        ],
+        [
+          -50.355801,
+          2238.71847
+        ],
+        [
+          -50.05607,
+          2237.109993
+        ],
+        [
+          -48.85693,
+          2234.898295
+        ],
+        [
+          -47.058193,
+          2232.083392
+        ],
+        [
+          -37.764629,
+          2219.114686
+        ]
+      ],
+      "portals": [
+        {
+          "distance_m": 5148.273134661797,
+          "kind": "entry",
+          "point": [
+            -91.4059317564936,
+            -1113.2
+          ]
+        },
+        {
+          "distance_m": 7447.708882932462,
+          "kind": "exit",
+          "point": [
+            233.8973450605989,
+            1113.2000000000003
+          ]
+        }
+      ],
+      "route_id": 1001,
+      "source_feature_id": 1,
+      "stops": [
+        {
+          "distance_m": 5.4569682106375694e-12,
+          "in_district": false,
+          "offset_m": 18.930107725558457,
+          "point": [
+            2363.071354,
+            -3490.21596
+          ],
+          "source_feature_id": 0,
+          "stop_id": 4001,
+          "stop_sequence": 1,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 367.5391965855997,
+          "in_district": false,
+          "offset_m": 4.376116916360142,
+          "point": [
+            2112.099294,
+            -3458.04448
+          ],
+          "source_feature_id": 1,
+          "stop_id": 4002,
+          "stop_sequence": 2,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 687.3525626611208,
+          "in_district": false,
+          "offset_m": 8.303930279447949,
+          "point": [
+            1882.135974,
+            -3364.647
+          ],
+          "source_feature_id": 2,
+          "stop_id": 4003,
+          "stop_sequence": 3,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 1331.3744435079088,
+          "in_district": false,
+          "offset_m": 2.4816879965185747,
+          "point": [
+            2048.043232,
+            -2862.92776
+          ],
+          "source_feature_id": 3,
+          "stop_id": 4004,
+          "stop_sequence": 4,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 1558.8749149472296,
+          "in_district": false,
+          "offset_m": 2.0329590940304936,
+          "point": [
+            2100.977019,
+            -2649.86128
+          ],
+          "source_feature_id": 4,
+          "stop_id": 4005,
+          "stop_sequence": 5,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 1974.1739240450352,
+          "in_district": false,
+          "offset_m": 9.618112131156376,
+          "point": [
+            2258.954508,
+            -2373.3424
+          ],
+          "source_feature_id": 5,
+          "stop_id": 4006,
+          "stop_sequence": 6,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 2121.6971786170734,
+          "in_district": false,
+          "offset_m": 4.746108416930308,
+          "point": [
+            2217.966868,
+            -2231.63204
+          ],
+          "source_feature_id": 6,
+          "stop_id": 8090,
+          "stop_sequence": 7,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 2511.639797787523,
+          "in_district": false,
+          "offset_m": 3.7898398382133456,
+          "point": [
+            1920.034094,
+            -2038.60316
+          ],
+          "source_feature_id": 7,
+          "stop_id": 4008,
+          "stop_sequence": 8,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 2870.1137585672386,
+          "in_district": false,
+          "offset_m": 3.4031868645590295,
+          "point": [
+            1814.063536,
+            -1810.50848
+          ],
+          "source_feature_id": 8,
+          "stop_id": 4009,
+          "stop_sequence": 9,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 3124.6543513844617,
+          "in_district": false,
+          "offset_m": 6.253857074447073,
+          "point": [
+            1805.000942,
+            -1558.14604
+          ],
+          "source_feature_id": 9,
+          "stop_id": 4010,
+          "stop_sequence": 10,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 3606.459700096384,
+          "in_district": false,
+          "offset_m": 6.03336897936873,
+          "point": [
+            1413.146741,
+            -1393.28112
+          ],
+          "source_feature_id": 10,
+          "stop_id": 4011,
+          "stop_sequence": 11,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 3894.067585660503,
+          "in_district": false,
+          "offset_m": 6.410142524801351,
+          "point": [
+            1137.252548,
+            -1341.07204
+          ],
+          "source_feature_id": 11,
+          "stop_id": 4012,
+          "stop_sequence": 12,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 4272.720527840536,
+          "in_district": false,
+          "offset_m": 9.477833367558922,
+          "point": [
+            765.480231,
+            -1269.6046
+          ],
+          "source_feature_id": 12,
+          "stop_id": 4013,
+          "stop_sequence": 13,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 4533.218970652271,
+          "in_district": false,
+          "offset_m": 6.835602307376899,
+          "point": [
+            514.508171,
+            -1223.4068
+          ],
+          "source_feature_id": 13,
+          "stop_id": 4014,
+          "stop_sequence": 14,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 4695.739337481221,
+          "in_district": false,
+          "offset_m": 6.359160382174002,
+          "point": [
+            353.647129,
+            -1192.2372
+          ],
+          "source_feature_id": 14,
+          "stop_id": 4015,
+          "stop_sequence": 15,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 5018.110367571509,
+          "in_district": false,
+          "offset_m": 6.5444073479750156,
+          "point": [
+            37.692152,
+            -1130.89988
+          ],
+          "source_feature_id": 15,
+          "stop_id": 4016,
+          "stop_sequence": 16,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 5841.671533147875,
+          "in_district": true,
+          "offset_m": 4.584949564628869,
+          "point": [
+            22.759469,
+            -456.412
+          ],
+          "source_feature_id": 16,
+          "stop_id": 7036,
+          "stop_sequence": 17,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 6077.014626437027,
+          "in_district": true,
+          "offset_m": 4.569057506538018,
+          "point": [
+            66.733646,
+            -225.20036
+          ],
+          "source_feature_id": 17,
+          "stop_id": 4018,
+          "stop_sequence": 18,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 6631.290753373527,
+          "in_district": true,
+          "offset_m": 5.4194542889557935,
+          "point": [
+            164.774434,
+            305.68472
+          ],
+          "source_feature_id": 18,
+          "stop_id": 4020,
+          "stop_sequence": 19,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 7141.5354406357,
+          "in_district": true,
+          "offset_m": 4.546461548616734,
+          "point": [
+            215.751525,
+            809.2964
+          ],
+          "source_feature_id": 19,
+          "stop_id": 4021,
+          "stop_sequence": 20,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 7405.318284231199,
+          "in_district": true,
+          "offset_m": 5.237723006384875,
+          "point": [
+            236.760265,
+            1070.67576
+          ],
+          "source_feature_id": 20,
+          "stop_id": 4022,
+          "stop_sequence": 21,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 8007.335378616713,
+          "in_district": false,
+          "offset_m": 5.4974329960677295,
+          "point": [
+            274.761369,
+            1664.7906
+          ],
+          "source_feature_id": 21,
+          "stop_id": 7041,
+          "stop_sequence": 22,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 8369.24330521735,
+          "in_district": false,
+          "offset_m": 5.684055541699646,
+          "point": [
+            296.696965,
+            2019.67876
+          ],
+          "source_feature_id": 22,
+          "stop_id": 4024,
+          "stop_sequence": 23,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 8612.533122902292,
+          "in_district": false,
+          "offset_m": 9.717417912733403,
+          "point": [
+            184.753334,
+            2169.40416
+          ],
+          "source_feature_id": 23,
+          "stop_id": 7006,
+          "stop_sequence": 24,
+          "updated_at": "2026-05-22T00:00:00"
+        },
+        {
+          "distance_m": 8914.035215705364,
+          "in_district": false,
+          "offset_m": 9.117359599902818,
+          "point": [
+            -45.107001,
+            2213.70952
+          ],
+          "source_feature_id": 24,
+          "stop_id": 4025,
+          "stop_sequence": 25,
+          "updated_at": "2026-05-22T00:00:00"
+        }
+      ]
+    },
+    {
+      "direction": 1,
+      "district_sections": [
+        {
+          "end_m": 3933.863621939887,
+          "start_m": 0
+        }
+      ],
+      "geometry_reversed": false,
+      "mode": "gmb",
+      "path": [
+        [
+          -627.378334,
+          -125.345985
+        ],
+        [
+          -662.083989,
+          -114.325306
+        ],
+        [
+          -686.903153,
+          -106.42166
+        ],
+        [
+          -691.228493,
+          -107.312141
+        ],
+        [
+          -703.895524,
+          -147.053435
+        ],
+        [
+          -703.277565,
+          -152.953418
+        ],
+        [
+          -701.114918,
+          -155.513683
+        ],
+        [
+          -683.092763,
+          -160.85706
+        ],
+        [
+          -636.54393,
+          -174.883457
+        ],
+        [
+          -591.333967,
+          -186.349334
+        ],
+        [
+          -586.699718,
+          -187.351203
+        ],
+        [
+          -577.019228,
+          -189.577644
+        ],
+        [
+          -571.252124,
+          -190.802176
+        ],
+        [
+          -560.953646,
+          -143.49117
+        ],
+        [
+          -554.568707,
+          -116.774421
+        ],
+        [
+          -538.503183,
+          -45.529523
+        ],
+        [
+          -533.662925,
+          -24.156132
+        ],
+        [
+          -524.703338,
+          15.696397
+        ],
+        [
+          -517.391447,
+          50.094283
+        ],
+        [
+          -511.315355,
+          73.805476
+        ],
+        [
+          -506.372109,
+          92.841177
+        ],
+        [
+          -504.003562,
+          105.197664
+        ],
+        [
+          -507.093019,
+          108.203321
+        ],
+        [
+          -505.239365,
+          117.554245
+        ],
+        [
+          -503.17967,
+          127.461679
+        ],
+        [
+          -497.309535,
+          131.135223
+        ],
+        [
+          -490.409631,
+          148.278521
+        ],
+        [
+          -488.143937,
+          160.85769
+        ],
+        [
+          -484.539536,
+          164.197265
+        ],
+        [
+          -482.788778,
+          169.42934
+        ],
+        [
+          -479.287317,
+          181.785842
+        ],
+        [
+          -473.623205,
+          190.58014
+        ],
+        [
+          -465.590442,
+          198.372586
+        ],
+        [
+          -459.205513,
+          201.823433
+        ],
+        [
+          -454.468223,
+          203.38196
+        ],
+        [
+          -444.375792,
+          205.942342
+        ],
+        [
+          -434.901197,
+          205.385686
+        ],
+        [
+          -421.925251,
+          203.159289
+        ],
+        [
+          -405.138858,
+          199.819664
+        ],
+        [
+          -345.923016,
+          189.355627
+        ],
+        [
+          -328.82772,
+          186.350018
+        ],
+        [
+          -324.502405,
+          185.459434
+        ],
+        [
+          -318.22031,
+          182.231121
+        ],
+        [
+          -315.954734,
+          176.219853
+        ],
+        [
+          -303.905568,
+          178.780191
+        ],
+        [
+          -288.046045,
+          178.780219
+        ],
+        [
+          -263.94774,
+          174.550074
+        ],
+        [
+          -255.400109,
+          173.325576
+        ],
+        [
+          -253.443414,
+          183.455621
+        ],
+        [
+          -241.085291,
+          180.116061
+        ],
+        [
+          -236.039137,
+          179.002885
+        ],
+        [
+          -230.889933,
+          171.544435
+        ],
+        [
+          -204.525965,
+          166.423755
+        ],
+        [
+          -106.073227,
+          149.057762
+        ],
+        [
+          -103.807559,
+          148.612495
+        ],
+        [
+          -62.819983,
+          140.93139
+        ],
+        [
+          -57.97969,
+          145.829495
+        ],
+        [
+          -54.581284,
+          145.161605
+        ],
+        [
+          -51.491722,
+          144.605017
+        ],
+        [
+          -48.299224,
+          137.925827
+        ],
+        [
+          -14.211475,
+          131.357863
+        ],
+        [
+          -9.783188,
+          136.367287
+        ],
+        [
+          -6.693722,
+          135.810709
+        ],
+        [
+          -0.720589,
+          134.697463
+        ],
+        [
+          2.162994,
+          128.24097
+        ],
+        [
+          52.934029,
+          118.667447
+        ],
+        [
+          34.088005,
+          25.603916
+        ],
+        [
+          -24.509876,
+          36.735885
+        ],
+        [
+          -6.693628,
+          135.699423
+        ],
+        [
+          -6.693722,
+          135.810709
+        ],
+        [
+          5.149506,
+          200.487657
+        ],
+        [
+          14.726958,
+          254.589111
+        ],
+        [
+          24.304491,
+          309.692543
+        ],
+        [
+          32.749189,
+          359.675207
+        ],
+        [
+          35.220789,
+          373.590273
+        ],
+        [
+          45.828209,
+          436.486059
+        ],
+        [
+          57.15642,
+          498.157284
+        ],
+        [
+          66.219032,
+          549.030533
+        ],
+        [
+          66.733947,
+          555.375781
+        ],
+        [
+          66.527991,
+          563.056887
+        ],
+        [
+          64.262312,
+          577.862454
+        ],
+        [
+          60.451936,
+          592.66799
+        ],
+        [
+          37.07457,
+          587.213265
+        ],
+        [
+          15.241884,
+          581.647316
+        ],
+        [
+          11.843438,
+          581.647278
+        ],
+        [
+          -1.544491,
+          578.753002
+        ],
+        [
+          -22.759199,
+          573.632218
+        ],
+        [
+          -26.775522,
+          571.739867
+        ],
+        [
+          -45.003769,
+          645.099716
+        ],
+        [
+          -61.069281,
+          710.778481
+        ],
+        [
+          -95.362937,
+          702.65218
+        ],
+        [
+          -105.455315,
+          699.646528
+        ],
+        [
+          -151.592219,
+          686.399379
+        ],
+        [
+          -204.114018,
+          670.703281
+        ],
+        [
+          -202.363333,
+          664.13543
+        ],
+        [
+          -207.306581,
+          657.233637
+        ],
+        [
+          -203.084159,
+          639.645071
+        ],
+        [
+          -192.579858,
+          597.788691
+        ],
+        [
+          -194.33058,
+          589.105732
+        ],
+        [
+          -196.081302,
+          582.092555
+        ],
+        [
+          -199.58273,
+          574.9681
+        ],
+        [
+          -205.040924,
+          568.288909
+        ],
+        [
+          -209.778138,
+          564.17004
+        ],
+        [
+          -216.781083,
+          558.492718
+        ],
+        [
+          -226.049657,
+          554.596509
+        ],
+        [
+          -250.353837,
+          567.287005
+        ],
+        [
+          -266.316369,
+          572.519063
+        ],
+        [
+          -284.441601,
+          575.858629
+        ],
+        [
+          -303.081681,
+          577.417184
+        ],
+        [
+          -310.084583,
+          577.194491
+        ],
+        [
+          -316.572554,
+          568.177615
+        ],
+        [
+          -321.721754,
+          567.398373
+        ],
+        [
+          -327.591844,
+          567.17571
+        ],
+        [
+          -334.388829,
+          575.970036
+        ],
+        [
+          -350.351325,
+          571.294574
+        ],
+        [
+          -390.927027,
+          562.834219
+        ],
+        [
+          -408.022445,
+          558.492756
+        ],
+        [
+          -434.077375,
+          552.704084
+        ],
+        [
+          -437.475821,
+          544.911663
+        ],
+        [
+          -446.950404,
+          544.24378
+        ],
+        [
+          -446.744366,
+          537.00801
+        ],
+        [
+          -455.909978,
+          530.328794
+        ],
+        [
+          -452.820494,
+          510.513843
+        ],
+        [
+          -455.189101,
+          499.938409
+        ],
+        [
+          -461.985999,
+          484.910204
+        ],
+        [
+          -475.888891,
+          457.191523
+        ],
+        [
+          -481.347039,
+          448.06335
+        ],
+        [
+          -486.805211,
+          438.712407
+        ],
+        [
+          -492.160358,
+          432.923794
+        ],
+        [
+          -497.824425,
+          427.469063
+        ],
+        [
+          -520.583918,
+          411.327726
+        ],
+        [
+          -527.689876,
+          403.423944
+        ],
+        [
+          -533.35398,
+          392.959882
+        ],
+        [
+          -537.164387,
+          382.941109
+        ],
+        [
+          -538.297144,
+          374.146854
+        ],
+        [
+          -538.194209,
+          370.361941
+        ],
+        [
+          -537.988259,
+          361.345003
+        ],
+        [
+          -534.486809,
+          349.322485
+        ],
+        [
+          -528.513691,
+          338.524404
+        ],
+        [
+          -503.488596,
+          309.024618
+        ],
+        [
+          -495.043898,
+          297.892593
+        ],
+        [
+          -489.791734,
+          285.090848
+        ],
+        [
+          -489.688703,
+          284.868169
+        ],
+        [
+          -488.24694,
+          268.281525
+        ],
+        [
+          -487.526066,
+          241.008139
+        ],
+        [
+          -483.509708,
+          233.994937
+        ],
+        [
+          -484.230605,
+          229.542178
+        ],
+        [
+          -487.629032,
+          210.617729
+        ],
+        [
+          -488.246976,
+          207.500787
+        ],
+        [
+          -494.632002,
+          205.385676
+        ],
+        [
+          -498.339359,
+          186.906596
+        ],
+        [
+          -501.119964,
+          177.333075
+        ],
+        [
+          -501.737869,
+          169.763317
+        ],
+        [
+          -506.475101,
+          148.055946
+        ],
+        [
+          -506.784082,
+          132.80507
+        ],
+        [
+          -503.17967,
+          127.461679
+        ],
+        [
+          -505.239365,
+          117.554245
+        ],
+        [
+          -507.093019,
+          108.203321
+        ],
+        [
+          -511.109375,
+          105.642984
+        ],
+        [
+          -518.730249,
+          69.129995
+        ],
+        [
+          -525.115197,
+          40.632059
+        ],
+        [
+          -530.264412,
+          20.037886
+        ],
+        [
+          -532.015122,
+          12.134168
+        ],
+        [
+          -536.546423,
+          -8.126097
+        ],
+        [
+          -539.944924,
+          -22.93157
+        ],
+        [
+          -540.974792,
+          -27.273114
+        ],
+        [
+          -553.229912,
+          -86.606696
+        ],
+        [
+          -561.262616,
+          -121.115885
+        ],
+        [
+          -566.205875,
+          -142.266686
+        ],
+        [
+          -572.693904,
+          -173.770192
+        ],
+        [
+          -577.019228,
+          -189.577644
+        ],
+        [
+          -592.569733,
+          -261.045105
+        ],
+        [
+          -599.263735,
+          -287.539237
+        ],
+        [
+          -599.263744,
+          -287.650523
+        ],
+        [
+          -609.150199,
+          -324.386123
+        ],
+        [
+          -610.18002,
+          -331.17674
+        ],
+        [
+          -606.060669,
+          -337.633251
+        ],
+        [
+          -606.575579,
+          -339.303087
+        ],
+        [
+          -607.502424,
+          -343.533249
+        ],
+        [
+          -608.841279,
+          -348.876527
+        ],
+        [
+          -614.196418,
+          -350.991678
+        ],
+        [
+          -624.49477,
+          -382.161263
+        ],
+        [
+          -626.451486,
+          -392.402741
+        ],
+        [
+          -629.849981,
+          -402.978045
+        ],
+        [
+          -632.939504,
+          -409.991246
+        ],
+        [
+          -638.603623,
+          -419.898734
+        ],
+        [
+          -644.679734,
+          -428.359073
+        ],
+        [
+          -653.536287,
+          -435.594819
+        ],
+        [
+          -661.363112,
+          -441.717401
+        ],
+        [
+          -673.515235,
+          -448.285323
+        ],
+        [
+          -681.444974,
+          -452.738105
+        ],
+        [
+          -685.66732,
+          -455.409762
+        ],
+        [
+          -687.727017,
+          -456.745695
+        ],
+        [
+          -694.93593,
+          -461.643778
+        ],
+        [
+          -702.659647,
+          -458.304095
+        ],
+        [
+          -710.177557,
+          -456.077781
+        ],
+        [
+          -743.441408,
+          -449.955114
+        ],
+        [
+          -739.836902,
+          -443.387227
+        ],
+        [
+          -729.950425,
+          -422.01379
+        ],
+        [
+          -730.156377,
+          -417.227102
+        ],
+        [
+          -731.495181,
+          -415.223337
+        ],
+        [
+          -760.639658,
+          -404.536528
+        ]
+      ],
+      "portals": [],
+      "route_id": 2000977,
+      "source_feature_id": 19,
+      "stops": [
+        {
+          "distance_m": 0.044660033209255594,
+          "in_district": true,
+          "offset_m": 18.23498469045094,
+          "point": [
+            -632.939795,
+            -142.71224
+          ],
+          "source_feature_id": 226,
+          "stop_id": 20003373,
+          "stop_sequence": 1,
+          "updated_at": "2026-04-21T00:00:00"
+        },
+        {
+          "distance_m": 335.29751092494854,
+          "in_district": true,
+          "offset_m": 11.426056484174024,
+          "point": [
+            -541.90192,
+            -112.54452
+          ],
+          "source_feature_id": 227,
+          "stop_id": 20009140,
+          "stop_sequence": 2,
+          "updated_at": "2026-04-21T00:00:00"
+        },
+        {
+          "distance_m": 470.9289059029851,
+          "in_district": true,
+          "offset_m": 5.514062684641542,
+          "point": [
+            -517.906643,
+            21.1508
+          ],
+          "source_feature_id": 228,
+          "stop_id": 20000868,
+          "stop_sequence": 3,
+          "updated_at": "2026-04-21T00:00:00"
+        },
+        {
+          "distance_m": 1238.7120476635114,
+          "in_district": true,
+          "offset_m": 2.6537146483768486,
+          "point": [
+            46.754746,
+            101.52384
+          ],
+          "source_feature_id": 229,
+          "stop_id": 20008380,
+          "stop_sequence": 4,
+          "updated_at": "2026-04-21T00:00:00"
+        },
+        {
+          "distance_m": 1630.0234891272737,
+          "in_district": true,
+          "offset_m": 5.486785929697015,
+          "point": [
+            25.848989,
+            286.53768
+          ],
+          "source_feature_id": 230,
+          "stop_id": 20000870,
+          "stop_sequence": 5,
+          "updated_at": "2026-04-21T00:00:00"
+        },
+        {
+          "distance_m": 2603.093288698427,
+          "in_district": true,
+          "offset_m": 5.680896087363415,
+          "point": [
+            -360.032139,
+            575.07912
+          ],
+          "source_feature_id": 231,
+          "stop_id": 20007073,
+          "stop_sequence": 6,
+          "updated_at": "2026-04-21T00:00:00"
+        },
+        {
+          "distance_m": 3351.0267445789873,
+          "in_district": true,
+          "offset_m": 6.563170541380902,
+          "point": [
+            -550.964514,
+            -43.19216
+          ],
+          "source_feature_id": 232,
+          "stop_id": 20000872,
+          "stop_sequence": 7,
+          "updated_at": "2026-04-21T00:00:00"
+        },
+        {
+          "distance_m": 3570.069127262105,
+          "in_district": true,
+          "offset_m": 5.03140936811863,
+          "point": [
+            -596.895388,
+            -257.26052
+          ],
+          "source_feature_id": 233,
+          "stop_id": 20006102,
+          "stop_sequence": 8,
+          "updated_at": "2026-04-21T00:00:00"
+        },
+        {
+          "distance_m": 3933.8423446207944,
+          "in_district": true,
+          "offset_m": 12.323637248853984,
+          "point": [
+            -764.862326,
+            -416.11416
+          ],
+          "source_feature_id": 234,
+          "stop_id": 20000620,
+          "stop_sequence": 9,
+          "updated_at": "2026-04-21T00:00:00"
+        }
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "sources": [
+    {
+      "feature_count": 670,
+      "fields": {
+        "direction": "ROUTE_SEQ",
+        "route_id": "ROUTE_ID"
+      },
+      "kind": "lines",
+      "mode": "bus",
+      "path": "bus-lines.geojson",
+      "retrieved_at": "2026-12-03T09:54:05+08:00",
+      "retrieved_at_basis": "provided",
+      "sha256": "df42d0eabb7c06799fab255762535395325ad984eb60b9fe57f90baaf602aad7",
+      "source_date": null,
+      "source_date_status": "unpublished",
+      "url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638844988873_41214/FeatureServer/0/query?where=1%3D1&geometry=%7B%22xmin%22%3A114.16%2C%22ymin%22%3A22.303%2C%22xmax%22%3A114.179%2C%22ymax%22%3A22.325%2C%22spatialReference%22%3A%7B%22wkid%22%3A4326%7D%7D&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&returnGeometry=true&resultRecordCount=8000&f=geojson"
+    },
+    {
+      "feature_count": 56161,
+      "fields": {
+        "direction": "routeSeq",
+        "route_id": "routeId",
+        "stop_id": "stopId",
+        "stop_sequence": "stopSeq",
+        "updated_at": "lastUpdateDate"
+      },
+      "kind": "stops",
+      "mode": "bus",
+      "path": "bus-stops.json",
+      "published_date": "2021-06-30",
+      "retrieved_at": "2026-12-03T09:54:05+08:00",
+      "retrieved_at_basis": "provided",
+      "sha256": "a7a91c8b78bd6044bf9673436baadd709733221091777730e1f04588e74c6f2c",
+      "source_date": "2026-11-19",
+      "source_date_status": "known",
+      "update_frequency": "biweekly",
+      "url": "https://static.data.gov.hk/td/routes-fares-geojson/JSON_BUS.json"
+    },
+    {
+      "feature_count": 100,
+      "fields": {
+        "direction": "ROUTE_SEQ",
+        "route_id": "ROUTE_ID"
+      },
+      "kind": "lines",
+      "mode": "gmb",
+      "path": "gmb-lines.geojson",
+      "retrieved_at": "2026-12-03T09:54:05+08:00",
+      "retrieved_at_basis": "provided",
+      "sha256": "bd3c920f3d432d2737736a4f8f2a1d6436ff3c41968a3c54a28cfd95ed07bb7d",
+      "source_date": null,
+      "source_date_status": "unpublished",
+      "url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1697082463580_57453/FeatureServer/0/query?where=1%3D1&geometry=%7B%22xmin%22%3A114.16%2C%22ymin%22%3A22.303%2C%22xmax%22%3A114.179%2C%22ymax%22%3A22.325%2C%22spatialReference%22%3A%7B%22wkid%22%3A4326%7D%7D&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&returnGeometry=true&resultRecordCount=8000&f=geojson"
+    },
+    {
+      "feature_count": 13107,
+      "fields": {
+        "direction": "routeSeq",
+        "route_id": "routeId",
+        "stop_id": "stopId",
+        "stop_sequence": "stopSeq",
+        "updated_at": "lastUpdateDate"
+      },
+      "kind": "stops",
+      "mode": "gmb",
+      "path": "gmb-stops.json",
+      "published_date": "2021-06-30",
+      "retrieved_at": "2026-12-03T09:54:05+08:00",
+      "retrieved_at_basis": "provided",
+      "sha256": "477df618c740e36f9478af06347470cf79d7e35fbe002db37320c74381125d70",
+      "source_date": "2026-11-19",
+      "source_date_status": "known",
+      "update_frequency": "biweekly",
+      "url": "https://static.data.gov.hk/td/routes-fares-geojson/JSON_GMB.json"
+    }
+  ],
+  "version": "24fef09cbf8647b9b10d309a451ec4def9c63f2c83f840d0fe9dbb62b1550d2d"
+}

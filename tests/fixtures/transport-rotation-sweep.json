@@ -1,0 +1,26 @@
+{
+  "actor": {
+    "id": "turning", "x": 5, "y": 0, "heading": 0, "speed": 0,
+    "length": 4.8, "width": 1.8, "mass": 1200,
+    "lane": {
+      "start": [5, 0], "end": [95, 0], "speed": 5,
+      "road": {"edge_id": "incoming", "way": 1, "width": 6, "offset": 0, "estimated": true},
+      "transition": {"at": 45, "edge_id": "receiving", "way": 2},
+      "curve": {
+        "control": [50, 0], "headings": [0, 1.5707963267948966], "seam": 0.5,
+        "corridors": [
+          {"start": [0, 0], "end": [50, 0], "width": 6},
+          {"start": [50, 0], "end": [100, 0], "width": 6}
+        ]
+      }
+    }
+  },
+  "player": {
+    "id": "__player__", "x": 500, "y": 0, "heading": 0, "speed": 0,
+    "length": 4.8, "width": 1.8, "mass": 1200
+  },
+  "after_100_ticks": {"x": 10.843749999999872, "y": 0, "heading": 0.1019926781634164,
+                      "speed": 4.999999999999716, "curve_progress": 0.06493055555555413},
+  "second_after_99_ticks": {"x": 10.760416666666536, "y": 500, "heading": 0.10053823712008776,
+                            "speed": 4.999999999999716, "curve_progress": 0.06400462962962819}
+}

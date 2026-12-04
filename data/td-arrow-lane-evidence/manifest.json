@@ -1,0 +1,44 @@
+{
+  "retrieved_utc": "2026-12-03T08:16:01.115335+00:00",
+  "dataset": "Traffic Aids Drawings (2nd generation)",
+  "publisher": "Hong Kong Transport Department, via CSDI FeatureServer",
+  "dataset_page": "https://data.gov.hk/en-data/dataset/hk-td-tis_16-traffic-aids-drawings-v2",
+  "terms_url": "https://data.gov.hk/en/terms-and-conditions",
+  "terms_summary": "Free commercial and non-commercial reuse; identify source, acknowledge Government and relevant organisations ownership, provide proper attribution, indemnify rights claims; data supplied as-is without accuracy/completeness warranty.",
+  "feature_server": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638928986276_39755/FeatureServer",
+  "scope": "One official arrow point (layer 27 OBJECTID=38) and layer 25 road-marking line features intersecting the 50 m x 50 m HK1980 Grid (EPSG:2326) envelope centered on that point; both layer schemas saved.",
+  "items": [
+    {
+      "file": "arrow-point.json",
+      "url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638928986276_39755/FeatureServer/27/query?where=OBJECTID%3D38&outFields=%2A&returnGeometry=true&outSR=2326&f=json",
+      "http_status": 200,
+      "sha256_response_body": "8831e0c6dcaaad2754851c09b8a4fe7b96cf5c02bae52ba70a9d234d9ae55ddf",
+      "bytes": 1467,
+      "feature_count": 1,
+      "exceeded_transfer_limit": false
+    },
+    {
+      "file": "nearby-road-mark-lines.json",
+      "url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638928986276_39755/FeatureServer/25/query?where=1%3D1&outFields=%2A&returnGeometry=true&outSR=2326&geometry=835158.789%2C819779.942%2C835208.789%2C819829.942&geometryType=esriGeometryEnvelope&inSR=2326&spatialRel=esriSpatialRelIntersects&resultRecordCount=3000&f=json",
+      "http_status": 200,
+      "sha256_response_body": "5ade09d6f38cd1378cb19dbd5e5cc999edb51282deb88ebc1f7a1e0230e1bd8a",
+      "bytes": 21271,
+      "feature_count": 18,
+      "exceeded_transfer_limit": false
+    },
+    {
+      "file": "arrow-layer-schema.json",
+      "url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638928986276_39755/FeatureServer/27?f=pjson",
+      "http_status": 200,
+      "sha256_response_body": "a6d16851e7da6ad7a847b6192fe7984ca87611a8c5ab6670d7a57354d4cdf403",
+      "bytes": 23179
+    },
+    {
+      "file": "road-mark-line-c-layer-schema.json",
+      "url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638928986276_39755/FeatureServer/25?f=pjson",
+      "http_status": 200,
+      "sha256_response_body": "ee2407714a268f4d4730222c3ab2a2a57741f4e3f8102ba7ae9b860543e95b68",
+      "bytes": 18443
+    }
+  ]
+}

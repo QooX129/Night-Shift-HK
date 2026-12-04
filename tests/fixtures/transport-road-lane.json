@@ -1,0 +1,16 @@
+{
+  "actor": {
+    "id": "road-1",
+    "kind": "taxi",
+    "length": 2.61,
+    "width": 1.35,
+    "mass": 1500,
+    "lane": {
+      "start": [-578.2232262884235, -529.5736403616816],
+      "end": [-540.0691818206069, -531.004252968146],
+      "speed": 5,
+      "road": {"edge_id": "26379462:5:288991859", "way": 26379462, "width": 3, "offset": 1.5, "estimated": true}
+    }
+  },
+  "player": {"id": "__player__", "x": 200, "y": 500, "heading": 0, "speed": 0, "length": 2.61, "width": 1.35, "mass": 1500}
+}

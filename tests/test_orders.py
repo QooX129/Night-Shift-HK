@@ -8,11 +8,11 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app import app, game as api_game
-from game import CITIZEN_HAIL_COOLDOWN, CITIZEN_RADIUS, Citizen, Game, NoReachableTrip, PassengerTraits, RuleError, Stop, urban_meter
+from game import CITIZEN_HAIL_COOLDOWN, CITIZEN_RADIUS, Citizen, Game, NoReachableTrip, PassengerTraits, RivalTaxi, RuleError, Stop, urban_meter
 from passenger_profiles import generate_passenger
-from pedestrians import advance_walk, segment_distance
-from roads import RoadMap, project
-from stand_queues import PassengerGroup, StandPassenger
+from pedestrians import CITIZEN_CELL_SIZE, advance_walk, segment_distance
+from roads import DRIVING, RoadMap, project
+from stand_queues import MEMBER_SPACING, PassengerGroup, StandPassenger
 
 
 class OrderTests(unittest.TestCase):
@@ -69,6 +69,41 @@ class OrderTests(unittest.TestCase):
         self.session.paused = False
         return citizen
 
+    def rival_hail_fixture(self, taxi_id="rival-a"):
+        stop = next(
+            candidate for candidate in self.game.street_stops
+            if self.game.street_pickup_allowed(
+                self.game.roads.edges[candidate.edge], candidate.point
+            )
+            and .2 < project(
+                candidate.point,
+                self.game.roads.nodes[self.game.roads.edges[candidate.edge].a],
+                self.game.roads.nodes[self.game.roads.edges[candidate.edge].b],
+            )[2] < .8
+        )
+        edge = self.game.roads.edges[stop.edge]
+        fraction = project(
+            stop.point, self.game.roads.nodes[edge.a], self.game.roads.nodes[edge.b]
+        )[2]
+        citizen = Citizen(
+            "street-rider", stop.id, fraction, 1,
+            generate_passenger(self.session.rng), self.session.elapsed + 100, True,
+        )
+        taxi_fraction = fraction - min(12, edge.length * .1) / edge.length
+        taxi = RivalTaxi(
+            taxi_id, edge.id, self.game.rival_lane_point(edge, taxi_fraction),
+            self.game.roads.angle(edge), taxi_fraction, (edge.way,), stop.id,
+            stop.point, [edge.id], 1, phase="cruising",
+        )
+        self.session.citizens = [citizen]
+        self.session.rival_taxis = {taxi_id: taxi}
+        self.session.paused = False
+        self.session.point = stop.point
+        self.session.edge = edge.id
+        self.session.heading = self.game.roads.angle(edge)
+        self.session.phase = "available"
+        return citizen, taxi
+
     def test_random_offer_ranges_and_reachable_map_locations(self):
         pickups, destinations, passengers, fares = set(), set(), set(), set()
         for _ in range(12):
@@ -78,9 +113,9 @@ class OrderTests(unittest.TestCase):
             destination = self.game.stops[order.destination]
             start = self.game.roads.edges[self.session.edge]
             target = self.game.roads.edges[pickup.edge]
-            self.assertTrue(self.game.roads.route(start, target, self.session.history, set(), {}))
+            self.assertTrue(self.game.roads.route(start, target, self.session.history, set()))
             self.assertTrue(self.game.roads.route(
-                target, self.game.roads.edges[destination.edge], (target.way,), set(), {}))
+                target, self.game.roads.edges[destination.edge], (target.way,), set()))
             self.assertGreaterEqual(math.dist(order.pickup_point, order.destination_point), 60)
             for stop, point in ((pickup, order.pickup_point), (destination, order.destination_point)):
                 a = self.game.roads.nodes[self.game.roads.edges[stop.edge].a]
@@ -613,7 +648,7 @@ class OrderTests(unittest.TestCase):
         pickup_edge = self.game.stops[order.pickup].edge
         expected = self.game.roads.route(
             self.game.roads.edges[self.session.edge], self.game.roads.edges[pickup_edge],
-            self.session.history, self.session.closed, self.session.traffic,
+            self.session.history, self.session.closed,
         )
         order.route_key = None
         with patch.object(self.game.roads, "route", wraps=self.game.roads.route) as search:
@@ -663,7 +698,7 @@ class OrderTests(unittest.TestCase):
         roads = self.game.roads
         pickup = roads.edges[self.game.stops[self.session.offers[0].pickup].edge]
         edge = next(e for e in roads.edges.values() if e.wrongway and e.length > 30
-                    and roads.route(roads.edges[e.id[1:]], pickup, (e.way,), set(), {}))
+                    and roads.route(roads.edges[e.id[1:]], pickup, (e.way,), set()))
         self.session.point = roads.nodes[edge.a]
         self.session.edge, self.session.history = edge.id, (edge.way,)
         self.session.heading, self.session.speed = roads.angle(edge), 0
@@ -1011,6 +1046,1300 @@ class OrderTests(unittest.TestCase):
         self.advance(2)
         with self.assertRaisesRegex(RuleError, "current passenger"):
             self.cmd("door", citizen=citizen.id)
+
+    def test_rival_claim_is_stable_and_blocks_player_pickup(self):
+        citizen, taxi = self.rival_hail_fixture()
+        second = copy.deepcopy(taxi)
+        second.id = "rival-b"
+        self.session.rival_taxis[second.id] = second
+        old_point = taxi.point
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.rival_claim_hails(self.session, 17)
+            self.game.rival_claim_hails(self.session, 17)
+            self.assertEqual(citizen.claimed_by, "rival-a")
+            self.assertEqual(citizen.claim_tick, 17)
+            self.assertEqual(taxi.citizen_id, citizen.id)
+            self.assertIsNone(second.citizen_id)
+            self.assertEqual(taxi.point, old_point)
+            self.assertTrue(self.game.snapshot(self.session)["citizens"][0]["claimed"])
+            with self.assertRaisesRegex(RuleError, "committed"):
+                self.cmd("door", citizen=citizen.id)
+
+    def test_rivals_claim_alternative_hails_in_the_same_tick(self):
+        citizen, taxi = self.rival_hail_fixture()
+        alternative = copy.deepcopy(citizen)
+        alternative.id = "street-rider-z"
+        second = copy.deepcopy(taxi)
+        second.id = "rival-b"
+        self.session.citizens = [alternative, citizen]
+        self.session.rival_taxis = {second.id: second, taxi.id: taxi}
+
+        self.game.rival_claim_hails(self.session, 17)
+        self.assertEqual((citizen.claimed_by, citizen.claim_tick), ("rival-a", 17))
+        self.assertEqual((alternative.claimed_by, alternative.claim_tick), ("rival-b", 17))
+        self.assertEqual((taxi.citizen_id, second.citizen_id), (citizen.id, alternative.id))
+        self.game.rival_claim_hails(self.session, 17)
+        self.assertEqual((taxi.citizen_id, second.citizen_id), (citizen.id, alternative.id))
+
+    def test_rival_does_not_claim_hail_after_its_expiration_tick(self):
+        citizen, taxi = self.rival_hail_fixture()
+        citizen.hail_until = 1
+        self.game.rival_claim_hails(self.session, 60)
+        self.assertIsNone(citizen.claimed_by)
+        self.assertIsNone(taxi.citizen_id)
+
+    def test_phone_order_prevents_rival_claim_and_releases_existing_claim(self):
+        citizen, taxi = self.rival_hail_fixture()
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.session.phase = "pickup"
+            self.game.rival_claim_hails(self.session, 17)
+            self.assertIsNone(citizen.claimed_by)
+            self.session.phase = "available"
+            self.game.rival_claim_hails(self.session, 18)
+            self.assertEqual(citizen.claimed_by, taxi.id)
+            self.session.phase = "pickup"
+            self.session.elapsed = .1
+            self.game.advance_rival_taxis(self.session, .1)
+        self.assertIsNone(citizen.claimed_by)
+        self.assertIsNone(taxi.citizen_id)
+
+    def test_rival_boarding_survives_hail_expiry_without_moving_taxi(self):
+        citizen, taxi = self.rival_hail_fixture()
+        edge = self.game.roads.edges[taxi.edge]
+        self.session.point = (10_000, 10_000)
+        self.session.next_offer = self.session.next_citizen = math.inf
+        self.session.offers = []
+        citizen.hail_until = .25
+        citizen.cell = (12345, 12345)
+        self.session.citizen_cells[citizen.cell] = [citizen]
+        history = (987654321, edge.way)
+        plan = {
+            "route": [edge.id], "fraction": .5, "target_fraction": .95,
+            "point": self.game.rival_lane_point(edge, .95),
+        }
+        with (
+            patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}),
+            patch.object(
+                self.game, "rival_destination",
+                return_value=(self.game.stops["depot"], plan),
+            ) as destination,
+            patch.object(self.game, "rival_motion_clear", return_value=False),
+        ):
+            self.game.rival_claim_hails(self.session, 0)
+            taxi.fraction = taxi.target_fraction
+            taxi.point = self.game.rival_lane_point(edge, taxi.fraction)
+            taxi.history = history
+            self.session.elapsed = .1
+            self.game.advance_city(self.session, .1)
+            self.assertEqual(taxi.phase, "hail_boarding")
+            boarding_until = taxi.boarding_until
+            position, fraction = taxi.point, taxi.fraction
+            self.session.elapsed = .5
+            self.game.advance_city(self.session, .4)
+            self.assertEqual(taxi.phase, "hail_boarding")
+            self.assertTrue(citizen.hailing)
+            self.assertEqual(citizen.claimed_by, taxi.id)
+            self.session.elapsed = boarding_until + .1
+            self.game.advance_city(self.session, self.session.elapsed - .5)
+        self.assertEqual(taxi.phase, "occupied")
+        self.assertEqual((taxi.point, taxi.fraction, taxi.history), (position, fraction, history))
+        self.assertEqual(taxi.passenger_count, 1)
+        self.assertIsNone(taxi.citizen_id)
+        self.assertNotIn(citizen, self.session.citizens)
+        self.assertIsNone(self.session.citizen_cells[citizen.cell][0])
+        destination.assert_called_once_with(self.session, edge, position, history, self.game.stops[citizen.stop])
+
+    def test_rival_does_not_board_passenger_who_moves_away(self):
+        citizen, taxi = self.rival_hail_fixture()
+        edge = self.game.roads.edges[taxi.edge]
+        self.session.point = (10_000, 10_000)
+        with (
+            patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}),
+            patch.object(self.game, "rival_choose_empty_target"),
+            patch.object(
+                self.game, "rival_destination",
+                return_value=(self.game.stops["depot"], {
+                    "route": [edge.id], "fraction": .5, "target_fraction": .95,
+                    "point": self.game.rival_lane_point(edge, .95),
+                }),
+            ) as destination,
+        ):
+            self.game.rival_claim_hails(self.session, 17)
+            taxi.fraction = taxi.target_fraction
+            taxi.point = self.game.rival_lane_point(edge, taxi.fraction)
+            position = taxi.point
+            self.session.elapsed = .1
+            self.game.advance_rival_taxis(self.session, .1)
+            self.assertEqual(taxi.phase, "hail_boarding")
+            citizen.path = ((position[0] + 50, position[1]), (position[0] + 51, position[1]))
+            citizen.distance = 0
+            self.session.elapsed = taxi.boarding_until + .1
+            self.game.advance_rival_taxis(self.session, .1)
+        self.assertIn(citizen, self.session.citizens)
+        self.assertIsNone(citizen.claimed_by)
+        self.assertIsNone(taxi.citizen_id)
+        self.assertEqual(taxi.point, position)
+        self.assertEqual(taxi.passenger_count, 0)
+        destination.assert_not_called()
+
+    def test_rival_skips_unreachable_hail_and_claims_alternative(self):
+        citizen, taxi = self.rival_hail_fixture()
+        alternative = copy.deepcopy(citizen)
+        alternative.id = "street-rider-z"
+        self.session.citizens.append(alternative)
+        self.session.point = (10_000, 10_000)
+        edge = self.game.roads.edges[taxi.edge]
+        with (
+            patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}),
+            patch.object(self.game, "rival_stand_destination", return_value=None),
+            patch.object(self.game, "rival_destination", return_value=None),
+        ):
+            self.game.rival_claim_hails(self.session, 0)
+            taxi.fraction = taxi.target_fraction
+            taxi.point = self.game.rival_lane_point(edge, taxi.fraction)
+            taxi.phase = "hail_boarding"
+            taxi.boarding_until = .1
+            self.session.elapsed = .2
+            self.game.advance_rival_taxis(self.session, .1)
+            self.assertIn(citizen, self.session.citizens)
+            self.assertIsNone(citizen.claimed_by)
+            self.assertEqual(alternative.claimed_by, taxi.id)
+            self.assertEqual(taxi.citizen_id, alternative.id)
+            taxi.boarding_until = .3
+            self.session.elapsed = .4
+            self.game.advance_rival_taxis(self.session, .1)
+            self.assertIsNone(citizen.claimed_by)
+            self.assertIsNone(alternative.claimed_by)
+            self.session.elapsed = 1
+            self.game.advance_rival_taxis(self.session, .1)
+            self.assertIsNone(citizen.claimed_by)
+            self.assertIsNone(alternative.claimed_by)
+            self.session.elapsed = 5.3
+            self.game.advance_rival_taxis(self.session, .1)
+        self.assertEqual(citizen.claimed_by, taxi.id)
+
+    def test_rival_retries_unreachable_hail_after_cooldown(self):
+        citizen, taxi = self.rival_hail_fixture()
+        self.session.point = (10_000, 10_000)
+        edge = self.game.roads.edges[taxi.edge]
+        with (
+            patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}),
+            patch.object(self.game, "rival_stand_destination", return_value=None),
+            patch.object(self.game, "rival_destination", return_value=None) as destination,
+        ):
+            self.game.rival_claim_hails(self.session, 0)
+            taxi.fraction = taxi.target_fraction
+            taxi.point = self.game.rival_lane_point(edge, taxi.fraction)
+            taxi.phase = "hail_boarding"
+            taxi.boarding_until = .1
+            self.session.elapsed = .2
+            self.game.advance_rival_taxis(self.session, .1)
+            self.assertIsNone(citizen.claimed_by)
+            self.assertEqual(destination.call_count, 2)
+            self.session.elapsed = 1
+            self.game.advance_rival_taxis(self.session, .1)
+            self.assertIsNone(citizen.claimed_by)
+            self.assertEqual(destination.call_count, 2)
+            self.session.paused = True
+            self.game.advance_rival_taxis(self.session, 100)
+            self.assertIsNone(citizen.claimed_by)
+            self.assertEqual(destination.call_count, 2)
+            self.session.paused = False
+            self.session.elapsed = 5.3
+            self.game.advance_rival_taxis(self.session, .1)
+        self.assertEqual(citizen.claimed_by, taxi.id)
+
+    def test_streaming_out_a_claimed_citizen_releases_the_claim(self):
+        original_point = self.session.point
+        citizen, taxi = self.rival_hail_fixture()
+        cell = next(iter(self.session.active_citizen_cells))
+        citizen.cell = cell
+        self.session.citizen_cells[cell][0] = citizen
+        with patch.object(self.game, "rival_choose_empty_target"):
+            self.game.rival_claim_hails(self.session, 17)
+            self.assertEqual(citizen.claimed_by, taxi.id)
+            self.session.point = (100_000, 100_000)
+            self.game.sync_citizens(self.session)
+            self.assertNotIn(citizen, self.session.citizens)
+            self.assertIs(self.session.citizen_cells[cell][0], citizen)
+            self.assertIsNone(citizen.claimed_by)
+            self.assertIsNone(citizen.claim_tick)
+            self.assertIsNone(taxi.citizen_id)
+            self.session.point = original_point
+            self.session.elapsed += 1
+            self.game.sync_citizens(self.session)
+        self.assertIn(citizen, self.session.citizens)
+        self.assertIsNone(citizen.claimed_by)
+
+    def test_streaming_defers_an_occupied_cell_and_preserves_resident_time(self):
+        citizen, taxi = self.rival_hail_fixture()
+        cell = next(iter(self.session.active_citizen_cells))
+        center = ((cell[0] + .5) * CITIZEN_CELL_SIZE, (cell[1] + .5) * CITIZEN_CELL_SIZE)
+        taxi.point = center
+        residents = []
+        for index in range(4 + sum(cell) % 2):
+            resident = copy.deepcopy(citizen)
+            resident.id = f"resident-{index}"
+            point = center if index == 0 else (center[0] + 30 + index * 5, center[1])
+            resident.path = (point, (point[0] + 100, point[1]))
+            resident.distance, resident.direction, resident.path_length = 0, 1, 100
+            resident.speed, resident.walk_link = 1, None
+            resident.hailing = index == 0
+            resident.hail_until = 100 if resident.hailing else None
+            resident.cell = cell
+            residents.append(resident)
+        self.session.point = center
+        self.session.citizens = []
+        self.session.active_citizen_cells.clear()
+        self.session.citizen_cells = {cell: residents}
+        self.session.citizen_cell_updated = {cell: 0}
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        with (
+            patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}),
+            patch.object(self.game.sidewalks, "citizen_cells", {cell: self.game.sidewalks.citizen_cells[cell]}),
+            patch.object(self.game.sidewalks, "popular_citizen_cells", {}),
+        ):
+            for elapsed in (10, 11):
+                self.session.elapsed = elapsed
+                self.game.sync_citizens(self.session)
+                self.assertNotIn(cell, self.session.active_citizen_cells)
+                self.assertEqual(self.session.citizens, [])
+                self.assertEqual(residents[1].distance, elapsed)
+            self.session.point = (100_000, 100_000)
+            self.session.elapsed = 12
+            self.game.sync_citizens(self.session)
+            self.session.point = center
+            self.session.elapsed = 13
+            self.game.sync_citizens(self.session)
+            self.assertNotIn(cell, self.session.active_citizen_cells)
+            self.assertEqual(residents[1].distance, 13)
+            self.session.rival_taxis.clear()
+            self.session.elapsed = 14
+            self.game.sync_citizens(self.session)
+            self.assertIn(cell, self.session.active_citizen_cells)
+            self.assertEqual(self.session.citizens, residents)
+            self.assertEqual(residents[1].distance, 14)
+            self.game.sync_citizens(self.session)
+        self.assertEqual(self.session.citizens, residents)
+
+    def test_deferred_new_citizens_are_not_rerolled_on_retry(self):
+        citizen, taxi = self.rival_hail_fixture()
+        cell = next(iter(self.session.active_citizen_cells))
+        center = ((cell[0] + .5) * CITIZEN_CELL_SIZE, (cell[1] + .5) * CITIZEN_CELL_SIZE)
+        taxi.point = center
+        self.session.point = center
+        self.session.citizens = []
+        self.session.active_citizen_cells.clear()
+        self.session.citizen_cells.clear()
+        self.session.citizen_cell_updated.clear()
+        self.session.elapsed = 0
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        spawn = self.game.spawn_citizen
+
+        def place_resident(session, paths):
+            resident = spawn(session, paths)
+            point = center if len(session.citizens) == 1 else (center[0] + 40 + len(session.citizens), center[1])
+            resident.stop = citizen.stop
+            resident.path = (point, (point[0] + 100, point[1]))
+            resident.distance, resident.path_length, resident.speed, resident.walk_link = 0, 100, 0, None
+            return resident
+
+        with (
+            patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}),
+            patch.object(self.game.sidewalks, "citizen_cells", {cell: self.game.sidewalks.citizen_cells[cell]}),
+            patch.object(self.game.sidewalks, "popular_citizen_cells", {}),
+            patch.object(self.game, "spawn_citizen", side_effect=place_resident) as mocked_spawn,
+        ):
+            self.game.sync_citizens(self.session)
+            residents = list(self.session.citizen_cells[cell])
+            self.assertEqual(self.session.citizens, [])
+            self.session.elapsed = .5
+            self.game.sync_citizens(self.session)
+            self.assertEqual(mocked_spawn.call_count, len(residents))
+            self.session.rival_taxis.clear()
+            self.session.elapsed = 1
+            self.game.sync_citizens(self.session)
+        self.assertEqual(self.session.citizens, residents)
+
+    def test_streaming_waits_for_stand_queue_taxi_while_paused(self):
+        bay = next(bay for bay in self.game.taxi_bays.values()
+                   if self.session.taxi_queues[bay["id"]].taxis)
+        queue = self.session.taxi_queues[bay["id"]]
+        pose = queue.poses(bay)[0]
+        point = tuple(pose["point"])
+        cell = min(self.game.sidewalks.citizen_cells,
+                   key=lambda key: math.dist(point, ((key[0] + .5) * CITIZEN_CELL_SIZE,
+                                                    (key[1] + .5) * CITIZEN_CELL_SIZE)))
+        citizen = self.citizen()
+        citizen.stop = bay["id"]
+        citizen.path = (point, (point[0] + 10, point[1]))
+        citizen.path_length, citizen.distance, citizen.speed = 10, 0, 0
+        citizen.hail_until, citizen.cell = 100, cell
+        residents = [copy.deepcopy(citizen) for _ in range(4 + sum(cell) % 2)]
+        for index, resident in enumerate(residents):
+            resident.id = f"stand-resident-{index}"
+        self.session.point, self.session.paused = point, True
+        self.session.citizens = []
+        self.session.active_citizen_cells.clear()
+        self.session.citizen_cells = {cell: residents}
+        self.session.citizen_cell_updated = {cell: self.session.elapsed}
+        self.session.rival_taxis.clear()
+        for key, other in self.session.taxi_queues.items():
+            if key != bay["id"]:
+                other.taxis.clear()
+                other.departing = other.boarding = None
+        with (
+            patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}),
+            patch.object(self.game.sidewalks, "citizen_cells", {cell: self.game.sidewalks.citizen_cells[cell]}),
+            patch.object(self.game.sidewalks, "popular_citizen_cells", {}),
+        ):
+            self.game.sync_citizens(self.session)
+            self.assertNotIn(cell, self.session.active_citizen_cells)
+            self.assertEqual(self.session.citizens, [])
+            queue.taxis.clear()
+            queue.departing = None
+            self.game.sync_citizens(self.session)
+        self.assertEqual(self.session.citizens, residents)
+
+    def test_rival_stand_trip_consumes_one_group_and_keeps_taxi_identity(self):
+        bay = next(
+            bay for bay in self.game.taxi_bays.values()
+            if self.session.stand_queues[bay["id"]].ready
+            and self.session.taxi_queues[bay["id"]].taxis
+        )
+        queue = self.session.taxi_queues[bay["id"]]
+        for key, other in self.session.taxi_queues.items():
+            if key != bay["id"]:
+                other.taxis.clear()
+        passengers = self.session.stand_queues[bay["id"]]
+        before = len(passengers.groups)
+        taxi_id = queue.taxis[0]["id"]
+        edge = self.game.roads.edges[bay["edge"]]
+        plan = {
+            "route": [edge.id], "fraction": .8, "target_fraction": .9,
+            "point": self.game.rival_lane_point(edge, .9),
+        }
+        self.session.paused = False
+        self.session.elapsed = 10.1
+        with (
+            patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}),
+            patch.object(
+                self.game, "rival_destination",
+                return_value=(self.game.stops["depot"], plan),
+            ),
+        ):
+            self.game.advance_taxi_queues(self.session, 10.1)
+            self.assertEqual(len(passengers.groups), before - 1)
+            self.assertEqual(queue.boarding["taxi_id"], taxi_id)
+            self.assertIn(taxi_id, self.session.rival_trips)
+            self.session.elapsed = queue.boarding["ends"] + 22
+            self.game.advance_taxi_queues(self.session, self.session.elapsed - 10.1)
+        self.assertNotIn(taxi_id, self.session.rival_trips)
+        self.assertIn(taxi_id, self.session.rival_taxis)
+
+    def test_unreachable_rival_stand_trip_keeps_waiting_group(self):
+        bay = next(
+            bay for bay in self.game.taxi_bays.values()
+            if self.session.stand_queues[bay["id"]].ready
+            and self.session.taxi_queues[bay["id"]].taxis
+        )
+        for key, queue in self.session.taxi_queues.items():
+            if key != bay["id"]:
+                queue.taxis.clear()
+        passengers = self.session.stand_queues[bay["id"]]
+        before = list(passengers.groups)
+        self.session.paused = False
+        self.session.elapsed = 10.1
+        with (
+            patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}),
+            patch.object(self.game, "rival_destination", return_value=None),
+        ):
+            self.game.advance_taxi_queues(self.session, 10.1)
+        self.assertEqual(passengers.groups, before)
+        self.assertIsNone(self.session.taxi_queues[bay["id"]].boarding)
+        self.assertFalse(self.session.rival_trips)
+
+    def test_departing_stand_taxi_yields_to_rival_and_keeps_trip(self):
+        bay = next(bay for bay in self.game.taxi_bays.values() if bay["capacity"] > 1)
+        edge = self.game.roads.edges[bay["edge"]]
+        dx = bay["exit"][0] - bay["point"][0]
+        dy = bay["exit"][1] - bay["point"][1]
+        length = math.hypot(dx, dy)
+        dx, dy = dx / length, dy / length
+        heading = math.atan2(dy, dx)
+        fraction = project(bay["exit"], self.game.roads.nodes[edge.a], self.game.roads.nodes[edge.b])[2]
+        for remaining in (.1, 5):
+            with self.subTest(remaining=remaining):
+                for queue in self.session.taxi_queues.values():
+                    queue.taxis.clear()
+                    queue.departing = queue.boarding = None
+                queue = self.session.taxi_queues[bay["id"]]
+                start = (bay["exit"][0] - dx * remaining, bay["exit"][1] - dy * remaining)
+                candidate = (
+                    start[0] + dx * min(remaining, .15),
+                    start[1] + dy * min(remaining, .15),
+                )
+                obstacle = (candidate[0] + dx * 2.71, candidate[1] + dy * 2.71)
+                queue.departing = {"id": "stand-taxi", "point": list(start), "heading": heading}
+                plan = {
+                    "route": [edge.id], "fraction": fraction, "target_fraction": .9,
+                    "point": self.game.rival_lane_point(edge, .9),
+                }
+                self.session.rival_trips = {
+                    "stand-taxi": {"stop": self.game.stops["depot"], "plan": plan, "passengers": [{}]},
+                }
+                blocker = RivalTaxi(
+                    "blocker", edge.id, obstacle, heading, fraction, (edge.way,),
+                    "depot", obstacle, [edge.id], fraction, phase="hail_boarding",
+                )
+                self.session.rival_taxis = {blocker.id: blocker}
+                self.session.citizens = []
+                self.session.point = (10_000, 10_000)
+                self.session.paused = False
+                self.session.elapsed = .1
+                with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+                    self.game.advance_taxi_queues(self.session, .1)
+                    self.assertEqual(queue.departing["point"], list(start))
+                    self.assertIn("stand-taxi", self.session.rival_trips)
+                    del self.session.rival_taxis[blocker.id]
+                    self.session.elapsed += .1
+                    self.game.advance_taxi_queues(self.session, .1)
+                if remaining <= .15:
+                    self.assertIsNone(queue.departing)
+                    self.assertIn("stand-taxi", self.session.rival_taxis)
+                    self.assertNotIn("stand-taxi", self.session.rival_trips)
+                else:
+                    self.assertNotEqual(queue.departing["point"], list(start))
+                    self.assertIn("stand-taxi", self.session.rival_trips)
+
+    def test_stand_queue_taxi_yields_to_nearby_rival(self):
+        bay = next(bay for bay in self.game.taxi_bays.values() if bay["capacity"] > 1)
+        edge = self.game.roads.edges[bay["edge"]]
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        queue = self.session.taxi_queues[bay["id"]]
+        queue.taxis.append({"id": "queued-taxi", "distance": 2})
+        dx, dy = math.cos(bay["heading"]), math.sin(bay["heading"])
+        candidate = (bay["point"][0] - dx * 1.85, bay["point"][1] - dy * 1.85)
+        obstacle = (candidate[0] + dx * 2.71, candidate[1] + dy * 2.71)
+        blocker = RivalTaxi(
+            "blocker", edge.id, obstacle, bay["heading"], .5, (edge.way,),
+            "depot", obstacle, [edge.id], .5, phase="hail_boarding",
+        )
+        self.session.rival_taxis = {blocker.id: blocker}
+        self.session.citizens = []
+        self.session.point = (10_000, 10_000)
+        self.session.paused = False
+        self.session.elapsed = .1
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_taxi_queues(self.session, .1)
+            self.assertEqual(queue.taxis[0]["distance"], 2)
+            del self.session.rival_taxis[blocker.id]
+            self.session.elapsed += .1
+            self.game.advance_taxi_queues(self.session, .1)
+        self.assertAlmostEqual(queue.taxis[0]["distance"], 1.85)
+
+    def test_stand_queue_taxi_yields_to_nearby_pedestrian(self):
+        citizen, _ = self.rival_hail_fixture()
+        bay = next(bay for bay in self.game.taxi_bays.values() if bay["capacity"] > 1)
+        edge = self.game.roads.edges[bay["edge"]]
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        for passengers in self.session.stand_queues.values():
+            passengers.groups.clear()
+            passengers.next_arrival = None
+        queue = self.session.taxi_queues[bay["id"]]
+        queue.taxis.append({"id": "queued-taxi", "distance": 2})
+        dx, dy = math.cos(bay["heading"]), math.sin(bay["heading"])
+        candidate = (bay["point"][0] - dx * 1.85, bay["point"][1] - dy * 1.85)
+        pedestrian = (candidate[0] + dx * 1.75, candidate[1] + dy * 1.75)
+        citizen.stop = bay["id"]
+        citizen.path = (pedestrian, (pedestrian[0] - dy, pedestrian[1] + dx))
+        citizen.distance, citizen.speed, citizen.hailing = 0, 0, False
+        self.session.rival_taxis = {}
+        self.session.point = (10_000, 10_000)
+        self.session.edge = edge.id
+        self.session.elapsed = .1
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_taxi_queues(self.session, .1)
+            self.assertEqual(queue.taxis[0]["distance"], 2)
+            self.session.citizens.clear()
+            self.session.elapsed += .1
+            self.game.advance_taxi_queues(self.session, .1)
+        self.assertAlmostEqual(queue.taxis[0]["distance"], 1.85)
+
+    def test_rival_taxi_enters_stand_before_rejoining_queue(self):
+        bay = next(iter(self.game.taxi_bays.values()))
+        queue = self.session.taxi_queues[bay["id"]]
+        queue.player = False
+        queue.taxis.clear()
+        queue.departing = None
+        self.session.citizens = []
+        for passengers in self.session.stand_queues.values():
+            passengers.groups.clear()
+            passengers.next_arrival = None
+        edge = self.game.roads.edges[bay["edge"]]
+        target = self.game.rival_queue_point(self.session, bay)
+        fraction = project(target, self.game.roads.nodes[edge.a], self.game.roads.nodes[edge.b])[2]
+        taxi = RivalTaxi(
+            "returning-taxi", edge.id, self.game.rival_lane_point(edge, fraction),
+            self.game.roads.angle(edge), fraction, (edge.way,), bay["id"], target,
+            [edge.id], fraction, phase="stand",
+        )
+        self.session.rival_taxis = {taxi.id: taxi}
+        self.session.paused = False
+        self.session.elapsed = 3
+        self.session.point = (10_000, 10_000)
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_rival_taxis(self.session, 3)
+        self.assertNotIn(taxi.id, self.session.rival_taxis)
+        self.assertEqual(queue.taxis[0]["id"], taxi.id)
+
+    def test_returning_rival_yields_to_player_at_stand_entry(self):
+        bay = next(iter(self.game.taxi_bays.values()))
+        queue = self.session.taxi_queues[bay["id"]]
+        queue.player = False
+        queue.taxis.clear()
+        queue.departing = None
+        edge = self.game.roads.edges[bay["edge"]]
+        target = self.game.rival_queue_point(self.session, bay)
+        dx, dy = math.cos(bay["heading"]), math.sin(bay["heading"])
+        start = (target[0] - dx * .3, target[1] - dy * .3)
+        fraction = project(target, self.game.roads.nodes[edge.a], self.game.roads.nodes[edge.b])[2]
+        taxi = RivalTaxi(
+            "returning-taxi", edge.id, start, bay["heading"], fraction, (edge.way,),
+            bay["id"], target, [edge.id], fraction, phase="stand_entry",
+        )
+        self.session.rival_taxis = {taxi.id: taxi}
+        self.session.citizens = []
+        self.session.paused = False
+        self.session.elapsed = .1
+        self.session.point = (target[0] + dx * 2.7, target[1] + dy * 2.7)
+        self.session.edge, self.session.heading = edge.id, bay["heading"]
+        player = [{"edge": edge.id, "point": self.session.point, "heading": self.session.heading}]
+        self.assertTrue(self.game.taxi_queue_clear(start, bay["heading"], edge, player))
+        self.assertFalse(self.game.taxi_queue_clear(target, bay["heading"], edge, player))
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_rival_taxis(self.session, .1)
+            self.assertIn(taxi.id, self.session.rival_taxis)
+            self.assertEqual(taxi.point, start)
+            self.assertEqual(queue.taxis, [])
+            self.session.point = (10_000, 10_000)
+            self.game.advance_rival_taxis(self.session, .1)
+        self.assertNotIn(taxi.id, self.session.rival_taxis)
+        self.assertEqual(queue.taxis[0]["id"], taxi.id)
+
+    def test_returning_rival_checks_rotation_into_queue(self):
+        bay = next(bay for bay in self.game.taxi_bays.values() if bay["capacity"] > 1)
+        queue = self.session.taxi_queues[bay["id"]]
+        queue.player = False
+        queue.taxis.clear()
+        queue.departing = None
+        for passengers in self.session.stand_queues.values():
+            passengers.groups.clear()
+            passengers.next_arrival = None
+        edge = self.game.roads.edges[bay["edge"]]
+        target = self.game.rival_queue_point(self.session, bay)
+        approach = bay["heading"] - math.pi / 2
+        start = (target[0] - math.cos(approach) * .3, target[1] - math.sin(approach) * .3)
+        fraction = project(target, self.game.roads.nodes[edge.a], self.game.roads.nodes[edge.b])[2]
+        taxi = RivalTaxi(
+            "returning-taxi", edge.id, start, approach, fraction, (edge.way,),
+            bay["id"], target, [edge.id], fraction, phase="stand_entry",
+        )
+        self.session.rival_taxis = {taxi.id: taxi}
+        self.session.citizens = []
+        self.session.paused = False
+        self.session.elapsed = .1
+        self.session.point = (
+            target[0] + math.cos(bay["heading"]) * 1.8,
+            target[1] + math.sin(bay["heading"]) * 1.8,
+        )
+        self.session.edge, self.session.heading = edge.id, approach
+        player = [{"edge": edge.id, "point": self.session.point, "heading": approach}]
+        self.assertTrue(self.game.taxi_queue_clear(target, approach, edge, player))
+        self.assertFalse(self.game.taxi_queue_clear(target, bay["heading"], edge, player))
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_rival_taxis(self.session, .1)
+            self.assertIn(taxi.id, self.session.rival_taxis)
+            self.assertEqual(taxi.point, start)
+            self.session.point = (10_000, 10_000)
+            self.game.advance_rival_taxis(self.session, .1)
+        self.assertNotIn(taxi.id, self.session.rival_taxis)
+        self.assertEqual(queue.taxis[0]["id"], taxi.id)
+
+    def test_rival_taxi_drives_on_left_of_directed_road(self):
+        _, taxi = self.rival_hail_fixture()
+        self.session.citizens = []
+        self.session.point = (10_000, 10_000)
+        self.session.elapsed = 1
+        edge = self.game.roads.edges[taxi.edge]
+        initial_fraction = taxi.fraction
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_rival_taxis(self.session, 1)
+        self.assertGreater(taxi.fraction, initial_fraction)
+        a, b = self.game.roads.nodes[edge.a], self.game.roads.nodes[edge.b]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        self.assertLess(dx * (taxi.point[1] - a[1]) - dy * (taxi.point[0] - a[0]), 0)
+
+    def test_rival_yields_to_player_and_taxi_on_opposite_edge(self):
+        edge = next(
+            edge for edge in self.game.street_edges
+            if edge.length > 30 and any(
+                other.a == edge.b and other.b == edge.a and other.way == edge.way
+                for other in self.game.roads.outgoing.get(edge.b, ())
+            )
+        )
+        reverse = next(
+            other for other in self.game.roads.outgoing[edge.b]
+            if other.a == edge.b and other.b == edge.a and other.way == edge.way
+        )
+        heading = self.game.roads.angle(edge)
+        dx, dy = math.cos(heading), math.sin(heading)
+        start = self.game.rival_lane_point(edge, .5)
+        obstacle = (start[0] + dx * 2.9, start[1] + dy * 2.9)
+        for blocker in ("player", "rival"):
+            with self.subTest(blocker=blocker):
+                taxi = RivalTaxi(
+                    "moving-rival", edge.id, start, heading, .5, (edge.way,),
+                    "depot", self.game.rival_lane_point(edge, .9), [edge.id], .9,
+                    phase="cruising", speed=9,
+                )
+                self.session.rival_taxis = {taxi.id: taxi}
+                self.session.citizens = []
+                self.session.paused = False
+                self.session.elapsed = .1
+                self.session.edge, self.session.heading = reverse.id, heading
+                self.session.point = obstacle if blocker == "player" else (10_000, 10_000)
+                if blocker == "rival":
+                    other = RivalTaxi(
+                        "parked-rival", reverse.id, obstacle, heading, .5, (reverse.way,),
+                        "depot", obstacle, [reverse.id], .5, phase="hail_boarding",
+                    )
+                    self.session.rival_taxis[other.id] = other
+                with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+                    self.game.advance_rival_taxis(self.session, .1)
+                    self.assertEqual(taxi.point, start)
+                    self.assertEqual(taxi.speed, 0)
+                    self.session.point = (10_000, 10_000)
+                    self.session.rival_taxis.pop("parked-rival", None)
+                    self.game.advance_rival_taxis(self.session, .1)
+                self.assertGreater(taxi.fraction, .5)
+
+    def test_rival_yields_to_active_pedestrian_on_its_road(self):
+        citizen, taxi = self.rival_hail_fixture()
+        dx, dy = math.cos(taxi.heading), math.sin(taxi.heading)
+        pedestrian = (taxi.point[0] + dx * 2.5, taxi.point[1] + dy * 2.5)
+        citizen.path = (pedestrian, (pedestrian[0] - dy, pedestrian[1] + dx))
+        citizen.distance, citizen.speed, citizen.hailing = 0, 0, False
+        taxi.speed = 9
+        start, fraction = taxi.point, taxi.fraction
+        self.session.point = (10_000, 10_000)
+        self.session.elapsed = .1
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_rival_taxis(self.session, .1)
+            self.assertEqual(taxi.point, start)
+            self.assertEqual(taxi.speed, 0)
+            self.session.citizens.clear()
+            self.game.advance_rival_taxis(self.session, .1)
+        self.assertGreater(taxi.fraction, fraction)
+        self.assertNotEqual(taxi.point, start)
+
+    def test_rival_accounts_for_pedestrian_motion_until_city_update(self):
+        citizen, taxi = self.rival_hail_fixture()
+        edge = self.game.roads.edges[taxi.edge]
+        dx, dy = math.cos(taxi.heading), math.sin(taxi.heading)
+        pedestrian = (taxi.point[0] - dy * 1.3, taxi.point[1] + dx * 1.3)
+        citizen.path = (pedestrian, (pedestrian[0] + dy, pedestrian[1] - dx))
+        citizen.distance, citizen.speed, citizen.hailing = 0, 1.35, False
+        self.session.point = (10_000, 10_000)
+        self.session.elapsed = .3
+        self.session.next_offer = self.session.next_citizen = math.inf
+        self.session.offers = []
+        start = taxi.point
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        for passengers in self.session.stand_queues.values():
+            passengers.groups.clear()
+            passengers.next_arrival = None
+        end = self.game.rival_lane_point(edge, taxi.fraction + .03 / edge.length)
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.assertTrue(self.game.rival_motion_clear(self.session, taxi, end, taxi.heading, edge))
+            self.game.advance_city(self.session, .3)
+            self.assertEqual(taxi.point, start)
+            self.assertEqual(taxi.speed, 0)
+            self.assertEqual(self.game.citizen_point(citizen), pedestrian)
+            self.assertTrue(citizen.traffic_waiting)
+            snapshot = self.game.snapshot(self.session)
+            self.assertEqual(next(c for c in snapshot["citizens"] if c["id"] == citizen.id)["motion"]["speed"], 0)
+            self.session.rival_taxis.clear()
+            self.session.elapsed = .6
+            self.game.advance_city(self.session, .3)
+        self.assertNotEqual(self.game.citizen_point(citizen), pedestrian)
+        self.assertFalse(citizen.traffic_waiting)
+
+    def test_pedestrian_can_walk_away_from_waiting_rival_taxi(self):
+        citizen, taxi = self.rival_hail_fixture()
+        dx, dy = math.cos(taxi.heading), math.sin(taxi.heading)
+        pedestrian = (taxi.point[0] - dy * 1.3, taxi.point[1] + dx * 1.3)
+        citizen.path = (pedestrian, (pedestrian[0] - dy * 5, pedestrian[1] + dx * 5))
+        citizen.distance, citizen.speed, citizen.hailing = 0, 1.35, False
+        self.session.point = (10_000, 10_000)
+        self.session.next_offer = self.session.next_citizen = math.inf
+        self.session.offers = []
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        for passengers in self.session.stand_queues.values():
+            passengers.groups.clear()
+            passengers.next_arrival = None
+        start = taxi.point
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.session.elapsed = .3
+            self.game.advance_city(self.session, .3)
+            self.assertEqual(taxi.point, start)
+            self.assertGreater(citizen.distance, 0)
+            self.assertFalse(citizen.traffic_waiting)
+            for tick in range(2, 6):
+                self.session.elapsed = tick * .3
+                self.game.advance_city(self.session, .3)
+        self.assertNotEqual(taxi.point, start)
+
+    def test_pedestrian_waits_when_path_turns_towards_taxi(self):
+        citizen, taxi = self.rival_hail_fixture()
+        dx, dy = math.cos(taxi.heading), math.sin(taxi.heading)
+        pedestrian = (taxi.point[0] - dy * 1.3, taxi.point[1] + dx * 1.3)
+        corner = (pedestrian[0] - dy * .05, pedestrian[1] + dx * .05)
+        citizen.path = (pedestrian, corner, taxi.point)
+        citizen.distance, citizen.speed, citizen.hailing = 0, 1.35, False
+        self.session.point = (10_000, 10_000)
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_citizen(self.session, citizen, .3)
+        self.assertEqual(self.game.citizen_point(citizen), pedestrian)
+        self.assertTrue(citizen.traffic_waiting)
+
+    def test_pedestrian_can_walk_around_a_clear_bend_near_taxi(self):
+        citizen, taxi = self.rival_hail_fixture()
+        dx, dy = math.cos(taxi.heading), math.sin(taxi.heading)
+        pedestrian = (taxi.point[0] - dy * 1.3, taxi.point[1] + dx * 1.3)
+        corner = (pedestrian[0] - dy * .1, pedestrian[1] + dx * .1)
+        end = (corner[0] + dx * 3, corner[1] + dy * 3)
+        self.session.point = (10_000, 10_000)
+        citizen.speed, citizen.hailing = 1.35, False
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            for direction in (1, -1):
+                with self.subTest(direction=direction):
+                    citizen.path = (pedestrian, corner, end) if direction == 1 else (end, corner, pedestrian)
+                    citizen.distance = 0 if direction == 1 else sum(
+                        math.dist(a, b) for a, b in zip(citizen.path, citizen.path[1:])
+                    )
+                    citizen.direction = direction
+                    self.game.advance_citizen(self.session, citizen, .3)
+                    self.assertFalse(citizen.traffic_waiting)
+                    self.assertGreater(math.dist(self.game.citizen_point(citizen), pedestrian), .1)
+
+    def test_pedestrian_cannot_cut_across_taxi_at_bend(self):
+        citizen, taxi = self.rival_hail_fixture()
+        dx, dy = math.cos(taxi.heading), math.sin(taxi.heading)
+        start = (taxi.point[0] - dy * 1.3, taxi.point[1] + dx * 1.3)
+        corner = (taxi.point[0] - dy * 1.1, taxi.point[1] + dx * 1.1)
+        end = (taxi.point[0] - dy * 2, taxi.point[1] + dx * 2)
+        citizen.path = (start, corner, end)
+        citizen.distance, citizen.speed, citizen.hailing = 0, 1.35, False
+        self.session.point = (10_000, 10_000)
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_citizen(self.session, citizen, .3)
+        self.assertEqual(self.game.citizen_point(citizen), start)
+        self.assertTrue(citizen.traffic_waiting)
+
+    def test_pedestrian_escape_uses_curb_trip_direction(self):
+        citizen, taxi = self.rival_hail_fixture()
+        dx, dy = math.cos(taxi.heading), math.sin(taxi.heading)
+        pedestrian = (taxi.point[0] - dy * 1.3, taxi.point[1] + dx * 1.3)
+        away = (pedestrian[0] - dy * 5, pedestrian[1] + dx * 5)
+        self.session.point = (10_000, 10_000)
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        citizen.speed, citizen.hailing = 1.35, False
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            for returning in (False, True):
+                with self.subTest(returning=returning):
+                    citizen.seeking_curb = not returning
+                    citizen.returning_to_walk = returning
+                    citizen.path = (away, pedestrian) if returning else (pedestrian, away)
+                    citizen.distance = 5 if returning else 0
+                    citizen.direction = 1 if returning else -1
+                    self.game.advance_citizen(self.session, citizen, .3)
+                    self.assertFalse(citizen.traffic_waiting)
+                    self.assertGreater(math.dist(self.game.citizen_point(citizen), taxi.point), 1.3)
+
+    def test_pedestrian_completes_clear_curb_transition_near_taxi(self):
+        citizen, taxi = self.rival_hail_fixture()
+        dx, dy = math.cos(taxi.heading), math.sin(taxi.heading)
+        near = (taxi.point[0] - dy * 1.3, taxi.point[1] + dx * 1.3)
+        away = (taxi.point[0] - dy * 1.5, taxi.point[1] + dx * 1.5)
+        self.session.point = (10_000, 10_000)
+        self.session.elapsed = .3
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            for returning in (False, True):
+                with self.subTest(returning=returning):
+                    citizen.hailing = False
+                    citizen.seeking_curb = not returning
+                    citizen.returning_to_walk = returning
+                    citizen.path = (away, near) if returning else (near, away)
+                    citizen.path_length = math.dist(near, away)
+                    citizen.distance = citizen.path_length if returning else 0
+                    citizen.speed = 1.35
+                    citizen.resume_walk = ((away, (away[0] - dy, away[1] + dx)), 0, 1)
+                    self.game.advance_citizen(self.session, citizen, .3)
+                    self.assertFalse(citizen.traffic_waiting)
+                    self.assertEqual(self.game.citizen_point(citizen), away)
+                    if returning:
+                        self.assertFalse(citizen.returning_to_walk)
+                        self.assertIsNone(citizen.resume_walk)
+                    else:
+                        self.assertTrue(citizen.hailing)
+                        self.assertFalse(citizen.seeking_curb)
+
+    def test_pedestrian_waits_when_curb_transition_is_blocked_by_taxi(self):
+        citizen, taxi = self.rival_hail_fixture()
+        dx, dy = math.cos(taxi.heading), math.sin(taxi.heading)
+        near = (taxi.point[0] - dy * 1.1, taxi.point[1] + dx * 1.1)
+        away = (taxi.point[0] - dy * 1.3, taxi.point[1] + dx * 1.3)
+        self.session.point = (10_000, 10_000)
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            for returning in (False, True):
+                with self.subTest(returning=returning):
+                    citizen.hailing = False
+                    citizen.seeking_curb = not returning
+                    citizen.returning_to_walk = returning
+                    citizen.path = (near, away) if returning else (away, near)
+                    citizen.path_length = math.dist(near, away)
+                    citizen.distance = citizen.path_length if returning else 0
+                    citizen.speed = 1.35
+                    citizen.resume_walk = ((near, (near[0] - dy, near[1] + dx)), 0, 1)
+                    self.game.advance_citizen(self.session, citizen, .3)
+                    self.assertTrue(citizen.traffic_waiting)
+                    self.assertEqual(self.game.citizen_point(citizen), away)
+                    self.assertEqual(citizen.seeking_curb, not returning)
+                    self.assertEqual(citizen.returning_to_walk, returning)
+
+    def test_pedestrian_can_leave_taxi_safety_margin_but_not_approach(self):
+        citizen, taxi = self.rival_hail_fixture()
+        dx, dy = math.cos(taxi.heading), math.sin(taxi.heading)
+        start = (taxi.point[0] - dy * 1.1, taxi.point[1] + dx * 1.1)
+        outward = (taxi.point[0] - dy * 3, taxi.point[1] + dx * 3)
+        inward = (taxi.point[0] - dy * .5, taxi.point[1] + dx * .5)
+        self.session.point = (10_000, 10_000)
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        citizen.speed, citizen.hailing = 1.35, False
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            for direction in (1, -1):
+                for moving_away, end in ((True, outward), (False, inward)):
+                    with self.subTest(direction=direction, moving_away=moving_away):
+                        citizen.path = (start, end) if direction == 1 else (end, start)
+                        citizen.distance = 0 if direction == 1 else math.dist(start, end)
+                        citizen.path_length = math.dist(start, end)
+                        citizen.direction = direction
+                        self.game.advance_citizen(self.session, citizen, .1)
+                        self.assertEqual(citizen.traffic_waiting, not moving_away)
+                        moved = math.dist(self.game.citizen_point(citizen), start)
+                        if moving_away:
+                            self.assertGreater(moved, .1)
+                        else:
+                            self.assertAlmostEqual(moved, 0)
+
+    def test_pedestrian_inside_taxi_footprint_cannot_escape_through_it(self):
+        citizen, taxi = self.rival_hail_fixture()
+        dx, dy = math.cos(taxi.heading), math.sin(taxi.heading)
+        start = (taxi.point[0] - dy * .9, taxi.point[1] + dx * .9)
+        citizen.path = (start, (taxi.point[0] - dy * 3, taxi.point[1] + dx * 3))
+        citizen.distance, citizen.speed, citizen.hailing = 0, 1.35, False
+        self.session.point = (10_000, 10_000)
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_citizen(self.session, citizen, .1)
+        self.assertTrue(citizen.traffic_waiting)
+        self.assertEqual(self.game.citizen_point(citizen), start)
+
+    def test_stand_passenger_waits_for_nearby_taxi(self):
+        bay = next(bay for bay in self.game.taxi_bays.values()
+                   if self.session.stand_queues[bay["id"]].groups)
+        passengers = self.session.stand_queues[bay["id"]]
+        group = passengers.groups[0]
+        group.members = [group.members[0]]
+        passengers.groups = [group]
+        group.members[0].distance = 2
+        passengers.next_arrival = None
+        before = passengers.layout.pose(2, 0, 1)
+        after = passengers.layout.pose(1.89, 0, 1)
+        distance = math.dist(before, after)
+        dx, dy = (after[0] - before[0]) / distance, (after[1] - before[1]) / distance
+        obstacle = (after[0] + dx * 1.75, after[1] + dy * 1.75)
+        edge = self.game.roads.edges[bay["edge"]]
+        blocker = RivalTaxi(
+            "blocker", edge.id, obstacle, math.atan2(dy, dx), .5, (edge.way,),
+            bay["id"], obstacle, [edge.id], .5, phase="hail_boarding",
+        )
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        self.session.citizens = []
+        self.session.rival_taxis = {blocker.id: blocker}
+        self.session.point = (10_000, 10_000)
+        self.session.paused = False
+        self.session.elapsed = .1
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_taxi_queues(self.session, .1)
+            self.assertEqual(group.members[0].distance, 2)
+            person = passengers.people(bay, before, 400)[0]
+            self.assertFalse(person["walking"])
+            self.assertEqual(person["motion"]["speed"], 0)
+            self.session.rival_taxis.clear()
+            self.session.elapsed = .2
+            self.game.advance_taxi_queues(self.session, .1)
+        self.assertAlmostEqual(group.members[0].distance, 1.89)
+
+    def test_stand_passenger_leaves_margin_only_if_other_taxis_are_clear(self):
+        bay = next(bay for bay in self.game.taxi_bays.values()
+                   if self.session.stand_queues[bay["id"]].layout.capacity)
+        passengers = self.session.stand_queues[bay["id"]]
+        group = PassengerGroup.create(self.session.stand_rng)
+        group.members = [group.members[0]]
+        group.members[0].distance = 2
+        passengers.groups = [group]
+        passengers.next_arrival = None
+        start = passengers.layout.pose(2, 0, 1)
+        end = passengers.layout.pose(1.89, 0, 1)
+        distance = math.dist(start, end)
+        dx, dy = (end[0] - start[0]) / distance, (end[1] - start[1]) / distance
+        edge = self.game.roads.edges[bay["edge"]]
+        heading = math.atan2(dy, dx)
+        offset = DRIVING["taxi_length"] / 2 + .425
+        taxis = []
+        for name, point in (
+            ("behind", (start[0] - dx * offset, start[1] - dy * offset)),
+            ("ahead", (start[0] + dx * offset, start[1] + dy * offset)),
+        ):
+            taxis.append(RivalTaxi(name, edge.id, point, heading, .5, (edge.way,),
+                                   bay["id"], point, [edge.id], .5, phase="hail_boarding"))
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        self.session.citizens = []
+        self.session.rival_taxis = {taxi.id: taxi for taxi in taxis}
+        self.session.point = (10_000, 10_000)
+        self.session.paused = False
+        self.session.elapsed = .1
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_taxi_queues(self.session, .1)
+            self.assertEqual(group.members[0].distance, 2)
+            del self.session.rival_taxis["ahead"]
+            self.session.elapsed = .2
+            self.game.advance_taxi_queues(self.session, .1)
+        self.assertAlmostEqual(group.members[0].distance, 1.89)
+
+    def test_stand_arrival_waits_until_spawn_is_clear(self):
+        bay = next(bay for bay in self.game.taxi_bays.values()
+                   if self.session.stand_queues[bay["id"]].layout.capacity)
+        passengers = self.session.stand_queues[bay["id"]]
+        passengers.groups.clear()
+        passengers.next_arrival = .1
+        spawn = passengers.layout.pose(passengers.layout.length - MEMBER_SPACING, 0, 1)
+        edge = self.game.roads.edges[bay["edge"]]
+        blocker = RivalTaxi(
+            "blocker", edge.id, spawn, bay["heading"], .5, (edge.way,),
+            bay["id"], spawn, [edge.id], .5, phase="hail_boarding",
+        )
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = queue.boarding = None
+        self.session.citizens = []
+        self.session.rival_taxis = {blocker.id: blocker}
+        self.session.point = (10_000, 10_000)
+        self.session.paused = False
+        self.session.elapsed = .1
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_taxi_queues(self.session, .1)
+            self.assertEqual(passengers.groups, [])
+            self.assertEqual(passengers.next_arrival, .1)
+            self.session.elapsed = 10
+            self.game.advance_taxi_queues(self.session, .1)
+            self.assertEqual(passengers.groups, [])
+            self.assertEqual(passengers.next_arrival, .1)
+            self.session.rival_taxis.clear()
+            self.session.elapsed = 10.1
+            self.game.advance_taxi_queues(self.session, .1)
+        self.assertEqual(len(passengers.groups), 1)
+        self.assertAlmostEqual(passengers.groups[0].members[0].distance,
+                               passengers.layout.length - MEMBER_SPACING - .11)
+
+    def test_rival_ignores_pedestrian_on_different_deck(self):
+        citizen, taxi = self.rival_hail_fixture()
+        edge = self.game.roads.edges[taxi.edge]
+        other_stop = next(stop for stop in self.game.street_stops if stop.edge != edge.id)
+        citizen.stop = other_stop.id
+        pedestrian = taxi.point
+        citizen.path = (pedestrian, (pedestrian[0] + 1, pedestrian[1]))
+        citizen.distance, citizen.speed, citizen.hailing = 0, 0, False
+        self.session.point = (10_000, 10_000)
+        for passengers in self.session.stand_queues.values():
+            passengers.groups.clear()
+            passengers.next_arrival = None
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = None
+        end = self.game.rival_lane_point(edge, taxi.fraction + .01 / edge.length)
+        with (
+            patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}),
+            patch.object(self.game.roads, "surface", return_value={"height": 0}),
+        ):
+            self.assertFalse(self.game.rival_motion_clear(self.session, taxi, end, taxi.heading, edge))
+        with (
+            patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}),
+            patch.object(
+                self.game.roads, "surface",
+                side_effect=lambda road, *_: {"height": 5 if road.id == other_stop.edge else 0},
+            ),
+        ):
+            self.assertTrue(self.game.rival_motion_clear(self.session, taxi, end, taxi.heading, edge))
+
+    def test_rival_swept_clearance_includes_waiting_stand_passengers(self):
+        bay = next(
+            bay for bay in self.game.taxi_bays.values()
+            if self.session.stand_queues[bay["id"]].groups
+        )
+        passengers = self.session.stand_queues[bay["id"]]
+        group = passengers.groups[0]
+        member = group.members[0]
+        person = passengers.layout.pose(member.distance, 0, len(group.members))
+        for key, other in self.session.stand_queues.items():
+            if key != bay["id"]:
+                other.groups.clear()
+            other.next_arrival = None
+        edge = self.game.roads.edges[bay["edge"]]
+        heading = bay["heading"]
+        dx, dy = math.cos(heading), math.sin(heading)
+        start = (person[0] - dx * 5, person[1] - dy * 5)
+        end = (person[0] + dx * 5, person[1] + dy * 5)
+        taxi = RivalTaxi(
+            "swept-rival", edge.id, start, heading, .5, (edge.way,),
+            bay["id"], end, [edge.id], .9,
+        )
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = None
+        self.session.citizens = []
+        self.session.point = (10_000, 10_000)
+        self.session.rival_taxis = {taxi.id: taxi}
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.assertFalse(self.game.rival_motion_clear(self.session, taxi, end, heading, edge))
+            passengers.groups.clear()
+            self.assertTrue(self.game.rival_motion_clear(self.session, taxi, end, heading, edge))
+
+    def test_rival_swept_clearance_includes_scheduled_stand_arrivals(self):
+        bay = next(bay for bay in self.game.taxi_bays.values()
+                   if self.session.stand_queues[bay["id"]].layout.capacity)
+        passengers = self.session.stand_queues[bay["id"]]
+        for other in self.session.stand_queues.values():
+            other.groups.clear()
+            other.next_arrival = None
+        passengers.next_arrival = .2
+        person = passengers.layout.pose(passengers.layout.length - MEMBER_SPACING, 0, 1)
+        edge = self.game.roads.edges[bay["edge"]]
+        heading = bay["heading"]
+        dx, dy = math.cos(heading), math.sin(heading)
+        start = (person[0] - dx * 5, person[1] - dy * 5)
+        end = (person[0] + dx * 5, person[1] + dy * 5)
+        taxi = RivalTaxi(
+            "swept-rival", edge.id, start, heading, .5, (edge.way,),
+            bay["id"], end, [edge.id], .9,
+        )
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = None
+        self.session.citizens = []
+        self.session.point = (10_000, 10_000)
+        self.session.elapsed = .3
+        self.session.rival_taxis = {taxi.id: taxi}
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.assertFalse(self.game.rival_motion_clear(self.session, taxi, end, heading, edge, .3))
+            passengers.next_arrival = .4
+            self.assertTrue(self.game.rival_motion_clear(self.session, taxi, end, heading, edge, .3))
+
+    def test_rival_swept_clearance_checks_intermediate_poses_and_height(self):
+        edge = self.game.roads.edges[self.session.edge]
+        start = self.game.rival_lane_point(edge, .5)
+        heading = self.game.roads.angle(edge)
+        dx, dy = math.cos(heading), math.sin(heading)
+        end = (start[0] + dx * 10, start[1] + dy * 10)
+        self.session.point = (start[0] + dx * 5, start[1] + dy * 5)
+        self.session.heading = heading
+        self.session.rival_taxis = {}
+        taxi = RivalTaxi(
+            "swept-rival", edge.id, start, heading, .5, (edge.way,),
+            "depot", end, [edge.id], .9,
+        )
+        player = [{"edge": edge.id, "point": self.session.point, "heading": heading}]
+        self.assertTrue(self.game.taxi_queue_clear(start, heading, edge, player))
+        self.assertTrue(self.game.taxi_queue_clear(end, heading, edge, player))
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.assertFalse(self.game.rival_motion_clear(self.session, taxi, end, heading, edge))
+            different_edge = next(other for other in self.game.roads.edges.values() if other.id != edge.id)
+            self.session.edge = different_edge.id
+            with patch.object(
+                self.game.roads, "surface",
+                side_effect=lambda road, *_: {"height": 0 if road.id == edge.id else 5},
+            ):
+                self.assertTrue(self.game.rival_motion_clear(self.session, taxi, end, heading, edge))
+
+    def test_rival_swept_clearance_includes_queued_taxis(self):
+        bay = next(bay for bay in self.game.taxi_bays.values() if bay["capacity"] > 1)
+        edge = self.game.roads.edges[bay["edge"]]
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = None
+        queue = self.session.taxi_queues[bay["id"]]
+        queue.taxis.append({"id": "queued-taxi", "distance": 0})
+        dx, dy = math.cos(bay["heading"]), math.sin(bay["heading"])
+        start = (bay["point"][0] - dx * 5, bay["point"][1] - dy * 5)
+        end = (bay["point"][0] + dx * 5, bay["point"][1] + dy * 5)
+        taxi = RivalTaxi(
+            "swept-rival", edge.id, start, bay["heading"], .5, (edge.way,),
+            bay["id"], end, [edge.id], .9,
+        )
+        self.session.point = (10_000, 10_000)
+        self.session.rival_taxis = {taxi.id: taxi}
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.assertFalse(self.game.rival_motion_clear(self.session, taxi, end, bay["heading"], edge))
+            queue.taxis.clear()
+            self.assertTrue(self.game.rival_motion_clear(self.session, taxi, end, bay["heading"], edge))
+
+    def test_rival_waits_in_place_at_blocked_road_handoff(self):
+        edge = next(
+            edge for edge in self.game.street_edges
+            if any(not other.wrongway and other.b != edge.a
+                   for other in self.game.roads.outgoing.get(edge.b, ()))
+        )
+        following = next(
+            other for other in self.game.roads.outgoing[edge.b]
+            if not other.wrongway and other.b != edge.a
+        )
+        start = self.game.rival_lane_point(edge, 1)
+        taxi = RivalTaxi(
+            "moving-rival", edge.id, start, self.game.roads.angle(edge), 1, (edge.way,),
+            "depot", self.game.rival_lane_point(following, .8), [edge.id, following.id], .8,
+            phase="occupied", passenger_count=1,
+        )
+        blocker = RivalTaxi(
+            "parked-rival", following.id, self.game.rival_lane_point(following, .01),
+            self.game.roads.angle(following), .01, (following.way,), "depot",
+            self.game.rival_lane_point(following, .01), [following.id], .01,
+            phase="hail_boarding",
+        )
+        for queue in self.session.taxi_queues.values():
+            queue.taxis.clear()
+            queue.departing = None
+        self.session.rival_taxis = {taxi.id: taxi, blocker.id: blocker}
+        self.session.rival_reservations.clear()
+        self.session.citizens = []
+        self.session.paused = False
+        self.session.elapsed = .1
+        self.session.point = (10_000, 10_000)
+        with patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}):
+            self.game.advance_rival_taxis(self.session, .1)
+            self.assertEqual((taxi.edge, taxi.fraction, taxi.point), (edge.id, 1, start))
+            self.assertEqual(taxi.speed, 0)
+            del self.session.rival_taxis[blocker.id]
+            self.session.edge = next(
+                other.id for other in self.game.roads.edges.values()
+                if edge.b not in {other.a, other.b}
+            )
+            self.session.point = self.game.rival_lane_point(following, 0)
+            self.session.heading = self.game.roads.angle(following)
+            with patch.object(self.game.roads, "surface", return_value={"height": 0}):
+                self.game.advance_rival_taxis(self.session, .1)
+            self.assertEqual((taxi.edge, taxi.fraction, taxi.point), (edge.id, 1, start))
+            self.session.point = (10_000, 10_000)
+            self.game.advance_rival_taxis(self.session, .1)
+        self.assertEqual(taxi.edge, following.id)
+
+    def test_occupied_rival_trip_returns_taxi_to_available_cruising(self):
+        edge = self.game.roads.edges[self.session.edge]
+        stop = self.game.stops["mongkok"]
+        taxi = RivalTaxi(
+            "occupied-taxi", edge.id, self.game.rival_lane_point(edge, .5),
+            self.game.roads.angle(edge), .5, (edge.way,), stop.id,
+            self.game.rival_lane_point(edge, .5), [edge.id], .50000001,
+            phase="occupied", passenger_count=2,
+        )
+        self.session.rival_taxis = {taxi.id: taxi}
+        self.session.paused = False
+        self.session.elapsed = .2
+        plan = {
+            "route": [edge.id], "fraction": .5, "target_fraction": .7,
+            "point": self.game.rival_lane_point(edge, .7),
+        }
+        with (
+            patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}),
+            patch.object(self.game, "rival_stand_destination", return_value=None),
+            patch.object(
+                self.game, "rival_destination",
+                return_value=(stop, plan),
+            ),
+        ):
+            self.game.advance_rival_taxis(self.session, .2)
+        self.assertEqual(taxi.passenger_count, 0)
+        self.assertEqual(taxi.phase, "cruising")
+        self.assertTrue(taxi.route)
+
+    def test_unreachable_rival_routes_are_retried_without_per_tick_searches(self):
+        edge = self.game.roads.edges[self.session.edge]
+        taxi = RivalTaxi(
+            "stranded-taxi", edge.id, self.session.point, self.session.heading,
+            .5, (edge.way,), "depot", self.session.point, [], .8,
+            phase="cruising",
+        )
+        self.session.rival_taxis = {taxi.id: taxi}
+        self.session.paused = False
+        self.session.elapsed = 1
+        with (
+            patch.dict(self.game.roads.document["transport_simulation"], {"enabled": True}),
+            patch.object(self.game, "rival_stand_destination", return_value=None),
+            patch.object(self.game, "rival_destination", return_value=None) as route,
+        ):
+            self.game.advance_rival_taxis(self.session, 1)
+            self.assertEqual(route.call_count, 1)
+            self.session.elapsed = 6.1
+            self.game.advance_rival_taxis(self.session, .1)
+        self.assertEqual(route.call_count, 2)
 
     def test_unreachable_street_hail_keeps_the_passenger_waiting(self):
         citizen = self.citizen()
@@ -1521,7 +2850,7 @@ class OrderApiTests(unittest.TestCase):
             self.assertIsNone(api_game.roads.route(
                 api_game.roads.edges[session.edge],
                 api_game.roads.edges[api_game.stops[offer.pickup].edge],
-                session.history, session.closed, session.traffic,
+                session.history, session.closed,
             ))
             pickup = api_game.roads.edges[api_game.stops[offer.pickup].edge]
             session.edge = pickup.id

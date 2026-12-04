@@ -1,0 +1,260 @@
+{
+  "district_map_version": "26cc699abef2",
+  "game_graph_boundary_geometry": {
+    "district_content_sha256": "cf5ed2e14c58102cf52b5a3f6ade4f50f7c7578183e14b4943811c18368c3f3a",
+    "endpoint": [
+      {
+        "distance_m": 0.634,
+        "edge_id": "1299968893:4:12041470180",
+        "projection_on_segment": true,
+        "unclamped_fraction": 0.758535
+      }
+    ],
+    "entry": [
+      {
+        "distance_m": 3.466,
+        "edge_id": "150771640:1:6370140834",
+        "projection_on_segment": false,
+        "unclamped_fraction": -0.082559
+      }
+    ],
+    "interpretation": "Nearest finite graph edges are geometric diagnostics only, not directional route coverage, vehicle access or boarding proof.",
+    "license": "ODbL-1.0",
+    "source": "OpenStreetMap contributors",
+    "source_timestamp": "2026-10-26T04:10:48Z",
+    "stop": [
+      {
+        "distance_m": 19.952,
+        "edge_id": "1299968893:4:12041470180",
+        "projection_on_segment": true,
+        "unclamped_fraction": 0.741265
+      }
+    ],
+    "supplemental_source_timestamp": "2026-11-11T15:56:02Z"
+  },
+  "gmb_length_condition_evaluation": {
+    "conditional_restrictions": {
+      "conditions": [
+        {
+          "applies_to_gmb": false,
+          "condition": "no_left_turn @ length > 8",
+          "osm_relation_id": 1446625,
+          "osm_relation_timestamp": "2023-08-29T12:31:41Z",
+          "osm_relation_version": 4,
+          "threshold_m": 8.0
+        },
+        {
+          "applies_to_gmb": false,
+          "condition": "no_right_turn @ length>8",
+          "osm_relation_id": 19844736,
+          "osm_relation_timestamp": "2025-11-21T08:26:21Z",
+          "osm_relation_version": 2,
+          "threshold_m": 8.0
+        }
+      ],
+      "reason": "all known length conditions exceed the legal PLB maximum",
+      "resolved_for_gmb": true
+    },
+    "effective_from": "2020-07-05",
+    "length_conditions_inapplicable_to_gmb": true,
+    "length_conditions_inapplicable_to_standard_buses": false,
+    "maximum_overall_length_m": 7.5,
+    "source_url": "https://www.td.gov.hk/en/transport_in_hong_kong/public_transport/minibuses/new_regulations/index.html",
+    "td_turn_records": [
+      {
+        "distance_m": 1.144,
+        "edge_names_match": false,
+        "identity_status": "nearby_but_edge_names_do_not_match",
+        "nearest_td_turn_id": 140202,
+        "osm_from_to_names": {
+          "from": "Ivy Street",
+          "to": "Ivy Street"
+        },
+        "osm_relation_id": 1446625,
+        "td_from_to_names": [
+          "IVY STREET",
+          "TAI KOK TSUI ROAD"
+        ],
+        "td_turn_attributes": {
+          "EDGE1FID": 31564,
+          "EDGE2FID": 16838,
+          "EXC_VEH_TYPE": "NA",
+          "INC_VEH_TYPE": "NA",
+          "NO_TURN": -1,
+          "OTHER_REST_TYPE": "Length",
+          "REMARKS": "Over 8m"
+        }
+      },
+      {
+        "distance_m": 5.129,
+        "edge_names_match": true,
+        "identity_status": "approximate_location_only_not_proven",
+        "nearest_td_turn_id": 3894,
+        "osm_from_to_names": {
+          "from": "Shanghai Street",
+          "to": "Waterloo Road"
+        },
+        "osm_relation_id": 19844736,
+        "td_from_to_names": [
+          "SHANGHAI STREET",
+          "WATERLOO ROAD"
+        ],
+        "td_turn_attributes": {
+          "EDGE1FID": 13485,
+          "EDGE2FID": 23658,
+          "EXC_VEH_TYPE": "NA",
+          "INC_VEH_TYPE": "ALL",
+          "NO_TURN": -1,
+          "OTHER_REST_TYPE": "Length",
+          "REMARKS": "NRT/Over 8m"
+        }
+      }
+    ],
+    "vehicle_class": "public light bus"
+  },
+  "kind": "offline_td_transit_road_evidence_audit",
+  "live_eligibility": {
+    "blockers": [
+      "relevant_stop_outside_12m_centerline_bound",
+      "vehicle_specific_road_access_not_certified",
+      "boarding_and_curb_access_not_proven",
+      "official_centerline_alignment_is_sampled_not_continuous_proof"
+    ],
+    "usable_for_live_buses": false
+  },
+  "official_centerline_alignment": {
+    "connected_transitions": [
+      {
+        "endpoint_gap_m": 0.0,
+        "from_object_id": 31179,
+        "to_object_id": 31180
+      },
+      {
+        "endpoint_gap_m": 0.0,
+        "from_object_id": 31180,
+        "to_object_id": 31177
+      },
+      {
+        "endpoint_gap_m": 0.0,
+        "from_object_id": 31177,
+        "to_object_id": 31178
+      }
+    ],
+    "continuous_coverage_proven": false,
+    "end_offset_m": 0.015,
+    "endpoint_offsets_m": [
+      0.016,
+      0.015
+    ],
+    "interpretation": "Dense sampled alignment to connected TD centerlines; not a legal access decision or replacement for the game-road graph.",
+    "maximum_offset_m": 0.042,
+    "maximum_sample_spacing_m": 0.948,
+    "sample_count": 202,
+    "sequence": [
+      {
+        "feature_last_updated_epoch_ms": 1241784000000,
+        "first_sample": 0,
+        "object_id": 31179,
+        "route_id": 105856,
+        "street_name": "SAI YEUNG CHOI STREET SOUTH",
+        "travel_direction": 3
+      },
+      {
+        "feature_last_updated_epoch_ms": 1241784000000,
+        "first_sample": 65,
+        "object_id": 31180,
+        "route_id": 105882,
+        "street_name": "SAI YEUNG CHOI STREET SOUTH",
+        "travel_direction": 3
+      },
+      {
+        "feature_last_updated_epoch_ms": 1241784000000,
+        "first_sample": 88,
+        "object_id": 31177,
+        "route_id": 105840,
+        "street_name": "SAI YEUNG CHOI STREET SOUTH",
+        "travel_direction": 3
+      },
+      {
+        "feature_last_updated_epoch_ms": 1241784000000,
+        "first_sample": 113,
+        "object_id": 31178,
+        "route_id": 105759,
+        "street_name": "SAI YEUNG CHOI STREET SOUTH",
+        "travel_direction": 3
+      }
+    ],
+    "start_offset_m": 0.016,
+    "status": "directed_connected_sampled_alignment"
+  },
+  "other_road_access_evidence": {
+    "bus_only_lanes_in_section_query": [
+      {
+        "object_id": 21,
+        "road_route_id": 105836,
+        "road_route_is_in_matched_section": false
+      },
+      {
+        "object_id": 144,
+        "road_route_id": 105867,
+        "road_route_is_in_matched_section": false
+      }
+    ],
+    "interpretation": "Absent records do not prove permission; query results do not certify vehicle access or stop/curb access.",
+    "nearby_adjacent_plb_prohibition_requires_review": false,
+    "permit_access_signs_in_section_query": [],
+    "prohibition_signs_in_section_query": [
+      {
+        "distance_to_section_endpoint_m": 21.48,
+        "excluded_vehicle_type": "NA",
+        "included_vehicle_type": "PLB",
+        "prohibition_id": 10898,
+        "remarks": "PLB Proh/ 0700-1000 & 1800-2000",
+        "road_route_id": 105825,
+        "road_route_is_in_matched_section": false
+      }
+    ],
+    "section_turn_records_matching_centerline_transitions": 0,
+    "vehicle_restrictions_in_section_query": [
+      {
+        "max_length": "8",
+        "object_id": 456,
+        "road_route_id": 165039,
+        "road_route_is_in_matched_section": false
+      }
+    ]
+  },
+  "relevant_stop": {
+    "boarding_access_proven": false,
+    "existing_match_bound_m": 12.0,
+    "official_source_updated_at": "2026-10-13T00:00:00",
+    "stop_id": 20012427,
+    "stop_sequence": 6,
+    "td_centerline_distance_m": 19.359,
+    "within_match_bound": false
+  },
+  "route_package_version": "906e5e1be0558d40d63641dcea753ce6ef9e385b70b0a82501b7291a9ca980d7",
+  "schema_version": 1,
+  "section": {
+    "end_m": 39589.607,
+    "key": [
+      "gmb",
+      2004762,
+      2
+    ],
+    "length_m": 190.532,
+    "section_index": 1,
+    "start_m": 39399.075
+  },
+  "source_provenance": {
+    "coordinate_reference": "EPSG:2326 (Hong Kong 1980 Grid)",
+    "dataset_resource_url": "https://data.gov.hk/en-data/dataset/hk-td-tis_15-road-network-v2/resource/38eec12e-6b66-489a-9a1b-736598ab16fd",
+    "dataset_url": "https://data.gov.hk/en-data/dataset/hk-td-tis_15-road-network-v2",
+    "retrieved_at": "2026-12-03T06:17:16.729400+00:00",
+    "road_network_last_updated": "2026-11-20",
+    "terms_url": "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC?lang=en"
+  },
+  "source_snapshot_sha256": "2cb13f6df7226fa53877cca234f8a7e7d616f8b07d23c6f90887944a763ed9c2",
+  "status": "internal_evidence_only_not_bus_access_or_live_traffic_approval",
+  "version": "8ca59a2c88cccb14aabb1caa2d9920744324315b8e5a51ba923b741a8f104b31"
+}

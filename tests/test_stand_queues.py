@@ -12,6 +12,20 @@ from stand_queues import GROUP_SPACING, PassengerGroup, StandLayout, StandPassen
 
 
 class StandQueueTests(unittest.TestCase):
+    def test_waiting_motion_is_stationary_when_arrival_occurs_at_end_of_step(self):
+        rng = random.Random(3)
+        member = StandPassenger("member", generate_passenger(rng), PassengerTraits(), distance=2)
+        queue = StandQueue(StandLayout("ordinary", 2, ((0, 0), (20, 0))),
+                           [PassengerGroup("group", [member])], next_arrival=1)
+        queue.advance(1, 1, rng, lambda start, end: start == end)
+        self.assertEqual(member.distance, 2)
+        self.assertTrue(member.traffic_waiting)
+        person = queue.people({"id": "stand", "edge": "road"}, (0, 0), 400)[0]
+        self.assertEqual(person["motion"]["speed"], 0)
+        queue.advance(.1, 1.1, rng)
+        self.assertFalse(member.traffic_waiting)
+        self.assertLess(member.distance, 2)
+
     def test_members_wait_in_compact_clusters_and_board_from_their_actual_positions(self):
         rng = random.Random(13)
         bay = {"id": "stand", "edge": "road"}

@@ -187,10 +187,10 @@ class WalkingNetwork:
             links[-1]["allowed_roads"] = allowed
         return cls(nodes, links, crossings, sidewalks.cache)
 
-    def save(self, roads, records):
+    def save(self, roads, records, path=None):
         saved = {"key": geometry_key(roads, records), "nodes": self.nodes, "links": self.links,
                  "crossings": self.crossings, "paths": self.paths}
-        NETWORK_FILE.write_text(json.dumps(saved, separators=(",", ":")), encoding="utf-8")
+        (path or NETWORK_FILE).write_text(json.dumps(saved, separators=(",", ":")), encoding="utf-8")
 
     def locate(self, edge, side, point):
         candidates = self.by_edge.get((edge, side), [])

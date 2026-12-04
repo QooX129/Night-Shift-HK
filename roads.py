@@ -12,6 +12,8 @@ from typing import TypedDict
 from elevation import surface_pose, slope_speed_limit
 from tunnel_clearance import correct_tunnel_clearance
 from taxi_bays import build_taxi_bays, point_in_bay
+from travel_time_congestion import TravelTimeCongestion
+from transport_simulation import TAXI_LENGTH, TAXI_WIDTH, TRAFFIC_ARCHETYPE_DIMENSIONS, TRAFFIC_RELEASE_ENABLED
 
 
 Point = tuple[float, float]
@@ -45,8 +47,8 @@ class DrivingConfig(TypedDict):
 
 DRIVING: DrivingConfig = {
     "taxi_radius": 2.5,
-    "taxi_length": 2.61,
-    "taxi_width": 1.35,
+    "taxi_length": TAXI_LENGTH,
+    "taxi_width": TAXI_WIDTH,
     "max_speed": 160 / 3.6,
     "acceleration": 7,
     "upgraded_acceleration": 9.1,
@@ -173,7 +175,15 @@ class RoadMap:
             self.elevation["road_junctions"] = junctions
             self.elevation["tunnel_profiles"] = pieces
         self.document["driving"] = DRIVING
-        self.version += "-manual-3" + ("-tunnel-clearance-1" if self.elevation else "") + width_version
+        self.document["transport_simulation"] = {
+            "enabled": TRAFFIC_RELEASE_ENABLED,
+            "archetypes": {kind: dimensions.copy()
+                           for kind, dimensions in TRAFFIC_ARCHETYPE_DIMENSIONS.items()},
+        }
+        self.version += (
+            "-manual-3" + ("-tunnel-clearance-1" if self.elevation else "")
+            + width_version + f"-traffic-{int(TRAFFIC_RELEASE_ENABLED)}-archetypes-3"
+        )
         self.document["version"] = self.version
         self.outgoing: dict[str, list[Edge]] = {}
         self.neighbors: dict[str, set[str]] = {}
@@ -406,6 +416,148 @@ class RoadMap:
                 matches.append((score, edge.id, match))
         return min(matches, key=lambda m: (m[0], m[1]))[2] if matches else None
 
+    def constrain(
+        self, old: Point, desired: Point, heading: float, previous: Edge,
+        closed: set[int], selected_exit: str | None = None,
+        selected_junction: str | None = None,
+    ) -> tuple[Point, Edge, bool, bool]:
+        """Constrain a swept taxi pose to connected road corridors."""
+        radius = 0 if DRIVING["taxi_length"] else DRIVING["taxi_radius"]
+        left, top, right, bottom = self.bounds
+        in_bounds = lambda point: (
+            left + radius <= point[0] <= right - radius
+            and top + radius <= point[1] <= bottom - radius
+        )
+        projection = project(desired, self.nodes[previous.a], self.nodes[previous.b])
+        approaching_selection = (
+            previous.b == selected_junction and projection[2] < 1
+            and math.cos(heading - self.angle(previous)) > 0.35
+        )
+        allowance = self.penetration(old, heading, previous) if DRIVING["taxi_length"] else 0
+        desired_fits = DRIVING["taxi_length"] and self.body_fits(
+            desired, heading, previous, allowance=allowance
+        )
+        best = None
+        saw_closed = False
+
+        def consider(point: Point, spacing: float = 0.4) -> None:
+            nonlocal best, saw_closed
+            if not in_bounds(point):
+                return
+            travel = math.dist(old, point)
+            if travel > math.dist(old, desired) + 1e-6:
+                return
+            steps = max(1, math.ceil(travel / spacing))
+            current, match, cursor = previous, None, old
+            blocked_ways = closed - {previous.way} if previous.way in closed else closed
+            for index in range(1, steps + 1):
+                sample = (
+                    old[0] + (point[0] - old[0]) * index / steps,
+                    old[1] + (point[1] - old[1]) * index / steps,
+                )
+                tolerance = self.penetration(cursor, heading, current) if DRIVING["taxi_length"] else 0
+                match = self.corridor_match(
+                    sample, heading, current, selected_exit, selected_junction,
+                    allowance=tolerance, closed=blocked_ways,
+                )
+                if match is None:
+                    physical = self.corridor_match(
+                        sample, heading, current, selected_exit, selected_junction,
+                        check_body=False,
+                    )
+                    if physical and physical.edge.way in closed:
+                        saw_closed = True
+                    return
+                if match.edge.way != previous.way:
+                    blocked_ways = closed
+                current, cursor = match.edge, sample
+            error = math.dist(desired, point)
+            score = match.distance + (1 - math.cos(heading - self.angle(match.edge))) * 0.15
+            if best is None or error < best[0] - 1e-8 or (
+                abs(error - best[0]) < 1e-8 and score < best[1]
+            ):
+                best = (error, score, match, point)
+
+        for edge in self.corridor_edges(desired, previous, selected_exit, selected_junction):
+            if approaching_selection and edge.id != previous.id:
+                continue
+            if selected_junction is not None and edge.a == selected_junction and edge.id != selected_exit:
+                continue
+            if edge.way in closed and edge.way != previous.way:
+                continue
+            nearest, distance, _ = project(desired, self.nodes[edge.a], self.nodes[edge.b])
+            relative = heading - self.angle(edge)
+            support = (
+                abs(math.sin(relative)) * DRIVING["taxi_length"] / 2
+                + abs(math.cos(relative)) * DRIVING["taxi_width"] / 2
+            ) if DRIVING["taxi_length"] else 0
+            limit = max(0, self.radius(edge) - support + allowance)
+            scale = limit / distance if distance > limit and distance else 1
+            point = desired if desired_fits else (
+                nearest[0] + (desired[0] - nearest[0]) * scale,
+                nearest[1] + (desired[1] - nearest[1]) * scale,
+            )
+            consider(point)
+
+        if DRIVING["taxi_length"] and (best is None or best[0] > 1e-6):
+            edges = self.corridor_edges(desired, previous)
+            colliders = self.collider_segments(edges)
+            cosine, sine = math.cos(heading), math.sin(heading)
+            half_length, half_width = DRIVING["taxi_length"] / 2, DRIVING["taxi_width"] / 2
+            point = desired
+            for _ in range(4):
+                before = point
+                for x in (-half_length, 0, half_length):
+                    for y in (-half_width, 0, half_width):
+                        corner = (
+                            point[0] + x * cosine - y * sine,
+                            point[1] + x * sine + y * cosine,
+                        )
+                        nearest = None
+                        for a, b, collider_radius in colliders:
+                            projected, distance, _ = project(corner, a, b)
+                            excess = distance - collider_radius - allowance
+                            if nearest is None or excess < nearest[0]:
+                                nearest = (excess, projected, distance)
+                        if nearest and nearest[0] > 0:
+                            _, projected, distance = nearest
+                            correction = (nearest[0] + 1e-7) / distance
+                            point = (
+                                point[0] - (corner[0] - projected[0]) * correction,
+                                point[1] - (corner[1] - projected[1]) * correction,
+                            )
+                        point = (
+                            point[0] + max(0, left - allowance - corner[0])
+                            - max(0, corner[0] - right - allowance),
+                            point[1] + max(0, top - allowance - corner[1])
+                            - max(0, corner[1] - bottom - allowance),
+                        )
+                consider(point)
+                if (best and best[0] < 1e-6) or math.dist(point, before) < 1e-8:
+                    break
+
+        if not best:
+            dx, dy = desired[0] - old[0], desired[1] - old[1]
+            for degrees in (15, 30, 45, 60, 75, 85):
+                angle = math.radians(degrees)
+                cosine, sine = math.cos(angle), math.sin(angle)
+                for side in (-1, 1):
+                    point = (
+                        old[0] + (dx * cosine - side * dy * sine) * cosine,
+                        old[1] + (side * dx * sine + dy * cosine) * cosine,
+                    )
+                    if DRIVING["taxi_length"] and not self.body_fits(
+                        point, heading, previous, allowance=allowance
+                    ):
+                        continue
+                    consider(point, 0.05)
+                if best and math.dist(best[3], old) > 1e-7:
+                    break
+
+        if best is None:
+            return old, previous, True, saw_closed
+        return best[3], best[2].edge, best[0] > 1e-6, saw_closed and best[0] > 1e-6
+
     def branches(self, incoming: Edge, closed: set[int]) -> list[Edge]:
         return [e for e in self.outgoing.get(incoming.b, [])
                 if e.b != incoming.a and e.way not in closed]
@@ -488,7 +640,10 @@ class RoadMap:
             if e.way not in closed and self.legal(incoming, e, history)
         ]
 
-    def route(self, start: Edge, target: Edge, history: tuple[int, ...], closed: set[int], traffic: dict[int, float]) -> list[str] | None:
+    def route(
+        self, start: Edge, target: Edge, history: tuple[int, ...], closed: set[int],
+        *, travel_times: TravelTimeCongestion | None = None, now: float = 0,
+    ) -> list[str] | None:
         if target.way in closed:
             return None
         if start.wrongway:
@@ -497,7 +652,7 @@ class RoadMap:
         initial = (start.id, self.route_history(self.history(history, start.way)))
         goal = self.nodes[target.b]
         # A* guide: edge lengths are never shorter than 0.99 × straight-line distance.
-        scale = 0.99 / max([1.0, *traffic.values()])
+        scale = 0.99 / DRIVING["max_speed"]
 
         def estimate(edge: Edge) -> float:
             return math.dist(self.nodes[edge.b], goal) * scale
@@ -507,6 +662,21 @@ class RoadMap:
         costs = {initial: 0.0}
         parents: dict[tuple, tuple] = {}
         closed_states: set[tuple] = set()
+        edge_costs: dict[str, float] = {}
+
+        def travel_cost(edge: Edge) -> float:
+            if edge.id not in edge_costs:
+                heading = math.atan2(self.nodes[edge.b][1] - self.nodes[edge.a][1],
+                                     self.nodes[edge.b][0] - self.nodes[edge.a][0])
+                free_flow = edge.length / self.speed_limit(edge, self.nodes[edge.a], heading)
+                observation = travel_times.get(edge.id, free_flow, now) if travel_times else None
+                if observation:
+                    delay = max(0.0, observation.seconds - free_flow)
+                    edge_costs[edge.id] = free_flow + delay * observation.confidence
+                else:
+                    edge_costs[edge.id] = free_flow
+            return edge_costs[edge.id]
+
         found = None
         while queue:
             _, _, state = heapq.heappop(queue)
@@ -521,10 +691,13 @@ class RoadMap:
             for nxt in self.exits(edge, state[1], closed):
                 next_history = self.route_history(self.history(state[1], nxt.way))
                 next_state = (nxt.id, next_history)
-                heading = math.atan2(self.nodes[nxt.b][1] - self.nodes[nxt.a][1],
-                                     self.nodes[nxt.b][0] - self.nodes[nxt.a][0])
-                candidate = cost + nxt.length / traffic.get(nxt.way, 1.0) * DRIVING["max_speed"] / self.speed_limit(
-                    nxt, self.nodes[nxt.a], heading)
+                if travel_times is None:
+                    heading = math.atan2(self.nodes[nxt.b][1] - self.nodes[nxt.a][1],
+                                         self.nodes[nxt.b][0] - self.nodes[nxt.a][0])
+                    edge_cost = nxt.length / self.speed_limit(nxt, self.nodes[nxt.a], heading)
+                else:
+                    edge_cost = travel_cost(nxt)
+                candidate = cost + edge_cost
                 if candidate < costs.get(next_state, math.inf):
                     costs[next_state] = candidate
                     parents[next_state] = state

@@ -1,0 +1,157 @@
+{
+  "route_keys": [
+    ["bus", 7, 1]
+  ],
+  "estimates": {
+    "basis": "game_estimate_not_published_schedule",
+    "published_schedule": false,
+    "start": "midnight_tick_zero",
+    "headway_seconds": 900,
+    "dwell_seconds": 20,
+    "cruise_speed_mps": 8.0,
+    "boarding_demand_per_nonterminal_stop": 8,
+    "passenger_capacity_by_mode": {
+      "bus": 40,
+      "gmb": 16
+    },
+    "passenger_model": "deterministic_game_estimate_not_observed_demand",
+    "alighting_rule": "ceil_one_third_at_intermediate_stops_all_at_final_stop",
+    "capacity_basis": "game_estimate_not_verified_vehicle_capacity"
+  },
+  "steps": [
+    {
+      "action": "snapshot",
+      "expect": {
+        "tick": 0,
+        "paused": false,
+        "vehicles": [["[\"bus\",7,1,0]", 0, "moving", 0, false, 0, 40]],
+        "events": ["departure"]
+      }
+    },
+    {
+      "action": "advance",
+      "ticks": 60,
+      "expect": {
+        "tick": 60,
+        "paused": false,
+        "vehicles": [["[\"bus\",7,1,0]", 4, "dwelling", 1170, false, 8, 40]],
+        "events": [
+          "departure",
+          "stop:middle@30",
+          "exchange:[\"bus\",7,1,0]:middle:+8/-0=8@30"
+        ]
+      }
+    },
+    {
+      "action": "pause",
+      "expect": {
+        "tick": 60,
+        "paused": true,
+        "vehicles": [["[\"bus\",7,1,0]", 4, "dwelling", 1170, false, 8, 40]],
+        "events": [
+          "departure",
+          "stop:middle@30",
+          "exchange:[\"bus\",7,1,0]:middle:+8/-0=8@30"
+        ]
+      }
+    },
+    {
+      "action": "advance",
+      "ticks": 9999,
+      "expect": {
+        "tick": 60,
+        "paused": true,
+        "vehicles": [["[\"bus\",7,1,0]", 4, "dwelling", 1170, false, 8, 40]],
+        "events": [
+          "departure",
+          "stop:middle@30",
+          "exchange:[\"bus\",7,1,0]:middle:+8/-0=8@30"
+        ]
+      }
+    },
+    {
+      "action": "resume",
+      "expect": {
+        "tick": 60,
+        "paused": false,
+        "vehicles": [["[\"bus\",7,1,0]", 4, "dwelling", 1170, false, 8, 40]],
+        "events": [
+          "departure",
+          "stop:middle@30",
+          "exchange:[\"bus\",7,1,0]:middle:+8/-0=8@30"
+        ]
+      }
+    },
+    {
+      "action": "advance",
+      "ticks": 1200,
+      "expect": {
+        "tick": 1260,
+        "paused": false,
+        "vehicles": [["[\"bus\",7,1,0]", 8, "moving", 0, true, 8, 40]],
+        "events": [
+          "departure",
+          "stop:middle@30",
+          "exchange:[\"bus\",7,1,0]:middle:+8/-0=8@30",
+          "entry:6@1245"
+        ]
+      }
+    },
+    {
+      "action": "advance",
+      "ticks": 60,
+      "expect": {
+        "tick": 1320,
+        "paused": false,
+        "vehicles": [["[\"bus\",7,1,0]", 16, "moving", 0, true, 8, 40]],
+        "events": [
+          "departure",
+          "stop:middle@30",
+          "exchange:[\"bus\",7,1,0]:middle:+8/-0=8@30",
+          "entry:6@1245",
+          "exit:10@1275",
+          "entry:12@1290"
+        ]
+      }
+    },
+    {
+      "action": "advance",
+      "ticks": 60,
+      "expect": {
+        "tick": 1380,
+        "paused": false,
+        "vehicles": [["[\"bus\",7,1,0]", 20, "dwelling", 1170, true, 0, 40]],
+        "events": [
+          "departure",
+          "stop:middle@30",
+          "exchange:[\"bus\",7,1,0]:middle:+8/-0=8@30",
+          "entry:6@1245",
+          "exit:10@1275",
+          "entry:12@1290",
+          "stop:terminal@1350",
+          "exchange:[\"bus\",7,1,0]:terminal:+0/-8=0@1350"
+        ]
+      }
+    },
+    {
+      "action": "advance",
+      "ticks": 1201,
+      "expect": {
+        "tick": 2581,
+        "paused": false,
+        "vehicles": [],
+        "events": [
+          "departure",
+          "stop:middle@30",
+          "exchange:[\"bus\",7,1,0]:middle:+8/-0=8@30",
+          "entry:6@1245",
+          "exit:10@1275",
+          "entry:12@1290",
+          "stop:terminal@1350",
+          "exchange:[\"bus\",7,1,0]:terminal:+0/-8=0@1350",
+          "complete@2551"
+        ]
+      }
+    }
+  ]
+}

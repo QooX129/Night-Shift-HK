@@ -80,11 +80,13 @@ function randomGenerator(seed) {
   };
 }
 
-export function advertTexture() {
+export function advertTexture(maxTextureSize = 4096) {
+  const scale = Math.min(4, maxTextureSize / (GRID * CELL));
   const canvas = document.createElement("canvas");
-  canvas.width = GRID * CELL;
-  canvas.height = 7 * CELL;
+  canvas.width = GRID * CELL * scale;
+  canvas.height = 7 * CELL * scale;
   const ctx = canvas.getContext("2d");
+  ctx.scale(scale, scale);
   for (let style = 0; style < SIGNS.length; style++) for (let variant = 0; variant < VARIANTS; variant++) {
     const index = style * VARIANTS + variant;
     const [title, subtitle, background, accent, shape] = SIGNS[style];
@@ -100,7 +102,7 @@ export function advertTexture() {
     ctx.fillRect(0, 0, width, height);
     ctx.strokeStyle = accent;
     ctx.lineWidth = shape === "neon" ? 5 : 4;
-    if (shape === "neon") { ctx.shadowColor = accent; ctx.shadowBlur = 10; }
+    if (shape === "neon") { ctx.shadowColor = accent; ctx.shadowBlur = 10 * scale; }
     if (shape === "round") {
       ctx.beginPath(); ctx.arc(width / 2, height / 2, width / 2 - 4, 0, Math.PI * 2); ctx.stroke();
     } else ctx.strokeRect(4, 4, width - 8, height - 8);
@@ -124,7 +126,7 @@ export function advertTexture() {
     }
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillStyle = accent;
-    if (shape === "neon") { ctx.shadowColor = accent; ctx.shadowBlur = 8; }
+    if (shape === "neon") { ctx.shadowColor = accent; ctx.shadowBlur = 8 * scale; }
     if (shape === "vertical") {
       ctx.font = `bold ${Math.min(width * .6, height / 5)}px sans-serif`;
       [...title].forEach((character, i) => ctx.fillText(character, width / 2, height * (.16 + i * .225)));
@@ -172,6 +174,9 @@ export function advertTexture() {
   ctx.fillRect(FRAME_CELL % GRID * CELL, Math.floor(FRAME_CELL / GRID) * CELL, CELL, CELL);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
   return texture;
 }
 

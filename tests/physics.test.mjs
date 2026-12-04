@@ -763,11 +763,11 @@ test("closures block entry but a taxi already on a newly closed way can drive ou
   assert.equal(roads.edges.get(car.edge).way, 2, "cannot re-enter after leaving");
 });
 
-test("traffic, fuel, closed roads, and world bounds constrain both forward and reverse", () => {
+test("congestion data no longer multiplies speed; fuel, closures, and bounds still apply", () => {
   const roads = network(), car = carAt();
   car.speed = roads.driving.max_speed;
-  stepCar(car, { gas: true }, 1 / 60, { traffic: 0.5, roads });
-  assert.equal(car.speed, roads.driving.max_speed / 2);
+  stepCar(car, { gas: true }, 1 / 60, { roads, traffic: 0.5 });
+  assert.equal(car.speed, roads.driving.max_speed);
   car.speed = 0;
   for (let i = 0; i < 60; i++) stepCar(car, { brake: true }, 1 / 60, { fuel: 0, roads });
   assert.equal(Math.abs(car.speed), 0);

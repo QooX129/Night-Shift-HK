@@ -1,5 +1,6 @@
 """Prepare mapped facility facade attachments from the retained OSM snapshot."""
 
+import argparse
 import hashlib
 import json
 import math
@@ -266,9 +267,13 @@ def build(source_path: Path, map_path: Path, models_path: Path,
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
+    parser.add_argument("--source", type=Path, default=ROOT / "data/facility-source.osm.json")
+    args = parser.parse_args()
     build(
-        ROOT / "data/facility-source.osm.json",
-        ROOT / "data/district.json",
-        ROOT / "data/building-models.json",
-        ROOT / "data/facilities.json",
+        args.source,
+        args.data_dir / "district.json",
+        args.data_dir / "building-models.json",
+        args.data_dir / "facilities.json",
     )

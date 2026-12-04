@@ -1,0 +1,1424 @@
+{
+ "currentVersion": 10.91,
+ "cimVersion": "2.9.0",
+ "id": 27,
+ "name": "DTAD_RD_MARK_SYM_PT",
+ "type": "Feature Layer",
+ "parentLayer": null,
+ "defaultVisibility": true,
+ "minScale": 0,
+ "maxScale": 0,
+ "canScaleSymbols": false,
+ "geometryType": "esriGeometryPoint",
+ "description": "",
+ "copyrightText": "",
+ "editFieldsInfo": null,
+ "ownershipBasedAccessControlForFeatures": null,
+ "syncCanReturnChanges": false,
+ "relationships": [],
+ "isDataVersioned": false,
+ "isDataArchived": false,
+ "infoInEstimates": [
+  "extent",
+  "count"
+ ],
+ "isDataBranchVersioned": false,
+ "isDataReplicaTracked": false,
+ "isCoGoEnabled": false,
+ "supportsRollbackOnFailureParameter": true,
+ "archivingInfo": {
+  "supportsQueryWithHistoricMoment": false,
+  "startArchivingMoment": -1
+ },
+ "supportsStatistics": true,
+ "supportsExceedsLimitStatistics": true,
+ "supportsAdvancedQueries": true,
+ "supportsValidateSQL": true,
+ "supportsCoordinatesQuantization": true,
+ "supportsQuantizationEditMode": true,
+ "supportsCalculate": true,
+ "supportsASyncCalculate": true,
+ "supportsDatumTransformation": true,
+ "advancedQueryCapabilities": {
+  "supportsPagination": true,
+  "supportsTrueCurve": true,
+  "supportsQueryWithDistance": true,
+  "supportsReturningQueryExtent": true,
+  "supportsStatistics": true,
+  "supportsPercentileStatistics": true,
+  "supportsHavingClause": true,
+  "supportsOrderBy": true,
+  "supportsDistinct": true,
+  "supportsCountDistinct": true,
+  "supportsQueryWithResultType": true,
+  "supportsReturningGeometryCentroid": false,
+  "supportsSqlExpression": true,
+  "supportsQueryWithDatumTransformation": true,
+  "supportsLod": false,
+  "supportsQueryWithLodSR": false,
+  "supportsQueryAnalytic": false
+ },
+ "advancedEditingCapabilities": {
+  "supportedSqlFormatsInCalculate": [
+   "standard"
+  ],
+  "supportsAsyncApplyEdits": true
+ },
+ "hasMetadata": true,
+ "extent": {
+  "xmin": 803843.8454999998,
+  "ymin": 807384.7953999992,
+  "xmax": 852738.2274000002,
+  "ymax": 846086.9353,
+  "spatialReference": {
+   "wkid": 102140,
+   "latestWkid": 2326,
+   "xyTolerance": 0.001,
+   "zTolerance": 0.001,
+   "mTolerance": 0.001,
+   "falseX": -4786700,
+   "falseY": -11651800,
+   "xyUnits": 10000,
+   "falseZ": -100000,
+   "zUnits": 10000,
+   "falseM": -100000,
+   "mUnits": 10000
+  }
+ },
+ "sourceSpatialReference": {
+  "wkid": 102140,
+  "latestWkid": 2326,
+  "xyTolerance": 0.001,
+  "zTolerance": 0.001,
+  "mTolerance": 0.001,
+  "falseX": -4786700,
+  "falseY": -11651800,
+  "xyUnits": 10000,
+  "falseZ": -100000,
+  "zUnits": 10000,
+  "falseM": -100000,
+  "mUnits": 10000
+ },
+ "drawingInfo": {
+  "renderer": {
+   "type": "simple",
+   "symbol": {
+    "type": "esriSMS",
+    "style": "esriSMSCircle",
+    "color": [
+     158,
+     143,
+     45,
+     255
+    ],
+    "size": 4,
+    "angle": 0,
+    "xoffset": 0,
+    "yoffset": 0,
+    "outline": {
+     "color": [
+      0,
+      0,
+      0,
+      255
+     ],
+     "width": 0.7
+    }
+   }
+  },
+  "scaleSymbols": true,
+  "transparency": 0,
+  "labelingInfo": null
+ },
+ "hasM": false,
+ "hasZ": false,
+ "allowGeometryUpdates": false,
+ "allowTrueCurvesUpdates": false,
+ "onlyAllowTrueCurveUpdatesByTrueCurveClients": false,
+ "hasAttachments": false,
+ "supportsApplyEditsWithGlobalIds": false,
+ "htmlPopupType": "esriServerHTMLPopupTypeAsHTMLText",
+ "objectIdField": "OBJECTID",
+ "globalIdField": "",
+ "displayField": "REFNAME",
+ "typeIdField": "",
+ "subtypeField": "",
+ "fields": [
+  {
+   "name": "OBJECTID",
+   "type": "esriFieldTypeOID",
+   "alias": "OBJECTID",
+   "domain": null,
+   "editable": false,
+   "nullable": false,
+   "defaultValue": null,
+   "modelName": "OBJECTID"
+  },
+  {
+   "name": "REFNAME",
+   "type": "esriFieldTypeString",
+   "alias": "Reference Name",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 8,
+   "defaultValue": null,
+   "modelName": "REFNAME"
+  },
+  {
+   "name": "FEATUREID",
+   "type": "esriFieldTypeInteger",
+   "alias": "Feature ID",
+   "domain": null,
+   "editable": true,
+   "nullable": false,
+   "defaultValue": null,
+   "modelName": "FEATUREID"
+  },
+  {
+   "name": "COMPLETION_DATE",
+   "type": "esriFieldTypeDate",
+   "alias": "Completion Date",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 8,
+   "defaultValue": null,
+   "modelName": "COMPLETION_DATE"
+  },
+  {
+   "name": "GAZETTE_DATE",
+   "type": "esriFieldTypeDate",
+   "alias": "Gazette Date",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 8,
+   "defaultValue": null,
+   "modelName": "GAZETTE_DATE"
+  },
+  {
+   "name": "LAST_UPD_DATE",
+   "type": "esriFieldTypeDate",
+   "alias": "Last Update Date",
+   "domain": null,
+   "editable": true,
+   "nullable": false,
+   "length": 8,
+   "defaultValue": null,
+   "modelName": "LAST_UPD_DATE"
+  },
+  {
+   "name": "ANGLE",
+   "type": "esriFieldTypeDouble",
+   "alias": "Angle",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "ANGLE"
+  },
+  {
+   "name": "ELEVATION",
+   "type": "esriFieldTypeString",
+   "alias": "Relative level",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 3,
+   "defaultValue": null,
+   "modelName": "ELEVATION"
+  },
+  {
+   "name": "SYMBOL_SIZE",
+   "type": "esriFieldTypeDouble",
+   "alias": "symbol_size",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "SYMBOL_SIZE"
+  },
+  {
+   "name": "RULEID",
+   "type": "esriFieldTypeInteger",
+   "alias": "RULEID",
+   "domain": {
+    "type": "codedValue",
+    "name": "DTAD_RD_MARK_SYM_PT_Rep_Rules",
+    "description": "Representation rules",
+    "codedValues": [
+     {
+      "name": "C34L",
+      "code": 2
+     },
+     {
+      "name": "C34S",
+      "code": 3
+     },
+     {
+      "name": "RM1054",
+      "code": 5
+     },
+     {
+      "name": "1017",
+      "code": 7
+     },
+     {
+      "name": "1018",
+      "code": 8
+     },
+     {
+      "name": "1019",
+      "code": 9
+     },
+     {
+      "name": "1020",
+      "code": 10
+     },
+     {
+      "name": "1021",
+      "code": 11
+     },
+     {
+      "name": "1022",
+      "code": 12
+     },
+     {
+      "name": "1023",
+      "code": 13
+     },
+     {
+      "name": "1024",
+      "code": 14
+     },
+     {
+      "name": "1025",
+      "code": 15
+     },
+     {
+      "name": "1026",
+      "code": 16
+     },
+     {
+      "name": "1027",
+      "code": 17
+     },
+     {
+      "name": "1028",
+      "code": 18
+     },
+     {
+      "name": "1029",
+      "code": 19
+     },
+     {
+      "name": "1030",
+      "code": 20
+     },
+     {
+      "name": "1031",
+      "code": 24
+     },
+     {
+      "name": "1032",
+      "code": 21
+     },
+     {
+      "name": "1033",
+      "code": 22
+     },
+     {
+      "name": "1034",
+      "code": 23
+     },
+     {
+      "name": "1035",
+      "code": 25
+     },
+     {
+      "name": "1036",
+      "code": 26
+     },
+     {
+      "name": "1037",
+      "code": 27
+     },
+     {
+      "name": "1038",
+      "code": 28
+     },
+     {
+      "name": "1046",
+      "code": 29
+     },
+     {
+      "name": "1047 (narrow x2)",
+      "code": 111
+     },
+     {
+      "name": "1047 (narrow x1)",
+      "code": 112
+     },
+     {
+      "name": "1047",
+      "code": 30
+     },
+     {
+      "name": "1047 (wide x1)",
+      "code": 113
+     },
+     {
+      "name": "1047 (wide x2)",
+      "code": 114
+     },
+     {
+      "name": "1048",
+      "code": 43
+     },
+     {
+      "name": "1049",
+      "code": 44
+     },
+     {
+      "name": "1050",
+      "code": 31
+     },
+     {
+      "name": "1051 (narrow x1)",
+      "code": 130
+     },
+     {
+      "name": "1051",
+      "code": 32
+     },
+     {
+      "name": "1052",
+      "code": 33
+     },
+     {
+      "name": "1053",
+      "code": 35
+     },
+     {
+      "name": "1054",
+      "code": 34
+     },
+     {
+      "name": "1056",
+      "code": 36
+     },
+     {
+      "name": "1057",
+      "code": 37
+     },
+     {
+      "name": "1060",
+      "code": 38
+     },
+     {
+      "name": "1061",
+      "code": 39
+     },
+     {
+      "name": "1064",
+      "code": 40
+     },
+     {
+      "name": "1065",
+      "code": 41
+     },
+     {
+      "name": "1115",
+      "code": 42
+     },
+     {
+      "name": "1116",
+      "code": 45
+     },
+     {
+      "name": "1117",
+      "code": 46
+     },
+     {
+      "name": "1118",
+      "code": 47
+     },
+     {
+      "name": "1119",
+      "code": 48
+     },
+     {
+      "name": "1122",
+      "code": 49
+     },
+     {
+      "name": "1123",
+      "code": 50
+     },
+     {
+      "name": "1124",
+      "code": 51
+     },
+     {
+      "name": "1125",
+      "code": 52
+     },
+     {
+      "name": "1126",
+      "code": 53
+     },
+     {
+      "name": "1127",
+      "code": 60
+     },
+     {
+      "name": "1128",
+      "code": 61
+     },
+     {
+      "name": "1129",
+      "code": 54
+     },
+     {
+      "name": "1130",
+      "code": 55
+     },
+     {
+      "name": "1131",
+      "code": 56
+     },
+     {
+      "name": "1132",
+      "code": 57
+     },
+     {
+      "name": "1133",
+      "code": 58
+     },
+     {
+      "name": "1134",
+      "code": 59
+     },
+     {
+      "name": "1135",
+      "code": 62
+     },
+     {
+      "name": "1135 (wide x1)",
+      "code": 131
+     },
+     {
+      "name": "1135 (wide x2)",
+      "code": 132
+     },
+     {
+      "name": "1136",
+      "code": 63
+     },
+     {
+      "name": "1136 (wide x1)",
+      "code": 133
+     },
+     {
+      "name": "1136 (wide x2)",
+      "code": 134
+     },
+     {
+      "name": "1137",
+      "code": 64
+     },
+     {
+      "name": "1139",
+      "code": 66
+     },
+     {
+      "name": "1140 (narrow x2)",
+      "code": 115
+     },
+     {
+      "name": "1140 (narrow x1)",
+      "code": 119
+     },
+     {
+      "name": "1140",
+      "code": 67
+     },
+     {
+      "name": "1140 (wide x1)",
+      "code": 120
+     },
+     {
+      "name": "1140 (wide x2)",
+      "code": 121
+     },
+     {
+      "name": "1141 (narrow x2)",
+      "code": 123
+     },
+     {
+      "name": "1141 (narrow x1)",
+      "code": 124
+     },
+     {
+      "name": "1141",
+      "code": 68
+     },
+     {
+      "name": "1141 (wide x1)",
+      "code": 125
+     },
+     {
+      "name": "1141 (wide x2)",
+      "code": 126
+     },
+     {
+      "name": "1142",
+      "code": 69
+     },
+     {
+      "name": "1144",
+      "code": 70
+     },
+     {
+      "name": "1145",
+      "code": 71
+     },
+     {
+      "name": "1146",
+      "code": 72
+     },
+     {
+      "name": "1147",
+      "code": 73
+     },
+     {
+      "name": "1148",
+      "code": 74
+     },
+     {
+      "name": "1149",
+      "code": 75
+     },
+     {
+      "name": "1150",
+      "code": 76
+     },
+     {
+      "name": "1152A",
+      "code": 77
+     },
+     {
+      "name": "1152B",
+      "code": 78
+     },
+     {
+      "name": "1152C",
+      "code": 79
+     },
+     {
+      "name": "1154",
+      "code": 81
+     },
+     {
+      "name": "1155",
+      "code": 82
+     },
+     {
+      "name": "1156",
+      "code": 83
+     },
+     {
+      "name": "1157",
+      "code": 84
+     },
+     {
+      "name": "1158",
+      "code": 85
+     },
+     {
+      "name": "1159",
+      "code": 89
+     },
+     {
+      "name": "1160A",
+      "code": 86
+     },
+     {
+      "name": "1160B",
+      "code": 87
+     },
+     {
+      "name": "1160T",
+      "code": 110
+     },
+     {
+      "name": "1167",
+      "code": 91
+     },
+     {
+      "name": "1168",
+      "code": 90
+     },
+     {
+      "name": "1169",
+      "code": 92
+     },
+     {
+      "name": "1170",
+      "code": 93
+     },
+     {
+      "name": "1171A",
+      "code": 94
+     },
+     {
+      "name": "1171B",
+      "code": 95
+     },
+     {
+      "name": "1171C",
+      "code": 96
+     },
+     {
+      "name": "1172A",
+      "code": 97
+     },
+     {
+      "name": "1172B",
+      "code": 98
+     },
+     {
+      "name": "1172C",
+      "code": 99
+     },
+     {
+      "name": "1173A",
+      "code": 100
+     },
+     {
+      "name": "1173B",
+      "code": 101
+     },
+     {
+      "name": "1174 (narrow x3)",
+      "code": 127
+     },
+     {
+      "name": "1174 (narrow x2)",
+      "code": 128
+     },
+     {
+      "name": "1174 (narrow x1)",
+      "code": 129
+     },
+     {
+      "name": "1175",
+      "code": 103
+     },
+     {
+      "name": "1177",
+      "code": 105
+     },
+     {
+      "name": "1180A",
+      "code": 107
+     },
+     {
+      "name": "1180B",
+      "code": 108
+     },
+     {
+      "name": "1180C",
+      "code": 109
+     },
+     {
+      "name": "NRM19",
+      "code": 88
+     },
+     {
+      "name": "1138",
+      "code": 135
+     },
+     {
+      "name": "1176",
+      "code": 136
+     },
+     {
+      "name": "AUTOLA",
+      "code": 137
+     },
+     {
+      "name": "1174",
+      "code": 138
+     },
+     {
+      "name": "1153",
+      "code": 139
+     },
+     {
+      "name": "1068",
+      "code": 140
+     },
+     {
+      "name": "1069",
+      "code": 141
+     },
+     {
+      "name": "1047_26",
+      "code": 142
+     },
+     {
+      "name": "Free Representation",
+      "code": -1
+     }
+    ],
+    "mergePolicy": "esriMPTDefaultValue",
+    "splitPolicy": "esriSPTDefaultValue"
+   },
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "RuleID"
+  },
+  {
+   "name": "OVERRIDE",
+   "type": "esriFieldTypeBlob",
+   "alias": "OVERRIDE",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "Override"
+  },
+  {
+   "name": "RULEID_1",
+   "type": "esriFieldTypeInteger",
+   "alias": "RULEID_1",
+   "domain": {
+    "type": "codedValue",
+    "name": "DTAD_RD_MARK_SYM_PT_Rep3_Rules",
+    "description": "Representation rules",
+    "codedValues": [
+     {
+      "name": "C34L",
+      "code": 2
+     },
+     {
+      "name": "C34S",
+      "code": 3
+     },
+     {
+      "name": "RM1054",
+      "code": 5
+     },
+     {
+      "name": "1017",
+      "code": 7
+     },
+     {
+      "name": "1018",
+      "code": 8
+     },
+     {
+      "name": "1019",
+      "code": 9
+     },
+     {
+      "name": "1020",
+      "code": 10
+     },
+     {
+      "name": "1021",
+      "code": 11
+     },
+     {
+      "name": "1022",
+      "code": 12
+     },
+     {
+      "name": "1023",
+      "code": 13
+     },
+     {
+      "name": "1024",
+      "code": 14
+     },
+     {
+      "name": "1025",
+      "code": 15
+     },
+     {
+      "name": "1026",
+      "code": 16
+     },
+     {
+      "name": "1027",
+      "code": 17
+     },
+     {
+      "name": "1028",
+      "code": 18
+     },
+     {
+      "name": "1029",
+      "code": 19
+     },
+     {
+      "name": "1030",
+      "code": 20
+     },
+     {
+      "name": "1031",
+      "code": 24
+     },
+     {
+      "name": "1032",
+      "code": 21
+     },
+     {
+      "name": "1033",
+      "code": 22
+     },
+     {
+      "name": "1034",
+      "code": 23
+     },
+     {
+      "name": "1035",
+      "code": 25
+     },
+     {
+      "name": "1036",
+      "code": 26
+     },
+     {
+      "name": "1037",
+      "code": 27
+     },
+     {
+      "name": "1038",
+      "code": 28
+     },
+     {
+      "name": "1046",
+      "code": 29
+     },
+     {
+      "name": "1047 (narrow x2)",
+      "code": 111
+     },
+     {
+      "name": "1047 (narrow x1)",
+      "code": 112
+     },
+     {
+      "name": "1047",
+      "code": 30
+     },
+     {
+      "name": "1047 (wide x1)",
+      "code": 113
+     },
+     {
+      "name": "1047 (wide x2)",
+      "code": 114
+     },
+     {
+      "name": "1048",
+      "code": 43
+     },
+     {
+      "name": "1049",
+      "code": 44
+     },
+     {
+      "name": "1050",
+      "code": 31
+     },
+     {
+      "name": "1051 (narrow x1)",
+      "code": 130
+     },
+     {
+      "name": "1051",
+      "code": 32
+     },
+     {
+      "name": "1052",
+      "code": 33
+     },
+     {
+      "name": "1053",
+      "code": 35
+     },
+     {
+      "name": "1054",
+      "code": 34
+     },
+     {
+      "name": "1056",
+      "code": 36
+     },
+     {
+      "name": "1057",
+      "code": 37
+     },
+     {
+      "name": "1060",
+      "code": 38
+     },
+     {
+      "name": "1061",
+      "code": 39
+     },
+     {
+      "name": "1064",
+      "code": 40
+     },
+     {
+      "name": "1065",
+      "code": 41
+     },
+     {
+      "name": "1115",
+      "code": 42
+     },
+     {
+      "name": "1116",
+      "code": 45
+     },
+     {
+      "name": "1117",
+      "code": 46
+     },
+     {
+      "name": "1118",
+      "code": 47
+     },
+     {
+      "name": "1119",
+      "code": 48
+     },
+     {
+      "name": "1122",
+      "code": 49
+     },
+     {
+      "name": "1123",
+      "code": 50
+     },
+     {
+      "name": "1124",
+      "code": 51
+     },
+     {
+      "name": "1125",
+      "code": 52
+     },
+     {
+      "name": "1126",
+      "code": 53
+     },
+     {
+      "name": "1127",
+      "code": 60
+     },
+     {
+      "name": "1128",
+      "code": 61
+     },
+     {
+      "name": "1129",
+      "code": 54
+     },
+     {
+      "name": "1130",
+      "code": 55
+     },
+     {
+      "name": "1131",
+      "code": 56
+     },
+     {
+      "name": "1132",
+      "code": 57
+     },
+     {
+      "name": "1133",
+      "code": 58
+     },
+     {
+      "name": "1134",
+      "code": 59
+     },
+     {
+      "name": "1135",
+      "code": 62
+     },
+     {
+      "name": "1135 (wide x1)",
+      "code": 131
+     },
+     {
+      "name": "1135 (wide x2)",
+      "code": 132
+     },
+     {
+      "name": "1136",
+      "code": 63
+     },
+     {
+      "name": "1136 (wide x1)",
+      "code": 133
+     },
+     {
+      "name": "1136 (wide x2)",
+      "code": 134
+     },
+     {
+      "name": "1137",
+      "code": 64
+     },
+     {
+      "name": "1139",
+      "code": 66
+     },
+     {
+      "name": "1140 (narrow x2)",
+      "code": 115
+     },
+     {
+      "name": "1140 (narrow x1)",
+      "code": 119
+     },
+     {
+      "name": "1140",
+      "code": 67
+     },
+     {
+      "name": "1140 (wide x1)",
+      "code": 120
+     },
+     {
+      "name": "1140 (wide x2)",
+      "code": 121
+     },
+     {
+      "name": "1141 (narrow x2)",
+      "code": 123
+     },
+     {
+      "name": "1141 (narrow x1)",
+      "code": 124
+     },
+     {
+      "name": "1141",
+      "code": 68
+     },
+     {
+      "name": "1141 (wide x1)",
+      "code": 125
+     },
+     {
+      "name": "1141 (wide x2)",
+      "code": 126
+     },
+     {
+      "name": "1142",
+      "code": 69
+     },
+     {
+      "name": "1144",
+      "code": 70
+     },
+     {
+      "name": "1145",
+      "code": 71
+     },
+     {
+      "name": "1146",
+      "code": 72
+     },
+     {
+      "name": "1147",
+      "code": 73
+     },
+     {
+      "name": "1148",
+      "code": 74
+     },
+     {
+      "name": "1149",
+      "code": 75
+     },
+     {
+      "name": "1150",
+      "code": 76
+     },
+     {
+      "name": "1152A",
+      "code": 77
+     },
+     {
+      "name": "1152B",
+      "code": 78
+     },
+     {
+      "name": "1152C",
+      "code": 79
+     },
+     {
+      "name": "1154",
+      "code": 81
+     },
+     {
+      "name": "1155",
+      "code": 82
+     },
+     {
+      "name": "1156",
+      "code": 83
+     },
+     {
+      "name": "1157",
+      "code": 84
+     },
+     {
+      "name": "1158",
+      "code": 85
+     },
+     {
+      "name": "1159",
+      "code": 89
+     },
+     {
+      "name": "1160A",
+      "code": 86
+     },
+     {
+      "name": "1160B",
+      "code": 87
+     },
+     {
+      "name": "1160T",
+      "code": 110
+     },
+     {
+      "name": "1167",
+      "code": 91
+     },
+     {
+      "name": "1168",
+      "code": 90
+     },
+     {
+      "name": "1169",
+      "code": 92
+     },
+     {
+      "name": "1170",
+      "code": 93
+     },
+     {
+      "name": "1171A",
+      "code": 94
+     },
+     {
+      "name": "1171B",
+      "code": 95
+     },
+     {
+      "name": "1171C",
+      "code": 96
+     },
+     {
+      "name": "1172A",
+      "code": 97
+     },
+     {
+      "name": "1172B",
+      "code": 98
+     },
+     {
+      "name": "1172C",
+      "code": 99
+     },
+     {
+      "name": "1173A",
+      "code": 100
+     },
+     {
+      "name": "1173B",
+      "code": 101
+     },
+     {
+      "name": "1174 (narrow x3)",
+      "code": 127
+     },
+     {
+      "name": "1174 (narrow x2)",
+      "code": 128
+     },
+     {
+      "name": "1174 (narrow x1)",
+      "code": 129
+     },
+     {
+      "name": "1175",
+      "code": 103
+     },
+     {
+      "name": "1177",
+      "code": 105
+     },
+     {
+      "name": "1180A",
+      "code": 107
+     },
+     {
+      "name": "1180B",
+      "code": 108
+     },
+     {
+      "name": "1180C",
+      "code": 109
+     },
+     {
+      "name": "NRM19",
+      "code": 88
+     },
+     {
+      "name": "1138",
+      "code": 135
+     },
+     {
+      "name": "1176",
+      "code": 136
+     },
+     {
+      "name": "AUTOLA",
+      "code": 137
+     },
+     {
+      "name": "1174",
+      "code": 138
+     },
+     {
+      "name": "1153",
+      "code": 139
+     },
+     {
+      "name": "1068",
+      "code": 140
+     },
+     {
+      "name": "1069",
+      "code": 141
+     },
+     {
+      "name": "1047_26",
+      "code": 142
+     },
+     {
+      "name": "Free Representation",
+      "code": -1
+     }
+    ],
+    "mergePolicy": "esriMPTDefaultValue",
+    "splitPolicy": "esriSPTDefaultValue"
+   },
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "RULEID_1"
+  },
+  {
+   "name": "OVERRIDE_1",
+   "type": "esriFieldTypeBlob",
+   "alias": "OVERRIDE_1",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "Override_1"
+  }
+ ],
+ "geometryField": {
+  "name": "SHAPE",
+  "type": "esriFieldTypeGeometry",
+  "alias": "SHAPE",
+  "domain": null,
+  "editable": false,
+  "nullable": true,
+  "defaultValue": null,
+  "modelName": "Shape"
+ },
+ "indexes": [
+  {
+   "name": "FDO_OBJECTID",
+   "fields": "OBJECTID",
+   "isAscending": true,
+   "isUnique": true,
+   "description": ""
+  },
+  {
+   "name": "FDO_SHAPE",
+   "fields": "SHAPE",
+   "isAscending": true,
+   "isUnique": false,
+   "description": ""
+  }
+ ],
+ "datesInUnknownTimezone": false,
+ "dateFieldsTimeReference": {
+  "timeZone": "China Standard Time",
+  "respectsDaylightSaving": false
+ },
+ "preferredTimeReference": null,
+ "types": [],
+ "templates": [
+  {
+   "name": "DTAD_RD_MARK_SYM_PT",
+   "description": "",
+   "prototype": {
+    "attributes": {
+     "RULEID_1": null,
+     "OVERRIDE_1": null,
+     "REFNAME": null,
+     "FEATUREID": 0,
+     "COMPLETION_DATE": null,
+     "GAZETTE_DATE": null,
+     "LAST_UPD_DATE": -2209161600000,
+     "ANGLE": null,
+     "ELEVATION": null,
+     "SYMBOL_SIZE": null,
+     "RULEID": null,
+     "OVERRIDE": null
+    }
+   },
+   "drawingTool": "esriFeatureEditToolPoint"
+  }
+ ],
+ "maxRecordCount": 3000,
+ "supportedQueryFormats": "JSON, geoJSON, PBF",
+ "supportedExportFormats": "sqlite,filegdb",
+ "capabilities": "Query",
+ "useStandardizedQueries": true,
+ "supportedSpatialRelationships": [
+  "esriSpatialRelIntersects",
+  "esriSpatialRelContains",
+  "esriSpatialRelCrosses",
+  "esriSpatialRelEnvelopeIntersects",
+  "esriSpatialRelIndexIntersects",
+  "esriSpatialRelOverlaps",
+  "esriSpatialRelTouches",
+  "esriSpatialRelWithin",
+  "esriSpatialRelRelation"
+ ],
+ "standardMaxRecordCount": 32000,
+ "tileMaxRecordCount": 8000,
+ "standardMaxRecordCountNoGeometry": 32000,
+ "maxRecordCountFactor": 1,
+ "serviceItemId": "616e41d8672641f88364b568ffd1fa06"
+}

@@ -1,0 +1,27 @@
+{
+  "bike_id": "bike-17",
+  "steps": [
+    {"input": {"impact_speed": 5.99}, "phase": "riding", "elapsed": 0},
+    {"input": {"impact_speed": 6, "paused": true}, "phase": "riding", "elapsed": 0},
+    {"input": {"impact_speed": 6}, "phase": "fallen", "elapsed": 0},
+    {"input": {}, "repeat": 60, "phase": "fallen", "elapsed": 60},
+    {"input": {}, "repeat": 10, "phase": "fallen", "elapsed": 60},
+    {"input": {"clear": true, "paused": true}, "phase": "fallen", "elapsed": 60},
+    {"input": {"clear": true}, "phase": "getting_up", "elapsed": 0},
+    {"input": {"clear": true}, "repeat": 40, "phase": "getting_up", "elapsed": 40},
+    {"input": {}, "repeat": 10, "phase": "getting_up", "elapsed": 40},
+    {"input": {"clear": true}, "repeat": 50, "phase": "remounting", "elapsed": 0},
+    {"input": {"clear": true}, "repeat": 59, "phase": "remounting", "elapsed": 59},
+    {"input": {}, "repeat": 10, "phase": "remounting", "elapsed": 59},
+    {"input": {"clear": true}, "phase": "riding", "elapsed": 0},
+    {"input": {"impact_speed": 7}, "phase": "fallen", "elapsed": 0}
+  ],
+  "reimpacts": [
+    {"phase": "fallen", "elapsed": 60, "input": {"impact_speed": 6, "clear": true}, "expected_phase": "fallen", "expected_elapsed": 0},
+    {"phase": "getting_up", "elapsed": 89, "input": {"impact_speed": 6, "clear": true}, "expected_phase": "fallen", "expected_elapsed": 0},
+    {"phase": "getting_up", "elapsed": 15, "input": {"impact_speed": 9}, "expected_phase": "fallen", "expected_elapsed": 0},
+    {"phase": "remounting", "elapsed": 59, "input": {"impact_speed": 6, "clear": true}, "expected_phase": "fallen", "expected_elapsed": 0},
+    {"phase": "remounting", "elapsed": 20, "input": {"impact_speed": 5.99, "clear": true}, "expected_phase": "remounting", "expected_elapsed": 21},
+    {"phase": "getting_up", "elapsed": 30, "input": {"impact_speed": 9, "clear": true, "paused": true}, "expected_phase": "getting_up", "expected_elapsed": 30}
+  ]
+}

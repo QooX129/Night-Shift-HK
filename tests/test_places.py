@@ -184,7 +184,7 @@ class PlaceTests(unittest.TestCase):
             origin = game.stops[order.pickup]
             self.assertGreaterEqual(math.dist(order.pickup_point, order.destination_point), 60)
             edge = roads.edges[origin.edge]
-            self.assertTrue(roads.route(edge, roads.edges[destination.edge], (edge.way,), set(), {}))
+            self.assertTrue(roads.route(edge, roads.edges[destination.edge], (edge.way,), set()))
             if destination.id.startswith("osm-"):
                 named.add(destination.id)
         self.assertGreaterEqual(len(named), 3)

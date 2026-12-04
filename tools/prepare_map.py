@@ -11,8 +11,10 @@ import urllib.parse
 import urllib.request
 if __package__:
     from .prepare_road_widths import build as build_road_widths
+    from .boundary_geometry import boundary_clip, source_content_hash
 else:
     from prepare_road_widths import build as build_road_widths
+    from boundary_geometry import boundary_clip, source_content_hash
 
 ROOT = Path(__file__).resolve().parents[1]
 BOUNDS = (22.304, 114.161, 22.324, 114.178)
@@ -86,8 +88,55 @@ def download(destination: Path) -> None:
     raise RuntimeError("No map extract downloaded. " + "; ".join(failures))
 
 
-def build(raw_path: Path, output: Path) -> None:
-    source = json.loads(raw_path.read_text(encoding="utf-8"))
+def add_boundary_segments(elements, points, nodes, edges, bounds):
+    boundary_nodes = {}
+    templates = {edge["way"]: edge for edge in edges}
+    edge_ids = {edge["id"] for edge in edges}
+    for way in (e for e in elements if e["type"] == "way" and e["id"] in templates):
+        ids = [str(n) for n in way.get("nodes", [])]
+        tags = way.get("tags", {})
+        if tags.get("highway") not in ROAD_TYPES or tags.get("area") == "yes":
+            continue
+        oneway = tags.get("oneway", "yes" if tags.get("junction") == "roundabout"
+                          or tags["highway"] == "motorway" else "no")
+        for index, (a, b) in enumerate(zip(ids, ids[1:])):
+            clipped = boundary_clip(points[a], points[b], bounds)
+            if clipped is None:
+                continue
+            point, outside_index = clipped
+            inside = b if outside_index == 0 else a
+            if inside not in nodes:
+                continue
+            synthetic = f"boundary-{way['id']}-{index}"
+            if synthetic in points or synthetic in nodes:
+                raise ValueError(f"Duplicate synthetic boundary node {synthetic}")
+            first, second = (synthetic, b) if outside_index == 0 else (a, synthetic)
+            pairs = ([(first, second)] if oneway in {"yes", "1", "true"} else
+                     [(second, first)] if oneway == "-1" else
+                     [(first, second), (second, first)])
+            length = round(math.dist(point, nodes[inside]), 2)
+            if length == 0:
+                continue
+            nodes[synthetic] = point
+            boundary_nodes[synthetic] = {
+                "way": way["id"], "segment_index": index,
+                "source_nodes": [a, b], "outside_index": outside_index,
+            }
+            for start, end in pairs:
+                edge = dict(templates[way["id"]], id=f"{way['id']}:{index}:{start}",
+                            a=start, b=end, length=length)
+                if edge["id"] in edge_ids:
+                    raise ValueError(f"Duplicate clipped edge {edge['id']}")
+                edge_ids.add(edge["id"])
+                edges.append(edge)
+    return boundary_nodes
+
+
+def build(raw_path: Path, output: Path, *, clip_boundaries=False) -> None:
+    if clip_boundaries and output.parent.resolve().is_relative_to((ROOT / "data").resolve()):
+        raise ValueError("Boundary-clipped maps must be built outside the production data directory")
+    raw_bytes = raw_path.read_bytes()
+    source = json.loads(raw_bytes)
     elements = source["elements"]
     osm_nodes = {e["id"]: e for e in elements if e["type"] == "node"}
     points = {str(k): xy(v["lat"], v["lon"]) for k, v in osm_nodes.items()}
@@ -193,8 +242,15 @@ def build(raw_path: Path, output: Path) -> None:
     largest = max(components, key=len)
     nodes = {k: v for k, v in nodes.items() if k in largest}
     edges = [e for e in edges if e["a"] in largest and e["b"] in largest]
+    boundary_nodes = {}
+    if clip_boundaries:
+        boundary_nodes = add_boundary_segments(
+            elements, points, nodes, edges, top_left + bottom_right)
     result = {
-        "version": hashlib.sha256(raw_path.read_bytes() + b"|district-schema-9").hexdigest()[:12],
+        "version": hashlib.sha256(
+            raw_bytes + (b"|district-schema-9-boundary-1" if clip_boundaries
+                         else b"|district-schema-9")
+        ).hexdigest()[:12],
         "source": "OpenStreetMap contributors", "license": "ODbL-1.0",
         "downloaded": dt.datetime.now(dt.timezone.utc).isoformat(),
         "origin": [LAT, LON], "bounds": top_left + bottom_right,
@@ -204,6 +260,10 @@ def build(raw_path: Path, output: Path) -> None:
         "source_timestamp": source.get("osm3s", {}).get("timestamp_osm_base"),
         "supplemental_source_timestamp": source.get("supplemental_osm3s", {}).get("timestamp_osm_base"),
     }
+    if clip_boundaries:
+        result["boundary_nodes"] = boundary_nodes
+        result["source_sha256"] = hashlib.sha256(raw_bytes).hexdigest()
+        result["source_content_sha256"] = source_content_hash(source)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Prepared {len(nodes)} nodes, {len(edges)} directed edges, {len(backdrop)} backdrop shapes")
@@ -220,10 +280,61 @@ def build(raw_path: Path, output: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--download", action="store_true", help="Fetch a new bounded extract")
+    parser.add_argument("--clip-boundaries", action="store_true",
+                        help="Build an isolated experimental boundary-clipped graph")
+    parser.add_argument("--output-dir", type=Path, help="Empty isolated directory for a graph preview")
+    parser.add_argument("--source", type=Path, help="Exact OSM source bytes for an isolated graph preview")
+    parser.add_argument("--dtm-seed", type=Path, help="Matching existing elevation package for offline DTM reuse")
+    parser.add_argument("--pilot-seed", type=Path,
+                        help="Rebuild the official pilot using a hash-pinned source (requires network)")
     args = parser.parse_args()
-    raw_file = ROOT / "data" / "source.osm.json"
+    raw_file = args.source if args.source is not None else ROOT / "data" / "source.osm.json"
+    if args.clip_boundaries:
+        if args.download or args.output_dir is None or args.dtm_seed is None:
+            parser.error("--clip-boundaries requires --output-dir and --dtm-seed, without --download")
+    elif args.dtm_seed is not None or args.pilot_seed is not None:
+        parser.error("--dtm-seed and --pilot-seed require --clip-boundaries")
+    if args.output_dir is not None:
+        if args.download:
+            parser.error("--output-dir cannot be combined with --download")
+        if args.output_dir.resolve().is_relative_to((ROOT / "data").resolve()):
+            parser.error("Experimental output must be outside the production data directory")
+        if args.output_dir.exists() and (
+                not args.output_dir.is_dir() or any(args.output_dir.iterdir())):
+            parser.error("Experimental output directory must be empty")
+    elif args.source is not None:
+        parser.error("--source requires an isolated --output-dir")
     if args.download:
         download(raw_file)
     if not raw_file.exists():
         parser.error("No source extract. Run with --download first.")
-    build(raw_file, ROOT / "data" / "district.json")
+    output = args.output_dir / "district.json" if args.output_dir is not None else ROOT / "data" / "district.json"
+    source_hash = hashlib.sha256(raw_file.read_bytes()).hexdigest() if args.output_dir is not None else None
+    build(raw_file, output, clip_boundaries=args.clip_boundaries)
+    if source_hash is not None and hashlib.sha256(raw_file.read_bytes()).hexdigest() != source_hash:
+        raise ValueError("OSM source changed during graph preparation")
+    if args.clip_boundaries:
+        if __package__:
+            from .prepare_elevation import build as build_elevation
+            from .prepare_lanes import prepare as prepare_lane_facts
+        else:
+            from prepare_elevation import build as build_elevation
+            from prepare_lanes import prepare as prepare_lane_facts
+        document = json.loads(output.read_bytes())
+        raw = raw_file.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != document["source_sha256"]:
+            raise ValueError("OSM source changed during boundary preparation")
+        lane_facts = prepare_lane_facts(json.loads(raw), document)
+        print(f"Verified source provenance for {len(lane_facts['edges'])} directed edges")
+        build_elevation(directory=args.output_dir, source_path=raw_file, dtm_seed=args.dtm_seed)
+        if args.pilot_seed:
+            if __package__:
+                from .prepare_pilot import build as build_pilot
+            else:
+                from prepare_pilot import build as build_pilot
+            build_pilot(directory=args.output_dir, expected_seed=args.pilot_seed)
+        if hashlib.sha256(raw_file.read_bytes()).hexdigest() != document["source_sha256"]:
+            raise ValueError("OSM source changed during elevation preparation")
+        print("Experimental only: other map-dependent packages and all release gates remain unverified.")
+    elif args.output_dir is not None:
+        print("Experimental graph only: elevation and other dependent packages are not rebuilt.")

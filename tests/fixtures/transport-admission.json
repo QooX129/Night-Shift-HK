@@ -1,0 +1,25 @@
+{
+  "actors": [
+    {"id":"player","x":600,"y":0,"heading":0,"speed":0,"length":4,"width":2,"mass":1200}
+  ],
+  "commands": [
+    {
+      "seq":1,"ticks":[],
+      "birth":{"player_id":"player","actor":{"id":"a","kind":"sedan","length":4,"width":2,"mass":1200,"lane":{"start":[0,0],"end":[1200,0],"speed":10}}}
+    },
+    {"seq":2,"paused":true,"ticks":[{}]},
+    {"seq":3,"paused":false,"ticks":[{},{}]},
+    {
+      "seq":4,"ticks":[],
+      "birth":{"player_id":"player","actor":{"id":"b","kind":"sedan","length":4,"width":2,"mass":1200,"lane":{"start":[0,0],"end":[1200,0],"speed":10}}}
+    },
+    {"seq":5,"ticks":[{},{}]}
+  ],
+  "expected": [
+    {"tick":0,"ids":["player"],"pending_tick":1},
+    {"tick":0,"ids":["player"],"pending_tick":1},
+    {"tick":2,"ids":["a","player"],"a":[2.0031250000000003,0.16666666666666666],"admissions":[{"type":"admission","actors":["a"],"outcome":"admitted"}]},
+    {"tick":2,"ids":["a","player"],"a":[2.0031250000000003,0.16666666666666666],"pending_tick":3},
+    {"tick":4,"ids":["a","player"],"a":[2.011805555555556,0.33333333333333326],"admissions":[{"type":"admission","actors":["b"],"outcome":"safety"}]}
+  ]
+}

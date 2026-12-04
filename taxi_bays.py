@@ -1,9 +1,11 @@
 """Estimated roadside taxi bays and per-session single-file queues."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 import logging
 import math
 from typing import TYPE_CHECKING
+from uuid import uuid4
 
 if TYPE_CHECKING:
     from roads import RoadMap
@@ -75,9 +77,15 @@ def build_taxi_bays(roads: "RoadMap", features: list[dict]) -> list[dict]:
         closest, _, fraction = project(point, a, b)
         side = -1 if (point[0] - closest[0]) * -uy + (point[1] - closest[1]) * ux < 0 else 1
         # A two-way stand follows the direction that keeps its pavement on the left.
-        if not edge.oneway and side < 0:
-            reverse = next(e for e in roads.edges.values() if e.a == edge.b and e.b == edge.a and e.way == edge.way)
-            edge, a, b, ux, uy, fraction, side = reverse, b, a, -ux, -uy, 1 - fraction, 1
+        if not edge.oneway and side > 0:
+            reverse = next((e for e in roads.edges.values()
+                            if e.a == edge.b and e.b == edge.a and e.way == edge.way
+                            and not e.wrongway), None)
+            if reverse is None:
+                logger.warning("Taxi stand %s remains a marker: no legal road direction on the pavement side",
+                               feature["id"])
+                continue
+            edge, a, b, ux, uy, fraction, side = reverse, b, a, -ux, -uy, 1 - fraction, -1
         start = max(2, min(length - 2 - bay_length, fraction * length - bay_length + 4))
         taper = min(3, bay_length / 4)
         radius = roads.radius(edge)
@@ -155,8 +163,19 @@ class TaxiQueue:
 
     @classmethod
     def create(cls, bay: dict) -> "TaxiQueue":
-        return cls([{"id": f"{bay['id']}:{index}", "distance": index * QUEUE_SPACING}
+        return cls([{"id": f"{bay['id']}:{uuid4().hex}", "distance": index * QUEUE_SPACING}
                     for index in range(max(0, bay["capacity"] - 1))])
+
+    def join(self, bay: dict, taxi_id: str) -> bool:
+        if self.player or len(self.taxis) + bool(self.departing) >= bay["capacity"] - 1:
+            return False
+        distance = (
+            self.taxis[-1]["distance"] + QUEUE_SPACING if self.taxis
+            else QUEUE_SPACING if self.departing
+            else 0
+        )
+        self.taxis.append({"id": taxi_id, "distance": distance})
+        return True
 
     def poses(self, bay: dict) -> list[dict]:
         ux, uy = math.cos(bay["heading"]), math.sin(bay["heading"])
@@ -171,18 +190,32 @@ class TaxiQueue:
 
     def advance(self, bay: dict, dt: float, elapsed: float,
                 player_point: tuple[float, float] | None, player_heading: float,
-                taxi_length: float, taxi_width: float, passenger_ready: bool = True) -> None:
+                taxi_length: float, taxi_width: float, passenger_ready: bool = True,
+                motion_clear: Callable[[dict, dict], bool] | None = None) -> dict | None:
+        def clear(start: dict, candidate: dict) -> bool:
+            if player_point is not None and taxi_overlap(
+                player_point, player_heading, candidate, taxi_length, taxi_width
+            ):
+                return False
+            return motion_clear is None or motion_clear(
+                {**start, "edge": bay["edge"]}, {**candidate, "edge": bay["edge"]}
+            )
+
+        departed = None
         if self.departing:
             taxi = self.departing
             remaining = math.dist(taxi["point"], bay["exit"])
             if remaining <= QUEUE_SPEED * dt:
-                self.departing = None
+                candidate = {**taxi, "point": list(bay["exit"]), "edge": bay["edge"]}
+                if clear(taxi, candidate):
+                    departed = candidate
+                    self.departing = None
             elif remaining:
                 direction = [(bay["exit"][axis] - taxi["point"][axis]) / remaining for axis in range(2)]
                 candidate = {**taxi, "point": [taxi["point"][axis] + direction[axis] * QUEUE_SPEED * dt
                                               for axis in range(2)],
                              "heading": math.atan2(direction[1], direction[0])}
-                if player_point is None or not taxi_overlap(player_point, player_heading, candidate, taxi_length, taxi_width):
+                if clear(taxi, candidate):
                     self.departing = candidate
         if (passenger_ready and self.taxis and not self.departing
                 and elapsed >= self.next_departure and self.taxis[0]["distance"] <= .01):
@@ -195,7 +228,10 @@ class TaxiQueue:
             distance = max(target, taxi["distance"] - QUEUE_SPEED * dt)
             if self.departing and index == 0:
                 distance = max(QUEUE_SPACING, distance)
-            candidate = {"point": [bay["point"][0] - ux * distance, bay["point"][1] - uy * distance],
-                         "heading": bay["heading"]}
-            if player_point is None or not taxi_overlap(player_point, player_heading, candidate, taxi_length, taxi_width):
+            start = {"id": taxi["id"],
+                     "point": [bay["point"][0] - ux * taxi["distance"], bay["point"][1] - uy * taxi["distance"]],
+                     "heading": bay["heading"]}
+            candidate = {**start, "point": [bay["point"][0] - ux * distance, bay["point"][1] - uy * distance]}
+            if distance != taxi["distance"] and clear(start, candidate):
                 taxi["distance"] = distance
+        return departed

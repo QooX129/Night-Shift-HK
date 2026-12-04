@@ -1,0 +1,22 @@
+{
+  "actor": {
+    "id": "road-1", "x": 47, "y": 0, "heading": 0, "speed": 0,
+    "length": 2.61, "width": 1.35, "mass": 1500,
+    "lane": {
+      "start": [0, 0], "end": [100, 0], "speed": 5,
+      "road": {"edge_id": "incoming", "way": 1, "width": 3, "offset": 1.5, "estimated": true},
+      "transition": {"at": 50, "edge_id": "receiving", "way": 2}
+    }
+  },
+  "expected": {
+    "reservation_x_after_tick": 47.00086805555556,
+    "clear_x_after_121_ticks": 54.593750000000576,
+    "blocked_receiver_x": 48.695,
+    "closed_contact_x": 48.695,
+    "straddling_closure_x": 49.5
+  },
+  "player": {
+    "id": "__player__", "x": 500, "y": 0, "heading": 0, "speed": 0,
+    "length": 2.61, "width": 1.35, "mass": 1500
+  }
+}

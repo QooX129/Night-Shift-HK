@@ -70,7 +70,37 @@ def parallel_spacing(first: dict, second: dict, nodes: dict, junctions: set) -> 
     return distance
 
 
+def boundary_junction_evidence(first, second, boundary_nodes, tags_by_way):
+    evidence = []
+    for edge in (first, second):
+        synthetic = [node for node in (edge["a"], edge["b"]) if node in boundary_nodes]
+        if len(synthetic) != 1 or edge.get("oneway") is not True:
+            return None
+        node = synthetic[0]
+        info = boundary_nodes[node]
+        direction = tags_by_way[edge["way"]].get("oneway")
+        if direction not in {"yes", "1", "true", "-1"}:
+            return None
+        starts_at_source = (info["outside_index"] == 0) == (direction != "-1")
+        if (edge["a"] == node) != starts_at_source:
+            return None
+        evidence.append((info["source_nodes"][info["outside_index"]], starts_at_source))
+    if evidence[0] != evidence[1]:
+        return None
+    return {
+        "source_node_id": evidence[0][0],
+        "kind": "diverging" if evidence[0][1] else "converging",
+        "clearance_proven": False,
+    }
+
+
 def prepare(document: dict, source: dict) -> dict:
+    if "boundary_nodes" in document:
+        if __package__:
+            from .prepare_lanes import prepare as prepare_lane_facts
+        else:
+            from prepare_lanes import prepare as prepare_lane_facts
+        prepare_lane_facts(source, document)
     tags_by_way = {element["id"]: element.get("tags", {})
                    for element in source["elements"] if element["type"] == "way" and "highway" in element.get("tags", {})}
     nodes = document["nodes"]
@@ -137,8 +167,14 @@ def prepare(document: dict, source: dict) -> dict:
                 })
                 continue
             checked_constraints.append((i, j, spacing))
-            conflicts.append({"edges": [edges[i]["id"], edges[j]["id"]],
-                              "spacing_m": round(spacing, 4), "reason": "Insufficient separation for two drivable carriageways"})
+            conflict = {"edges": [edges[i]["id"], edges[j]["id"]],
+                        "spacing_m": round(spacing, 4),
+                        "reason": "Insufficient separation for two drivable carriageways"}
+            boundary_junction = boundary_junction_evidence(
+                first, second, document.get("boundary_nodes", {}), tags_by_way)
+            if boundary_junction:
+                conflict["boundary_junction_evidence"] = boundary_junction
+            conflicts.append(conflict)
             continue
         checked_constraints.append((i, j, spacing))
         excess = widths[i] + widths[j] - budget

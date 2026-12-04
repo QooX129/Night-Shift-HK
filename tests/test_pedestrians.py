@@ -137,6 +137,34 @@ class SidewalkTests(unittest.TestCase):
         game.advance_citizen(session, citizen, .1)
         self.assertGreater(citizen.distance, previous)
 
+    def test_walker_checks_each_link_when_taxi_blocks_the_next_one(self):
+        game, crossing_index, crossing_link, session = self.crossing_game(False)
+        node = crossing_link["a"]
+        index = next(i for i in game.walking.adjacent[node]
+                     if game.walking.links[i]["kind"] == "sidewalk")
+        link = game.walking.links[index]
+        origin = link["b"] if link["a"] == node else link["a"]
+        citizen = self.walker(game, index, origin)
+        citizen.distance = citizen.path_length - .01
+        citizen.walk_next = crossing_index
+        endpoint = path_pose(citizen.path, citizen.path_length)
+        session.elapsed = .3
+        with (
+            patch.object(game, "rival_taxis_enabled", return_value=True),
+            patch.object(game, "crossing_clear", return_value=True),
+            patch.object(game, "pedestrian_taxi_clear", side_effect=lambda session, start, end, edge, travel_bound=0:
+                         not travel_bound and math.dist(end, endpoint) < 1e-6) as clear,
+        ):
+            game.advance_citizen(session, citizen, .3)
+            self.assertEqual(citizen.walk_link, crossing_index)
+            self.assertTrue(citizen.traffic_waiting)
+            self.assertAlmostEqual(citizen.distance, 0)
+            clear.side_effect = None
+            clear.return_value = True
+            game.advance_citizen(session, citizen, .1)
+        self.assertFalse(citizen.traffic_waiting)
+        self.assertGreater(citizen.distance, 0)
+
     def test_zebra_traffic_gap_and_player_hit_recovery_preserve_the_citizen(self):
         game, index, link, session = self.crossing_game(False)
         crossing = game.walking.crossings[0]

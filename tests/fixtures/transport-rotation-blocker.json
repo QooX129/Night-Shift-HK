@@ -1,0 +1,6 @@
+{
+  "vehicle": {"length": 4.8, "width": 1.8},
+  "corridor_width": 5,
+  "start_heading": 0,
+  "end_heading": 1.5707963267948966
+}

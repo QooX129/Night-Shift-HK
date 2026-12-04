@@ -1,5 +1,14 @@
 import { test, expect } from "@playwright/test";
 
+test("the running frame resolves the player's current road", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/");
+  await expect(page.locator("#start")).toBeEnabled();
+  await page.waitForTimeout(100);
+  expect(errors).toEqual([]);
+});
+
 test("the opening story can be skipped to start the shift", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.addInitScript(() => localStorage.setItem("night-shift-hk.settings.v1", JSON.stringify({
@@ -61,7 +70,7 @@ test("the complete story fades to black and pulls the 3D camera back before star
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=advert-signs-3");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const render = Map3DView.prototype.render;
     window.introCameraDistances = [];
     Map3DView.prototype.render = function (...args) {
@@ -220,7 +229,7 @@ test("Waterloo sub-road mode stays locked until its main key is released", async
   await expect(page.locator("#error-dialog")).not.toBeVisible();
 });
 
-test("losing focus clears controls without opening pause and explicit pause still works", async ({ page }) => {
+test("hidden tabs pause authoritatively and present the pause dialog on return", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   await page.locator("#start").click();
@@ -234,11 +243,30 @@ test("losing focus clears controls without opening pause and explicit pause stil
   const speed = Number(await page.locator("#speed").textContent());
   await expect.poll(async () => Number(await page.locator("#speed").textContent())).toBeLessThan(speed);
   await expect(page.locator("#pause-dialog")).not.toBeVisible();
+  const hiddenPause = page.waitForResponse(response => {
+    const command = response.request().postDataJSON()?.command;
+    return response.url().includes("/commands") && command?.action === "pause" && command.paused;
+  });
   await page.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, value: true });
     document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const hiddenState = await (await hiddenPause).json();
+  expect(hiddenState.paused).toBe(true);
+  expect(hiddenState.speed).toBeGreaterThan(0);
+  await expect(page.locator("#pause-dialog")).not.toBeVisible();
+  const hiddenSpeed = await page.locator("#speed").textContent();
+  const hiddenClock = await page.locator("#clock").textContent();
+  await page.waitForTimeout(1200);
+  await expect(page.locator("#speed")).toHaveText(hiddenSpeed);
+  await expect(page.locator("#clock")).toHaveText(hiddenClock);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: false });
+    document.dispatchEvent(new Event("visibilitychange"));
     delete document.hidden;
   });
+  await expect(page.locator("#pause-dialog")).toBeVisible();
+  await page.locator("#resume").click();
   await expect(page.locator("#pause-dialog")).not.toBeVisible();
   await page.keyboard.up("w");
   await page.locator("#pause").click();

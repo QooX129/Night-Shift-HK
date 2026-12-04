@@ -1,308 +1,564 @@
 # Midnight transport simulation
 
-Design agreed through questions on 2026-12-01. Planning only: no traffic system
-has been implemented or benchmarked by this document.
+Design agreed 2026-12-01; initial-release deferrals added 2026-12-03.
+Progress updated 2026-12-03.
 
-## 1. Agreed experience and release boundary
+**Release status: NOT READY.** Traffic is disabled for public sessions. The
+fixed-tick, contact and rendering work is an internal prototype. Enable the
+initial traffic scope only after its must-have release gates pass. Keep deferred
+capabilities unavailable until their own prerequisites pass.
 
-- Desktop first, targeting smooth 60 FPS on the user's Mac. Exact hardware,
-  browser, display resolution and device pixel ratio remain to be recorded.
-  Mobile is optional, not a release performance guarantee.
-- Midnight setting: generally light traffic, with locally energetic main roads,
-  late-night hotspots and occasional congestion. Estimate demand from road class,
-  capacity and selected hotspots, not uniform vehicle placement or daytime counts.
-- Include differently shaped/coloured cars, rival taxis, double-decker buses,
-  green and red minibuses, ambient delivery vans and motorcycles.
-- All types collide with the player. Modest arcade pushing/bounce affects the
-  player and immediately affected neighbours; ordinary NPC driving avoids contact.
-  No damage, fines or repair economy.
-- Left-side driving, following gaps, signals at mapped locations with estimated
-  timing, yield rules elsewhere, lane changing, overtaking and physical queues.
-- Aggressive arcade opposing-lane overtaking is allowed when a predicted gap and
-  return space exist. It need not obey every marking; it must not deliberately
-  ignore collision checks. Filtering motorcycles can fall and get back up.
-- Real transit route paths and stop order where verified data permits, with
-  fictional midnight frequencies explicitly labelled as game estimates.
+**Initial vehicle scope:** The full originally listed vehicle set, with a
+48-actor performance target. The target is not approved for release until the
+safety and performance gates pass. Scheduled transit service remains deferred.
+
+## How to track
+
+- `[x]` means the specific task is complete; `[ ]` means it is still open.
+- Prototype tasks can be complete while the corresponding release task remains
+  open. Progress notes do not count as acceptance.
+- Check a release item only after its stated behavior and tests are verified.
+- The deferred section is not a launch blocker only while those capabilities
+  remain excluded; including one makes its prerequisites a must-have.
+
+## Locked scope
+
+- Desktop target: smooth 60 FPS. Mobile has no release performance guarantee.
+- Midnight traffic is generally light, busier on main roads and selected
+  hotspots. Base demand on road class, capacity and hotspots, not uniform
+  placement or daytime counts.
+- Include varied cars, rival taxis, double-decker buses, green/red minibuses,
+  ambient delivery vans and motorcycles.
+- All vehicles collide with the player. Use modest pushing/bounce for the player
+  and directly affected neighbours; ordinary NPCs avoid contact. No damage,
+  fines or repair economy.
+- Use left-side driving, following gaps, signals where validated, yield rules
+  elsewhere, lane changes, overtaking and physical queues. The player remains
+  manual, without fines or automatic braking; NPCs account for player violations.
+- Opposing-lane passing requires a predicted gap, safe return space and
+  continuous collision checks. Motorcycles may filter through sufficient gaps
+  and can fall, recover and remount.
+- Preserve verified transit paths and stop order. Label fictional midnight
+  frequencies and operating estimates as game estimates.
 - Rival taxis use stands and compete for unreserved street hails.
-- Replace abstract congestion speed penalties with travel-time-based routing and
-  congestion indicators. Retain the congestion-area notice.
-- Match existing stylized low-poly visuals: distinct silhouettes, simple liveries,
-  fake lights, no interiors or dynamic vehicle headlights.
-- A somewhat longer initial loading screen is acceptable: preload and prewarm all
-  release vehicle appearances before enabling driving.
-- Reduce distant visual detail first, then future traffic admission/density.
-  Never remove nearby collision or visibly erase a vehicle to recover performance.
-- One complete public release: every agreed type and behaviour must be ready
-  before activation. Internal incremental implementation/testing is not a partial
-  public release.
+- Route using travel-time estimates and show congestion notices. Remove the old
+  congestion speed penalty; queues slow vehicles physically.
+- Keep the stylized low-poly look: distinct silhouettes, simple liveries and fake
+  lights; no interiors or dynamic headlights.
+- Preload and prewarm release appearances before driving. A longer initial load
+  is acceptable; report asset failures.
+- Recover performance by reducing distant detail, then upstream admission.
+  Never erase a visible vehicle or remove a nearby collider.
 
-## 2. Existing systems to extend, not replace
+## Reuse and implementation constraints
 
-Inspected against the current dirty worktree; preserve unrelated in-progress work.
-
-| Existing code | Reuse / required integration |
+| Existing code | Role |
 |---|---|
-| [roads.py](roads.py) | Directed roads, legal exits, turn history, closures, widths and surface poses |
-| [web/physics.mjs](web/physics.mjs) | Fixed-step player movement, footprint checks, road confinement and current queue collision entry points |
-| [web/app.mjs](web/app.mjs) | Prediction, movement checkpoints, pause, recovery and state application |
-| [game.py](game.py) | Authoritative sessions, movement validation, orders, citizens and stand integration |
-| [taxi_bays.py](taxi_bays.py) | Bay geometry, queue positions, boarding/departure state |
-| [stand_queues.py](stand_queues.py) | Persistent passenger groups, safe pavement lines and boarding animations |
-| [web/map3d.mjs](web/map3d.mjs), [web/map.mjs](web/map.mjs) | Vehicle rendering in both driving views |
-| [web/spatial-grid.mjs](web/spatial-grid.mjs) | Existing spatial indexing pattern; moving actors need efficient updates |
-| [tools/prepare_map.py](tools/prepare_map.py) | Offline map preparation; raw query requests signal/stop nodes, but that does not prove complete usable runtime metadata |
-| [tests/browser/performance.spec.mjs](tests/browser/performance.spec.mjs) | Existing frame-time and freeze tests |
+| `roads.py` | Directed roads, legal exits, closures, widths and surface poses |
+| `web/physics.mjs` | Fixed-step player movement, footprint checks and collision entry points |
+| `web/app.mjs` | Prediction, checkpoints, pause, recovery and state application |
+| `game.py` | Authoritative sessions, movement validation, orders and stand integration |
+| `taxi_bays.py`, `stand_queues.py` | Bay geometry, passenger groups, queueing and boarding |
+| `web/map3d.mjs`, `web/map.mjs` | 3D and 2D vehicle rendering |
+| `web/spatial-grid.mjs` | Spatial-indexing pattern |
+| `tools/prepare_map.py` | Offline map preparation |
+| `tests/browser/performance.spec.mjs` | Frame-time and freeze regressions |
 
-Keep the current player footprint and driving surfaces unchanged. The configured
-taxi footprint is game-scaled; size new vehicles consistently with it rather than
-mixing full real-world bus dimensions into differently scaled gameplay geometry.
-Vehicle dimensions and clearance envelopes must be shared between physics and art.
+- Keep the configured player footprint and driving surfaces unchanged. Share
+  vehicle dimensions between collision and art; do not mix game-scaled vehicles
+  with unscaled real-world dimensions.
+- Python owns traffic, passenger claims, queues and impacts. The browser predicts
+  steering and contact response. Add no runtime service or large physics
+  dependency without measured need.
+- Advance the player and promoted nearby actors together at 60 Hz. Stagger
+  behavior decisions at about 10 Hz; check immediate contact hazards every tick.
+- Keep the existing roughly 0.3-second movement checkpoint cadence until
+  correction and bandwidth measurements justify changing it.
+- Use bounded tick-indexed controls and idempotent tick ranges. The server replays
+  each accepted range once; client pose trails are diagnostic, not collision
+  authority. On acknowledgement, restore confirmed state and replay pending
+  input. Smooth rendering only, never collision coordinates.
+- Snapshots use stable actor IDs and include archetype, lane/road progress, pose,
+  velocity, manoeuvre/boarding state, signal timing and relevant events. Send a
+  bounded local interest set, not every district actor. Both views use the same
+  actors and simulation time.
+- Admit actors at an acknowledged future tick, outside a visibility/braking/
+  closing-speed safety envelope. At capacity, suppress upstream births; never
+  demote an actor that can reach the player.
+- Pause and hidden-tab pause freeze traffic, signals, boarding and recovery.
+  Bound prediction/catch-up and surface persistent network failures.
+- Use ordered lane neighbours and a spatial hash. Avoid all-pairs scans,
+  per-NPC full player-road validation, per-frame rerouting and allocation-heavy
+  rendering.
+- Preserve one taxi identity/collider across road, bay, queue and boarding.
+  Claims and boarding must be transactional and idempotent.
 
-## 3. Simulation ownership and time: first technical gate
+## Progress checklist
 
-Recommended architecture, to prove with a small internal prototype:
+### 1. Baseline and simulation ownership
 
-1. Keep Python authoritative for traffic, passenger claims, queues and impacts.
-   Keep browser prediction for immediate steering and contact response. Do not
-   add a second runtime service or a large physics dependency by default.
-2. Introduce a session simulation tick. Player and nearby vehicle movement/contact
-   advance together at 60 Hz. Behaviour decisions run at a lower, staggered rate.
-   Never validate a moving obstacle against a single stale checkpoint pose.
-3. Extend the ordered, idempotent command stream with acknowledged tick ranges,
-   tick-indexed controls and traffic snapshot identifiers. The server replays each
-   interval once, validates it and returns its authoritative tick/state.
-   Treat any client pose trail as diagnostic evidence, not authoritative impacts.
-4. Snapshots contain stable actor IDs, archetypes, road/lane progress, pose,
-   velocity, manoeuvre/boarding state, signal phase anchor and relevant events.
-   Send a bounded local interest set, not the entire district's individual actors.
-5. Predict from the acknowledged snapshot; on acknowledgement restore confirmed
-   state and replay unacknowledged input. Smooth only rendering, never collision
-   coordinates. All views use the same predicted actors and simulation time.
-6. Admit/promote actors at an acknowledged future tick before they can enter the
-   interaction area. Keep enough lookahead for closing speed, braking, snapshot
-   delay and camera range. No sudden collider inside the player's path.
-7. Freeze simulation, signals, boarding and recovery during pause/hidden-tab pause.
-   Bound network prediction/catch-up; report persistent network failure explicitly.
-   Collisions are normal gameplay responses, not error dialogs.
+- [x] Build matched Python/browser fixed-tick movement, contact, pause, replay
+  and delayed-acknowledgement prototypes with shared fixtures.
+- [x] Add bounded tick-indexed controls and idempotent tick-range acknowledgments.
+- [x] Advance the live-session timeline only on accepted player ticks; freeze it
+  on pause and hidden-tab pause.
+- [x] Verify full live-session contact/replay under delay, duplicate responses,
+  low rendering FPS, pause, hidden tabs and reconnect/recovery.
+- [x] Measure correction frequency and prove bounded numerical drift across
+  Python/browser fixtures before expanding traffic behavior.
+- [x] Record reference hardware, browser, viewport, device-pixel ratio, graphics
+  preset, reproducible routes and a sustained no-traffic baseline.
 
-Start by retaining the existing approximately 0.3-second checkpoint cadence.
-Measure correction frequency and bandwidth before changing it. Both runtimes need
-the same bounded motion/contact rules and versioned parameters. Cross-runtime
-fixtures must verify equivalent decisions and bounded numerical drift; do not
-assume identical floating-point execution.
+**Progress:** Internal tests cover duplicate requests, pause, hidden-tab freeze,
+impact and bounded snapshots. A test-only session can admit and render estimated-
+lane actors. Focused delayed-ack contact tests place the player near an admitted
+actor; they do not prove the journey to contact. Live contact/replay is now
+verified in both views with delayed acknowledgements, injected low frame rates,
+hidden-tab pause, and lost-response retry. Cross-runtime replay is checked for
+9,000 ticks against a shared Python fixture with a maximum numeric error of
+`1e-8`. The contact runs measured 0 command-endpoint position error and maximum
+per-tick contact corrections of 0.01792 m (2D) and 0.01792 m (3D); see the
+recorded regression samples below.
 
-Stop this prototype gate if moving contact cannot reconcile reliably. Resolve
-ownership, time ordering or replay cost before adding more behaviours. Any need
-for an architectural change must be documented and reviewed, not hidden behind
-teleports, ignored collisions or trusted client collision reports.
+The repeatable reference scenarios are depot-idle (fixed depot spawn, no input,
+60 seconds per view) and the existing 90-frame W+A free-steering check. The
+traffic-contact harness uses a fixed real-road edge and records setup separately;
+it still does not validate driving the full distance to contact.
 
-## 4. Bounded simulation and rendering
+### 2. Road network, signals and traffic
 
-These are initial engineering hypotheses, not agreed capacity guarantees:
+- [ ] Restrict initial traffic to proven road corridors and supported vehicle
+  dimensions; exclude unverified signalized movements, layered roads and bays.
+- [ ] Verify long-vehicle corridor clearance with validated collider dimensions
+  before admitting buses, minibuses or vans.
+- [ ] Integrate authoritative public population and movement on supported roads,
+  enforce the launch actor cap, and prevent ordinary NPC contact.
+- [x] Prepare directed lane/turn paths from mapped data; label inferred layouts
+  and report data gaps.
+- [x] Implement offline swept corridor-clearance estimates for supplied vehicle
+  envelopes without changing road widths.
+- [x] Implement signal-location matching with unique, ambiguous and unmatched
+  results.
+- [x] Implement following gaps, receiving-space checks and closure handling for
+  supported prototype lanes.
+- [x] Bound prototype contact candidates and resolve only directly affected
+  neighbours.
+- [x] Cover fast mixed-size contact from a separated start in both runtimes and
+  retain the rotated-curve contact regression.
+- [x] Verify steering-induced contact from separated starts in both runtimes.
+- [x] Verify high-speed, steering-induced rotational and curved-lane contact
+  scenarios in both runtimes.
 
-| Layer | Initial approach |
+**Progress:** The map has 9,395 directed edge records, not a validated lane/turn
+network. Preparation emits 9,847 inferred lane segments and 22,834 connections;
+22,602 estimated curves pass corridor checks and 232 remain unresolved.
+Directional lane/turn evidence and junction permissions are incomplete. A
+2026-12-03 district-wide clearance audit completed for all eight prototype
+archetypes using the earlier placeholder dimensions and zero extra clearance. Of 22,834
+turn connections, its estimated bus sweep classified 1,971 as fitting, 16,351
+as not fitting, 4,280 as unproven and 232 as missing geometry; the corresponding
+counts for each minibus are 4,502 / 13,369 / 4,731 / 232, and for vans are
+2,724 / 13,654 / 6,224 / 232. These are sampled estimates on inferred geometry,
+not validated collider dimensions, lane permissions or safety certification.
+The lane-corridor counts use the whole road width, not exclusive lane width.
+With taxi-relative model estimates, the same audit classifies bus turns as
+3,837 fitting, 13,875 not fitting, 4,890 unproven and 232 missing geometry;
+each minibus as 8,994 / 8,923 / 4,685 / 232; and vans as
+9,930 / 3,954 / 8,718 / 232. These counts have the same limitations and use
+zero extra clearance. Reproduce with
+`.venv/bin/python tools/prepare_lane_paths.py --shared-archetypes`.
+
+OSM has no signal nodes. The official signal-device layer has 2,244 points in
+district bounds: 199 associate uniquely to 106 road nodes, 31 are ambiguous and
+2,014 unmatched. No movement groups or timings are validated.
+
+Private, default-off prototypes admit estimated-lane actors on selected real-road
+segments and curved pairs, with future-tick admission and safety checks. The
+348 two-edge population candidates were checked with the earlier placeholder
+dimensions: the prototype accepted a taxi and a motorcycle for scheduling, but
+found no eligible pair for the other six archetypes. Individual estimated straight
+segments were found for each archetype. These checks do not validate their
+dimensions, road permissions or continuous routes. A previous scan with scaled
+dimensions and a circumscribed-disk curve test found examples only for
+hatchback, taxi and motorcycle. The Python and browser prototypes now prove
+rectangular sweeps by bounding each vehicle tile inside a lane capsule over
+subdivided time intervals. In a repeat scan of 348 pairs with an unpaused,
+empty session, 207 pairs could be queued for sedan, 236 for hatchback, 72 for
+bus, 142 for green minibus and 198 for van. These include nearly straight
+curves; queuing is not admission or evidence of safe travel, validated roads
+or verified long-vehicle turns. Matched runtime tests admit and replay a scaled
+sedan, bus, both minibuses and van along one near-straight real-graph curve;
+the live server also admits a sedan on that pair. Unsafe rotation remains
+rejected. A 17.19-degree inferred real-road van bend exposed repeated speed
+loss from using the maximum derivative of the whole curve at every step:
+after 1,000 ticks the van had advanced only 37%. Both runtimes now bound each
+step locally. Matched replay tests reach the end in 300 ticks, respect the
+5 m/s lane-speed limit, and stop on closure; the authoritative session also
+completes the bend after closure and pause. Live 2D and 3D tests also replay
+the van through delayed and duplicated acknowledgements, pause and completion.
+The authoritative prototype separately admits and completes selected inferred
+5.25-degree bus, 13.54-degree minibus and 17.19-degree van bends. This does
+not validate surveyed geometry, release dimensions or general long-vehicle
+turns. The public gate remains closed.
+The internal road-population
+scheduler suppresses new births at 48 existing actors
+without removing them; the 72-actor simulation cap remains an allocation/test
+bound. The private scheduler cycles through all eight selected vehicle
+archetypes using their prototype dimensions and placeholder masses. A blocked
+archetype is retried across bounded scans, then yields its turn after a
+candidate-count worth of failures so it cannot indefinitely block the fleet;
+it remains eligible on the next cycle. Changing player position can reorder
+candidates, so this is not proof every unique route was checked. Normal
+admission checks still apply. This is not a validated fleet mix or collision
+calibration. Static
+road-pair candidates are now cached per loaded game map; each
+attempt still rechecks closures, nearby roads and admission safety. The
+scheduler now skips candidates whose current player/vehicle clearance fails
+the same distance rule used at admission; the next-tick admission still
+rechecks the latest poses. Distant routes are preferred initially, but the
+bounded scan can reach nearer routes if they also pass admission clearance. If
+no candidate in the scan is clear, the birth is deferred and logged. In a
+fixed-session, stationary-player probe with 60 immediate attempts on the real
+candidate graph, the old selection admitted 33 and rejected 27 for safety;
+the clearance-aware selection admitted 44 and deferred 16. Before the fleet
+rotation, extending that probe to 200 attempts still admitted only 44 and
+deferred 156. With fleet rotation, the same fixed scenario reached 48 actors
+in 77 attempts, including all eight archetypes; a regression test checks the
+cap without removing existing actors. A conservative position bound
+skips definitely blocked candidates before expensive road geometry checks.
+Finished private curved-road actors can now continue onto a compatible next
+curved pair at an acknowledged command boundary, keeping the same identity,
+position and heading. The shortened curve is checked against road bounds,
+other roads, the swept vehicle envelope and the other simulated lanes; closures,
+unavailable geometry, pending admissions and unresolved contact defer the
+handoff. A leader can now hand off while a follower occupies its previous
+pair when both curves share the exact same directed road corridor; the
+follower can subsequently hand off and queue behind the leader without
+changing either identity. Different-size vehicles may share the same two
+proven corridor segments while holding at most one reservation for that pair.
+Real-road tests cover van/taxi in both orders, taxi/motorcycle and
+bus/green-minibus handoffs. Matched runtime tests verify separation, replay,
+exclusive reservations and rejection of mismatched corridors; a real-road
+session test also checks closure and both handoffs. Real-graph tests complete the original and continued pairs for all
+eight selected archetypes and replay the continued pair; a taxi test also
+checks an occupied receiving path, closure and duplicate command. A loopback
+test also replays the queued handoff on desktop and phone browsers. Desktop
+and phone 2D/3D tests restore and replay the acknowledged taxi handoff after a
+lost response.
+This only covers compatible curved pairs: unproven junctions and routes with
+no compatible successor still stop, and continuous district-wide traffic
+remains unimplemented.
+The private scheduler now prefers a route whose continuation is proven for
+that actor in isolation within the current bounded scan, falling back to the
+first otherwise-safe candidate. Admission still checks current clearance and
+rechecks it on the next tick; the eventual handoff checks current conditions
+again. On the fixed real-graph setup, 48 actors were admitted in 73 attempts
+and 16 had a possible isolated continuation, versus 13 before this preference.
+This does not guarantee continuation in traffic or cover all road geometries;
+in that sample none of the six buses had an isolated continuation.
+The earlier 60-attempt comparison, run under concurrent load before fleet
+rotation, measured scheduler median/p95/max of 15.04/36.58/53.58 ms before
+and 15.46/37.16/76.76 ms after clearance-aware selection; these runs do not
+exercise normal timing or sustained driving; neither the probe nor its
+measurements establish the release population or performance gate. A 20-sample
+district scan measured median/p95 6.33/9.10 ms uncached versus 0.008/0.014 ms
+cached (348 identical pairs); this is not an end-to-end traffic benchmark.
+Neither cap establishes a safe or performance-certified release population.
+Prototypes now follow multiple independently bounded straight-lane
+corridors in both runtimes. Disjoint road-bounded straight and curved lanes
+can also coexist: both runtimes check conservative path bounds, and a real-road
+prototype test admits and moves one actor on each. Intersecting or unbounded mixed
+paths and overlaps other than the matching consecutive curves above remain
+rejected. Browser replay is checked on desktop and phone; this is not general
+intersection handling. On
+the same proven curved corridor pair, a reserved vehicle can
+move despite a safely separated unreserved vehicle stopped at an endpoint, and
+a following vehicle can approach a stopped leader while retaining a
+conservative distance margin. Matched Python and browser-runtime tests cover
+both cases and snapshot replay on one real-road curve. The reservation still
+admits only one moving vehicle per curve; this is not general curved following.
+This does not implement lane changes, passing or general junction traffic.
+General NPC collision avoidance is not implemented. The fast mixed-size contact
+regressions now start with separated vehicles and are matched across Python
+and JavaScript; the steering test contrasts a non-contact straight tick with a
+contacting turn. The rotated-curve test covers only its prototype scenario.
+These tests do not prove general swept contacts, receiving corridors or
+physical safety.
+
+### 3. Congestion and routing
+
+- [x] Remove legacy per-way congestion factors from route cost, map overlays and
+  the congestion notice.
+- [x] Implement the internal travel-time route-cost and congestion-notice
+  prototype using measured/estimated times, age/confidence, stopped waits,
+  smoothing and hysteresis.
+- [x] Verify stale observations and waits expire, and that absent data is not
+  represented as a measured zero-time trip.
+
+**Progress:** Route cost now weights excess travel time by age-adjusted
+confidence, and congestion hysteresis uses the same effective delay. Measured,
+estimated and stopped-wait observations are covered by tests; missing evidence
+falls back to free-flow without fabricating a measured sample. The private
+straight-lane wait feed now tracks a chain of stopped, separated vehicles behind
+a verified player-led wait, including mixed vehicle sizes; rejected commands,
+duplicate acknowledgements, pause and closure preserve the wait lifecycle.
+Unconnected queues, curved roads and non-traffic stops are not inferred.
+Public integration remains disabled because there is no validated route travel-time feed. Sparse
+detector speeds are not route travel times, and traffic lifecycle observations
+remain unproven.
+
+### 4. Rival taxis
+
+- [ ] Verify rival-taxi lifecycle, simultaneous claims and retries on supported
+  launch roads before including rival taxis in public traffic.
+- [x] Preserve one taxi identity/collider through road, bay, queue, boarding and
+  departure; keep full stands from blocking roads or changing player order.
+- [x] Reuse stand passenger groups and boarding timing with single-consumer claims.
+- [x] Order street-hail claims by authoritative tick; protect phone bookings,
+  accepted/committed player orders and active boarding; make retries idempotent.
+- [x] Implement cruising, stand approach/exit, occupied journeys and availability
+  recovery.
+
+When multiple rivals target the same hail, claims are resolved by taxi ID at
+the authoritative tick; a losing taxi can claim its next eligible hail in
+that same tick. Expired hails are not claimed; active boarding retains the
+hail until completion, validates passenger proximity, and preserves the taxi's
+position and road history. Streamed-out citizens release their claims.
+Unreachable hails are retried after a short per-passenger cooldown, allowing
+alternative claims in the meantime. These private claim tests do not establish
+safe integration with road traffic. Rival taxis now travel on
+the left of their directed road, and two-way stands face the direction that
+keeps the mapped pavement on the left. Returning rivals yield to the player at
+stand entry, and departing taxis wait when the player occupies the exit.
+Rival road movement, stand entry, queue advancement and departure also check
+sampled taxi footprints against the current player, rival and stand-queue
+poses, including poses on different edges. Blocked road handoffs wait without
+moving backwards, and blocked departures retain their trip and identity. These
+checks now include streamed-in citizens and waiting stand passengers, with
+conservative movement bounds through the next pedestrian update and scheduled
+stand arrivals. Active citizens and stand passengers also wait for current
+prototype taxi poses, and blocked scheduled arrivals are deferred until clear.
+Citizens can move along verified clear paths, including bends, curb trips and
+walking-network transitions, while a taxi yields. Pedestrians outside a taxi's
+physical footprint may move outward from its extra safety margin; actual
+overlaps can still cause deadlock. When rival traffic is enabled, pedestrian
+cells wait to stream in until all their residents clear current taxi poses;
+the entire cell may therefore be delayed. These checks do not prove complete
+pedestrian coverage: inactive
+citizens and passengers already boarding or alighting are not included.
+Prototype road traffic, static obstacles and predicted vehicle movement also
+remain unvalidated. Some mapped one-way stands remain on the right; their
+crossing manoeuvres and integration with other road traffic are not validated.
+
+### 5. Transit
+
+Deferred for the initial transport release; see the nonessential work section
+below.
+
+### 6. Vehicles, rendering and motorcycles
+
+- [x] Build internal 2D/3D renderer, instancing, prewarm and rider-animation
+  prototypes.
+- [ ] Validate collision dimensions and collider/visual alignment for each
+  vehicle archetype selected for the initial release.
+- [ ] Verify no-growth behavior across driving, view switches, pause and recovery.
+- [ ] Prewarm selected vehicle assets before driving; report load failures and
+  dispose resources cleanly.
+- [ ] Complete the initial vehicle appearance set.
+- [ ] Implement safe motorcycle filtering, impact thresholds and recovery
+  clearance from vehicles, static obstacles and pedestrians in both runtimes.
+
+**Progress:** The full vehicle set is selected, but its dimensions remain
+estimates. Footprints now use representative model dimensions scaled
+separately by length and width to the unchanged player taxi; heights use the
+existing traffic taxi height, except the motorcycle height includes its rider.
+The model choices, scaling and limitations are documented in
+`data/TRANSPORT-RESEARCH.md`. Each prototype archetype's 2D body and 3D body match or fit within
+its supplied footprint; this does not validate real dimensions or every
+visual detail. Traffic taxis now share the existing player taxi footprint;
+the player footprint itself is unchanged. A prototype taxi also matches
+actor-supplied override dimensions. Live prototype actors now use a stable
+ID-derived palette selection in both views; this gives ambient cars, vans and
+motorcycles varied colours without changing their simulation snapshots. Taxi,
+bus and minibus liveries retain their fixed colours. Every prototype archetype now has static
+front and rear light markers in both views; they use the existing bounded
+3D detail batch and do not add dynamic lights. Passenger vehicles also have
+front and rear 3D windscreens, with two rows on double-decker buses; vans have
+front-only cab glazing and an opaque cargo section in both views. The minibus
+roof livery and wheels no longer have coplanar visible surfaces. The 3D windows
+and wheels now project slightly beyond the inset 3D body while remaining
+within the collider footprint. All upright 3D parts were tested against
+default and overridden dimensions at two headings. Fallen and recovering rider
+poses extend beyond the bike footprint and still require separate clearance.
+The window batch is sized for 72 double-deckers; the larger batch still needs
+release performance measurement.
+Repeated isolated renderer updates and disposal keep instance buffers and scene
+resources bounded. A live prototype regression also reuses the same traffic
+renderer, meshes, buffers, geometry and material across four driving,
+view-switch, pause and player-recovery cycles. After the road/city builds and
+one warm-up recovery, WebGL geometry, texture and program counts remained equal
+across the following three cycles on the desktop test. These counts do not
+measure memory bytes or establish broader no-growth behavior. When traffic is
+enabled, the 3D renderer now GPU-prewarms before
+gameplay for both starting views; failures are reported and fall back to 2D.
+This initializes 3D during 2D startup and can increase loading time. Failed
+GPU prewarm releases the partial renderer. Rider fall/get-up/remount animations
+exist in both views. Matched Python and JavaScript tests check that a low-speed
+vehicle push cannot advance a fallen bike's recovery even when the caller
+supplies clearance; recovery resumes when that vehicle moves away. This covers
+one contact scenario, not clearance from static obstacles or pedestrians.
+Safe filtering and authoritative world-clearance queries are missing, so
+motorcycle recovery stays disabled.
+
+### 7. Release verification
+
+- [ ] Pass core correctness tests for selected launch vehicles and roads:
+  player contact, following/stopping, closures, pause/recovery and 2D/3D agreement.
+- [ ] Verify long-vehicle turns and motorcycle events for the initial vehicle set.
+- [ ] Pass localization/attribution, loading failure, prewarm/disposal and
+  repeated-cycle no-growth checks for selected launch assets.
+- [ ] Benchmark traffic-off/on at the intended launch actor cap on quiet roads
+  and hotspots, including player contact and high-speed movement.
+- [ ] Meet the performance and backend/network gates below on the recorded
+  reference baseline; report distributions, not FPS alone.
+- [ ] Enable public traffic only after the initial-release gates above pass.
+  Keep deferred capabilities unavailable until their own later checks pass.
+
+**Progress:** On 2026-12-03, the Python transport simulation (41 tests),
+authoritative game (76 tests), browser-runtime transport (35 tests), and live
+2D/3D contact replay (2 tests) passed. These are prototype regressions, not the
+selected-launch correctness matrix; the live contact fixture starts near the
+actor. Public traffic remains disabled and its gate was tested.
+
+The desktop mocked-dispatch suite now returns tick acknowledgements matching
+the current movement protocol. Player boarding, delayed acknowledgements,
+drop-off and route-view checks pass; 34 of 35 orders tests passed overall.
+The remaining meter-divider width assertion failed (`2.19388px` versus
+`1px`). These player-focused fixtures do not verify rival-taxi release roads.
+
+Release verification remains blocked by the open Progress 2, 4 and 6 checks,
+unvalidated launch vehicle dimensions and roads, and missing representative
+traffic-on benchmarks at the 48-actor target and backend/network gates. Localization and attribution
+for selected launch assets and the full prewarm/disposal/no-growth lifecycle
+also remain unverified. Do not treat the existing traffic-off baseline or
+synthetic actor measurements as release performance evidence.
+Public traffic also needs an authoritative population path: the existing road
+population and movement integration are guarded by internal prototype switches,
+so changing the public renderer flag alone would not enable live traffic.
+
+## Provisional performance gates
+
+These are engineering hypotheses, not release guarantees:
+
+| Measure | Initial target |
 |---|---|
-| Interaction area | Size from visibility and worst-case closing/braking distance; try roughly 200-300 game metres, then measure |
-| Local population | Try a 48-actor active budget, including queues and motorcycles; benchmark 24/48/72 actors |
-| Motion/contact | 60 Hz for promoted local actors; use swept collision bounds/substeps where needed |
-| Driving decisions | About 10 Hz, staggered; respond to immediate contact hazards every motion tick |
-| Distant roads | Approximately 1 Hz aggregated flow/travel-time estimates, not individual rigid bodies |
-| Congestion UI/routing | Refresh at a low rate or on material changes, never every render frame |
+| Actor scenarios | 48-actor launch target; 24 / 72 additional scenarios; hard prototype cap is 72 traffic actors, plus player |
+| Simulation | 60 Hz motion; behavior decisions about 10 Hz |
+| Browser cost | Traffic simulation p95 <= 2 ms per render-frame interval, including catch-up |
+| Frame time | Warm sustained mean >= 58 FPS; p95 <= 20 ms; p99 <= 33.4 ms on reference 60 Hz desktop |
+| Main thread | No traffic-introduced task >= 50 ms during normal driving |
+| Assets | Initially <= 2 MiB compressed; record cold startup and peak memory |
+| Backend/network | Set replay, snapshot, latency and correction gates from representative baseline runs |
 
-The safety/visibility envelope determines actor promotion, not an arbitrary circle.
-If the actor budget is full, suppress upstream births before they are visible,
-reduce demand and hold promotions outside the safety envelope; never demote an
-actor that can hit the player. Persistent stand records and transit identities can
-exist outside the active budget without live meshes or per-frame updates.
+Current prototype budgets: 18 ticks per command, 72 buffered input ticks, 0.5 m
+maximum player correction per tick and a 10 KiB transport snapshot. Synthetic
+72-actor runs set provisional p95 budgets of 15 ms for transport replay and
+25 ms for a full movement command; these are not release thresholds.
+In the fixed 48-actor real-road setup above, the compact JSON transport snapshot
+was 49,028 bytes uncompressed and 14,983 bytes gzip-compressed. Both exceed
+10 KiB; the previous sparse-actor snapshot budget does not hold for this
+prototype. This is not a measurement of complete HTTP response size or
+sustained network traffic.
 
-- Use road/lane ordered neighbours for following and a dynamic spatial hash for
-  cross-lane candidates. Broad phase uses swept bounds; narrow phase uses oriented
-  rectangles/capsules with individual length and width. Avoid all-pairs scans.
-- Do not run full player road-footprint matching independently for every NPC each
-  frame. NPCs follow prevalidated lane/turn paths; expensive validation is needed
-  for manoeuvre generation and impact displacement.
-- Cache legal lane transitions and turn curves. Route on spawn, destination
-  change, closure or material blockage, not each tick. Bound route work per update.
-- Reuse slots, transforms, buffers and materials. Avoid allocation-heavy scene
-  traversal, sorting all actors or reconstructing a static index on every frame.
-- Batch/instance common vehicle parts by archetype/material with bounded spatial
-  batches for culling. Colour variation should not create a material per car.
-- Near vehicles retain silhouettes and simple wheels/rider motion; distant ones
-  lose minor geometry first. Fake lights and cheap contact shadows are sufficient.
-- Preload all appearances, prepare bounded render pools and warm shader variants
-  before driving. Yield between loading tasks; report asset failures explicitly.
-- Do not introduce workers, binary protocols, custom engines or compressed model
-  pipelines unless measurements show they solve the bottleneck.
-- Apply adaptive quality with hysteresis: reduce distant detail, then upstream
-  admission. Restore slowly. Never trade away contact correctness.
+**Recorded, non-release measurements:** A short no-traffic harness run on
+Mac14,7 / Apple M2 / 16 GB RAM, VS Code Electron 43.8.10, 1397x718 at DPR 1,
+recorded 599 intervals: mean 16.67 ms, p95 17.50 ms and p99 17.60 ms. Short
+sparse-actor runs at 24/48/72 measured transport replay p95 at 5.0/9.6/14.1 ms
+and full movement command p95 at 17.1/18.6/21.8 ms; one 24-actor run had a
+90 ms maximum outlier. These runs had no timed contacts or road-following
+traffic. They are not sustained release evidence.
 
-## 5. Road behaviour and collision rules
+A sustained Playwright no-traffic run used Mac14,7 / Apple M2 / 16 GB RAM,
+macOS 27.2.1, HeadlessChrome 156.0.8078.4, 1397x718 at DPR 1, and graphics
+preset `auto`. At the fixed depot start (`x=-9.566`, `y=389.496`,
+edge `150801672:2:11177945781`), with no driver input for 60 seconds per view,
+2D recorded 3,599 intervals (mean 16.68 ms, p95 16.70 ms, p99 16.80 ms,
+max 33.30 ms); 3D recorded 713 intervals (mean 84.17 ms, p95 100.10 ms,
+p99 116.70 ms, max 150 ms). This headless run is a reproducible harness
+baseline, not a release performance result or a substitute for the Electron
+reference run. Re-run with
+`node node_modules/@playwright/test/cli.js test -c tests/playwright-transport-baseline.config.mjs`.
 
-### Lanes, junctions and overtaking
+A separate loopback-only run used the same headless setup and fixed depot start,
+with 48 real-road prototype actors pre-admitted in 77 scheduling attempts.
+The stationary player ran for 60 seconds in each view; both renderers received
+48 actors and all eight selected archetypes were present. In 2D, 1,927 frame
+intervals averaged 31.14 ms (p95 83.30 ms, p99 83.40 ms); in 3D, 534 intervals
+averaged 112.48 ms (p95 183.40 ms, p99 200 ms). Instrumented transport
+movement, snapshot and reconstruction work per frame interval had p95
+78.50 ms in 2D and 81.80 ms in 3D. The 634 command resource samples had p95
+duration 122.40 ms and p50/p95 encoded response sizes 89,026/91,809 bytes;
+630 movement responses had p50/p95 transport JSON sizes 42,511/44,416 bytes.
+The median movement response had **zero moving traffic actors** (p95 16,
+maximum 48), so this is not a sustained moving-traffic workload. This
+instrumented run is not an Electron reference measurement and cannot isolate
+traffic-introduced long tasks or validate driving, contact, hotspots, lifecycle
+or release gates. Re-run with
+`node node_modules/@playwright/test/cli.js test -c tests/playwright-transport-full.config.mjs`.
 
-- Prepare directed lane paths from existing road widths/directions/lane tags,
-  clearly distinguishing inferred layouts from mapped facts.
-- Check long vehicles' swept turns and usable corridor width. Do not send buses
-  down unsuitable narrow connectors or change the road to make them fit.
-- Group mapped signal locations into connected junction movements; estimated
-  phases must not give conflicting movements permission together. Use a
-  clearance interval and prevent entering a junction with no receiving space.
-  Unmapped junctions use deterministic conflict reservations/yield rules.
-- NPCs obey signals; the player remains manually controlled, without new fines
-  or automatic braking. NPC collision avoidance must account for player violations.
-- Same-direction lane changes reserve both the gap and swept manoeuvre.
-- Opposing-lane passes predict oncoming closing speed, manoeuvre duration and
-  return space, and recheck during the pass. On uncertainty, wait or abort safely;
-  "aggressive" is not permission to clip through vehicles or off the road.
-- Player blockages cause braking, feasible overtaking and upstream rerouting.
-  Recovery of a persistently stuck NPC is allowed only outside view and outside
-  the collision-relevant envelope. Do not erase congestion beside the player.
+The 2D contact run measured 113 corrected unique ticks out of 228 (`49.6%`),
+p95/max command endpoint position error `0 m`, and maximum per-tick correction
+`0.01792 m`. The 3D run measured 111/210 corrected unique ticks (`52.9%`), the
+same endpoint error and per-tick maximum. Injected render interval medians were
+85.4 ms (2D) and 127.6 ms (3D), confirming the low-frame-rate cases. These
+contact-rate distributions are scenario-specific; they are not population-wide
+correction estimates.
 
-### Contacts and motorcycles
+## Release cautions
 
-- Resolve local contacts with bounded impulses, modest restitution and limited
-  depenetration. Keep moved bodies inside valid road/bay corridors.
-- Use surface identity/connectivity and vertical envelopes to exclude unrelated
-  flyovers/tunnels. Support grade differences on the same road; do not reuse a
-  single taxi-sized distance or height threshold for all vehicle pairs.
-- Test translational and rotational sweeps, including head-on relative motion
-  at the player's existing maximum speed, not just endpoint overlap.
-- NPC-to-NPC interactions normally use avoidance. Contact response activates for
-  directly affected neighbours, with bounded solver work and residual-overlap
-  checks; do not simulate district-wide pile-ups.
-- Motorcycles filter only through physically sufficient gaps. An impact above a
-  tuned threshold triggers an authored, non-graphic fall/get-up/remount sequence.
-  The bike remains solid; the fallen rider is visual only, with no ragdoll engine.
-  Resume only into a clear space; preserve the visible crash until safely recovered.
+- Inferred lane geometry, turns, signal associations and vehicle dimensions are
+  not physical or district-wide safety certification.
+- Transit route-line alignment does not prove game-road access, safe curbside
+  dwell or stop access. Keep unproven sections out of live traffic.
+- Prototype results are regression evidence only. Re-run focused tests after
+  changes and the initial-scope release matrix before enabling traffic. Run the
+  deferred feature matrix before enabling each corresponding capability.
+- Out of scope: whole-city individual rigid-body simulation, full pile-ups,
+  damage economy, delivery system, multiplayer and mobile FPS guarantees.
 
-## 6. Taxi and transit lifecycles
+## Not essential for the initial transport release — do later
 
-### Rival taxis
+These are deferred capabilities, not launch requirements. Do not enable a
+deferred feature until its data, implementation and feature-specific release
+checks are complete. If the initial release includes a capability below, its
+prerequisites become must-have gates for that release.
 
-Cruise -> approach stand -> join queue -> board real stand group -> yield at
-exit -> rejoin traffic -> simplified occupied journey -> become available.
-Alternatively, cruise -> claim eligible street hail -> board -> occupied journey.
+- [ ] Resolve district-wide directional lane/turn evidence gaps with verified
+  data; initially use only supported road segments.
+- [ ] Validate signal movement groups, phases and clearance intervals, and add
+  junction reservation integration; initially avoid unverified signalized
+  movements or use conservative yielding.
+- [ ] Implement legal lane changes and safe same/opposing-lane passing, including
+  predicted gaps, swept checks, continuous rechecks and safe aborts.
+- [ ] Generalize actor admission and connected-road traversal; add distant
+  aggregate flow beyond the selected launch roads.
+- [ ] Prove deck separation and road/bay containment before using layered roads
+  or taxi bays for traffic.
+- [ ] Enable public congestion routing after a validated traffic observation
+  source is available.
+- [ ] Build hashed offline bus/GMB route packages with ordered stops, direction,
+  boundary portals, source dates and explicit errors for missing/invalid data.
+- [ ] Verify transit route access, safe stopping positions, dwell and merge yields
+  before allowing any route section into live traffic.
+- [ ] Add clearly labelled estimated midnight headways and occupancy; keep red
+  minibuses ambient-only until suitable route data is verified.
+- [ ] Add broader instancing/culling work beyond the initial vehicle set.
+- [ ] Expand release tests to optional signals, queues, passing, transit order
+  and congestion.
+- [ ] Expand population benchmarks to 24/72 actors and optional scenarios
+  such as blocked signals, full stands, bus dwell, passing and motorcycle events.
 
-- Preserve one taxi ID and one collider across road/bay ownership transitions.
-  Replace current departure disappearance/replacement behaviour only where the
-  new lifecycle takes responsibility. Never render or collide with the taxi twice.
-- Full stand: continue cruising and retry later; no road queue for a bay slot.
-  Reserve clear entry/exit gaps and preserve existing player queue order.
-- Reuse current passenger groups and boarding timing. A passenger group can be
-  consumed once only, by the player or the front eligible NPC taxi.
-- Compete only for unreserved street hails. First eligible taxi stopped nearby
-  wins; use authoritative tick ordering and a stable tie break. Show a short
-  commitment cue before boarding. Never steal accepted phone bookings, committed
-  player passengers or boarding groups.
-- Make claims and boarding transactional/idempotent across retries and replay.
-  Resolve NPC claims and player door commands on the same timeline; do not make
-  network arrival order determine who appeared to stop first.
-
-### Buses and green/red minibuses
-
-- Verify route geometry, direction, stop order, source date and redistribution
-  terms offline. Do not fetch live transport services during play.
-- Preserve real paths where data permits; any missing/invalid mapping is an
-  explicit preparation error/data gap, not an invented path labelled as real.
-  Research red-minibus coverage separately rather than assume a uniform dataset.
-- Use clearly labelled fictional midnight headways and simplified stop dwell,
-  occupancy and boarding; no individually simulated bus passenger population.
-- Keep each route occurrence/stop sequence, not merely a list of nearby stops.
-  Define valid entry/exit portals at district boundaries; continue the service in
-  aggregate outside the district rather than inventing local U-turn termini.
-- Stop only at usable roadside positions, yield when merging back and allow
-  realistic local queues. If a stop cannot physically fit, flag it for audit.
-- Vans are ambient traffic only; no loading/parking system in this release.
-
-## 7. Midnight demand and congestion
-
-- Weight demand by estimated midnight road importance, capacity, service paths
-  and selected late-night hotspots. Bound it by lane space, not unlimited spawns.
-  Keep major-road activity without making residential streets uniformly busy.
-- Measure rolling road travel times from completed local traversals and include
-  ongoing waits so a standstill is not falsely reported as free flow.
-- Separate traffic delay from scheduled transit dwell and player-caused impact
-  recovery. Smooth noisy samples and expire stale observations.
-- For distant/unobserved roads, use explicitly estimated aggregate travel times
-  with confidence/age, not fabricated measured journeys or zero-time defaults.
-- Feed the same travel-time model into route cost and congestion-area notice.
-  Use hysteresis to avoid flicker and excessive rerouting.
-- Remove the existing congestion multiplier from player propulsion/speed limits
-  on both browser and server paths. Keep normal vehicle/slope limits and closures.
-  Physical queues slow vehicles through contact/avoidance, not a second penalty.
-
-## 8. Performance proof and acceptance
-
-Record reference hardware before final sign-off: Mac model/chip, RAM, browser,
-viewport, device pixel ratio and graphics preset. A 60 FPS target is not a promise
-for every resolution or machine.
-
-Provisional desktop gates, to confirm against the recorded baseline:
-
-- Warm sustained driving average >= 58 FPS on a 60 Hz reference run, p95 frame
-  interval <= 20 ms, p99 <= 33.4 ms. Report the full distribution, not FPS alone.
-- Traffic-added browser simulation cost p95 <= 2 ms per render-frame interval,
-  including multi-step catch-up, not just one cheap tick.
-- No traffic-introduced main-thread task >= 50 ms during normal driving.
-  Separate cold-load/prewarm work from this gate.
-- Vehicle assets initially target <= 2 MiB compressed; record cold startup cost
-  and peak memory rather than silently accepting an unbounded loading regression.
-- Server replay, snapshot size, request latency, correction frequency and actor
-  counts must remain bounded. Set numerical backend/network gates from the
-  baseline/prototype before implementing the larger behaviour set.
-- No monotonic actor, mesh, material or memory growth across repeated district
-  loops, view switches, pause/resume and crash/recovery cycles.
-
-Measure traffic-off and traffic-on on identical deterministic scenarios at
-24/48/72 actors. Include quiet streets, a hotspot, blocked signal junction,
-full stand, bus dwell, opposing pass, motorcycle filtering/fall, rain/building
-streaming and high-speed movement. Run sustained real-device checks, not just
-short headless samples. Existing 55-FPS desktop tests remain useful regressions,
-but do not by themselves prove the new 60-FPS target.
-
-Required correctness cases:
-
-- Mixed-size moving collisions, high relative speed, rotations, sliding,
-  chain contacts, deck separation, long-vehicle turns and clearance.
-- Prediction/replay under delayed/duplicate responses, low rendering FPS,
-  pause, hidden tabs and reconnect/recovery; no double impulses or boarding.
-- Conflicting signals, receiving-lane blockage, pass abort, blocked-road recovery.
-- Single taxi ownership across stand transitions; full-stand cruising.
-- Simultaneous player/NPC hail and group claims; protected phone bookings.
-- Real route stop order/boundary continuation; documented route data gaps.
-- Congestion under stopped traffic and removal of the old hidden speed penalty.
-- 2D/3D collision agreement, visual/collider alignment, loading errors, disposal,
-  and English/Traditional Chinese UI/attribution for new notices.
-
-## 9. Implementation sequence: internal only until complete
-
-1. **Baseline and data audit:** record hardware; inspect usable signals, lane
-   metadata and transit coverage/licences; define reproducible benchmark routes.
-2. **Ownership/timeline prototype:** a few cars, variable-size moving collisions,
-   replay, pause and delayed-network tests. Lock bounded correction/cost targets.
-3. **Road traffic:** lane/turn paths, signals/yield, following, passing, closures,
-   local/aggregate admission and travel-time congestion; remove old speed penalty.
-4. **Rival taxis:** integrate current stand/passenger work and street-hail claims.
-5. **Transit and appearances:** verified route packages, midnight estimates,
-   dwell/merge behaviour, all car shapes, bus/minibus/van variants and prewarming.
-6. **Motorcycles:** filtering, collision response, fall/get-up/remount and recovery.
-7. **Full-system gate:** mixed load, networking, visual and performance tests.
-   Activate the complete feature only when every agreed category passes.
-
-Add focused tests alongside each internal step. Keep the system behind one
-internal release gate, not separate publicly enabled partial vehicle categories.
-When disabled, current gameplay must continue to work. Rollback must restore the
-old compatible movement/congestion path together, not mix protocol versions.
-Do not silently remove requested behaviour to pass performance gates.
-
-## 10. Remaining evidence, not settled facts
-
-- Exact reference Mac/browser/resolution and measured headroom.
-- Signal grouping quality, overtaking geometry and bus-sized path feasibility.
-- Available real route datasets, especially red minibuses, and their licences.
-- Proven cross-runtime replay/contact stability and per-session server cost.
-- Final caps/radii, signal timings, headways, crash thresholds and visual variants
-  after benchmark/playtesting. Values above are provisional, not verified limits.
-
-No whole-city individual rigid-body simulation, full pile-ups, ragdolls, damage
-economy, delivery system, multiplayer or mobile FPS guarantee is included.
+**Transit progress:** 357 of 698 scoped bus/GMB route keys validate (284 bus,
+73 GMB); 341 remain incomplete. Route/stop matching does not prove bus access
+or safe stopping. No route section is eligible for live use. Never invent routes
+or fetch live transport services during play.

@@ -1,6 +1,6 @@
 import { stepCar, RoadNetwork } from "./physics.mjs?v=closure-barriers-1";
-import { MapView } from "./map.mjs?v=pedestrian-network-1";
-import { en, zh } from "./i18n.mjs?v=pedestrian-network-1-bgm-1";
+import { MapView } from "./map.mjs?v=traffic-footprint-1";
+import { en, zh } from "./i18n.mjs?v=traffic-render-2";
 import { describeTraits, describeCharges } from "./citizens.mjs?v=pedestrian-network-1";
 import { JunctionInput, junctionDirection, junctionShortcuts } from "./junction-input.mjs?v=junction-hud-1";
 import { SETTINGS_CATEGORIES, loadSettings, normalizeSettings, resetSettingsCategory, saveSettings } from "./settings.mjs?v=sound-16";
@@ -21,7 +21,8 @@ let mapStream = null, mapStreamFailure = null;
 let minimap = null, lastMinimapFrame = -Infinity;
 let car = { x: 0, y: 0, speed: 0, heading: 0, edge: null }, roads;
 let previousCar = null;
-let paused = true, busy = false, initializing = true, moving = false, pending = null, elapsed = 0, trail = [];
+let TransportSimulation = null, predictedTransport = null;
+let paused = true, hiddenPause = false, busy = false, initializing = true, moving = false, pending = null, elapsed = 0, trail = [], inputTicks = [];
 let inFlightElapsed = 0;
 let visualElapsed = 0;
 let junctionLatch = null, boundary = false, closureWarning = false, lastFrame = 0, stepBank = 0;
@@ -50,7 +51,14 @@ const queuePickupReady = () => state.phase === "available" && state.taxi_queue?.
 const moneyText = value => Number.isInteger(value) ? String(value) : value.toFixed(1);
 const meterSegments = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgecd", "abc", "abcdefg", "abfgcd"];
 const dialogs = ["welcome", "intro-dialog", "junction", "pause-dialog", "garage-dialog", "error-dialog", "settings-dialog"];
+const MOVEMENT_BATCH_TICKS = 18;
 let introTimer = null, introRevealFrame = null;
+
+function trafficColour(id) {
+  let hash = 2166136261;
+  for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
+  return hash >>> 0;
+}
 
 function resetControls() {
   soundSkidding = false;
@@ -82,25 +90,112 @@ function openDialog(id) {
   resetControls();
   updateSettingsMessage();
 }
+function carFromState(next) {
+  const drive = next.drive_state ?? {};
+  return {
+    x: next.x, y: next.y, speed: next.speed, heading: next.heading, edge: next.edge,
+    slip: drive.slip ?? 0, grip: drive.grip ?? 1, driftEntry: drive.drift_entry ?? 0,
+    handbrakeDown: drive.handbrake_down ?? false, brakeTime: drive.brake_time ?? 0,
+    steeringInput: drive.steering_input ?? 0, steeringTarget: drive.steering_target ?? 0,
+    steeringStart: drive.steering_start ?? 0, steeringElapsed: drive.steering_elapsed ?? 0,
+  };
+}
+async function prepareInternalTransport(next) {
+  if (next.internal_transport && !TransportSimulation) {
+    ({ TransportSimulation } = await import("./transport-simulation.mjs?v=transport-21"));
+  }
+}
+function stepTransport(simulation, current, next) {
+  if (!simulation || simulation.paused) return;
+  const external = {
+    id: "__player__", kind: "taxi", x: current.x, y: current.y,
+    heading: current.heading, speed: current.speed,
+    length: roads.driving.taxi_length, width: roads.driving.taxi_width, mass: 1500,
+    road_edge: roads.edges.has(current.edge) ? current.edge : null,
+  };
+  const actor = simulation.stepExternalActor(external, {}, next.closed);
+  if (!simulation.events.some(event => event.actors.includes("__player__"))) return;
+  const corrected = roads.constrain(
+    current, { x: actor.x, y: actor.y }, current.heading, roads.edges.get(current.edge),
+    new Set(next.closed), next.selected_exit, next.selected_junction,
+  );
+  current.x = corrected.x;
+  current.y = corrected.y;
+  const selectedEdge = corrected.blocked && Math.hypot(current.x - actor.x, current.y - actor.y) > .05
+    ? current.edge : corrected.edge;
+  simulation.refreshExternalBlocks({ ...actor, x: current.x, y: current.y, speed: current.speed,
+    road_edge: roads.edges.has(selectedEdge) ? selectedEdge : null });
+  if (corrected.blocked && Math.hypot(current.x - actor.x, current.y - actor.y) > .05) {
+    current.speed *= .5;
+    current.slip = 0;
+    return;
+  }
+  current.edge = corrected.edge;
+  const cosine = Math.cos(current.heading), sine = Math.sin(current.heading);
+  current.speed = Math.max(-4, Math.min(
+    slopeSpeedLimit(roads.driving.max_speed, surfacePose(roads, roads.edges.get(current.edge), current, current.heading).grade),
+    actor.vx * cosine + actor.vy * sine,
+  ));
+  const lateral = -actor.vx * sine + actor.vy * cosine;
+  current.slip = Math.max(-.4, Math.min(.4, Math.atan2(lateral, Math.max(Math.abs(current.speed), .05))));
+}
+function replayTicksFrom(next, ticks) {
+  const savedCar = car, savedTrail = trail;
+  car = carFromState(next);
+  trail = [];
+  const transport = next.internal_transport ? TransportSimulation.fromSnapshot(next.transport) : null;
+  try {
+    for (const tick of ticks) {
+      if (state.boarding) car.speed = 0;
+      else stepCar(car, {
+        gas: tick.gas, brake: tick.brake, handbrake: tick.handbrake,
+        handbrakePressed: tick.handbrake_pressed, left: tick.left, right: tick.right,
+      }, 1 / 60, {
+        acceleration: state.upgrades.includes("engine") ? roads.driving.upgraded_acceleration : roads.driving.acceleration,
+        steeringSensitivity: preferences.steeringSensitivity / 100,
+        fuel: state.fuel, roads, closed: new Set(state.closed),
+        selectedExit: state.selected_exit, selectedJunction: state.selected_junction,
+      });
+      stepTransport(transport, car, next);
+      trail.push({ x: car.x, y: car.y, heading: car.heading });
+    }
+    return { car: { ...car }, trail, transport };
+  } finally {
+    car = savedCar;
+    trail = savedTrail;
+  }
+}
+function replayPendingInputs(next) {
+  const predicted = { ...car };
+  const replayed = replayTicksFrom(next, inputTicks);
+  car = replayed.car;
+  predictedTransport = replayed.transport;
+  previousCar = predicted;
+  trail = replayed.trail;
+}
 function applyState(next, resetPosition = false, action = null) {
   if (mapData && next.version !== mapData.version) throw new Error("Map version changed. Reload to start a new shift.");
+  const transport = next.internal_transport ? TransportSimulation.fromSnapshot(next.transport) : null;
   for (const event of soundEvents(state, next, action)) sound.play(event);
   const exhausted = state && state.fuel > 0 && next.fuel <= 0;
   state = next;
+  predictedTransport = transport;
   if (roads) roads.queueTaxis = next.taxi_queue_taxis ?? [];
   if (resetPosition) {
     map3d?.clearSkids();
-    car = { x: next.x, y: next.y, speed: next.speed, heading: next.heading, edge: next.edge };
+    car = carFromState(next);
     previousCar = null;
-    elapsed = 0; trail = [];
+    elapsed = 0; trail = []; inputTicks = [];
     inFlightElapsed = 0;
     visualElapsed = next.elapsed;
   } else if (exhausted) {
     // Discard motion predicted while the fuel-exhausting request was in flight.
-    car = { x: next.x, y: next.y, speed: next.speed, heading: next.heading, edge: next.edge };
+    car = carFromState(next);
     previousCar = null;
-    elapsed = 0; trail = [];
+    elapsed = 0; trail = []; inputTicks = [];
     visualElapsed = next.elapsed;
+  } else if (action === "move" && next.input_ack) {
+    replayPendingInputs(next);
   }
   updateUI();
 }
@@ -125,6 +220,15 @@ async function fetchJSON(url, options) {
   }
   return data;
 }
+function validateMovementAck(request, next) {
+  const ack = next.input_ack, ticks = request.command.ticks;
+  if (!Array.isArray(ticks) || !ack || ack.seq !== request.seq || next.seq !== request.seq
+      || ack.tick_start !== state.input_tick || ack.tick_end !== next.input_tick
+      || ack.tick_end - ack.tick_start !== ticks.length
+      || next.transport?.tick !== ack.tick_end
+      || (next.internal_transport && next.transport?.seq !== request.seq))
+    throw new Error("Movement acknowledgement does not match the submitted input ticks.");
+}
 async function send(action, fields = {}) {
   const request = { seq: state.seq + 1, command: { action, ...fields } };
   pending = request;
@@ -132,6 +236,8 @@ async function send(action, fields = {}) {
     const next = await fetchJSON(`/api/sessions/${state.id}/commands`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request),
     });
+    if (action === "move") validateMovementAck(request, next);
+    await prepareInternalTransport(next);
     pending = null;
     if (action === "move") inFlightElapsed = 0;
     if (next.command_error) {
@@ -164,7 +270,7 @@ async function send(action, fields = {}) {
       pending = null;
       car = { x: state.x, y: state.y, speed: 0, heading: state.heading, edge: state.edge };
       previousCar = null;
-      elapsed = 0; trail = [];
+      elapsed = 0; trail = []; inputTicks = [];
       inFlightElapsed = 0;
       visualElapsed = state.elapsed;
     } else error.message = `${t("retryNetwork")} (${error.message})`;
@@ -174,19 +280,31 @@ async function send(action, fields = {}) {
 }
 async function flush() {
   while (moving) await new Promise(resolve => setTimeout(resolve, 10));
-  if (!state || (elapsed < 0.001 && Math.hypot(car.x - state.x, car.y - state.y) < 0.05
+  if (!state || (elapsed < 0.001 && inputTicks.length === 0
+      && Math.hypot(car.x - state.x, car.y - state.y) < 0.05
       && Math.abs(car.speed - state.speed) < 1e-6)) return;
-  const dt = elapsed, samples = trail; elapsed = 0; trail = [];
-  inFlightElapsed = dt;
   moving = true;
   try {
-    const visible_citizens = view === map3d && map3d
-      ? map3d.visibleCitizens({ ...state, elapsed: visualElapsed }, car) : [];
-    const next = await send("move", { x: car.x, y: car.y, speed: car.speed, heading: car.heading, dt, trail: samples,
-      visible_citizens });
-    if (!next) return;
-    if (!busy && !paused && state.fuel > 0 && !state.boarding && state.phase === "pickup" && state.service_ready && Math.abs(car.speed) <= 0.6) {
-      await send("service");
+    while (inputTicks.length) {
+      const ticks = inputTicks.slice(0, MOVEMENT_BATCH_TICKS);
+      const predicted = replayTicksFrom(state, ticks);
+      inputTicks = inputTicks.slice(ticks.length);
+      elapsed = inputTicks.length / 60;
+      trail = [];
+      inFlightElapsed = ticks.length / 60;
+      const visible_citizens = view === map3d && map3d
+        ? map3d.visibleCitizens({ ...state, elapsed: visualElapsed }, predicted.car) : [];
+      const next = await send("move", {
+        x: predicted.car.x, y: predicted.car.y, speed: predicted.car.speed,
+        heading: predicted.car.heading, dt: ticks.length / 60,
+        trail: predicted.trail, ticks,
+        steering_sensitivity: preferences.steeringSensitivity / 100, visible_citizens,
+      });
+      if (!next) return;
+      if (!busy && !paused && state.fuel > 0 && !state.boarding
+          && state.phase === "pickup" && state.service_ready && Math.abs(car.speed) <= 0.6) {
+        await send("service");
+      }
     }
   }
   finally { moving = false; }
@@ -203,7 +321,7 @@ async function perform(task) {
     if (!$("error-dialog").open) showError(error, false);
   } finally {
     busy = false; updateUI();
-    if (document.hidden && !paused) pauseTo("pause-dialog");
+    if (document.hidden && !paused) pauseForHiddenTab();
   }
 }
 async function pauseTo(id) {
@@ -217,6 +335,15 @@ async function pauseTo(id) {
     openDialog(id);
   });
 }
+async function pauseForHiddenTab() {
+  if (!state || busy || paused || $("error-dialog").open) return;
+  await perform(async () => {
+    paused = true;
+    hiddenPause = true;
+    await flush();
+    await send("pause", { paused: true, preserve_speed: true });
+  });
+}
 async function resume() {
   await perform(async () => {
     await send("pause", { paused: false, preserve_speed: $("pause-dialog").open });
@@ -226,7 +353,7 @@ async function resume() {
       .filter(Boolean);
     dialogs.forEach(id => $(id).close());
     updateSettingsMessage();
-    paused = false; lastFrame = performance.now(); stepBank = 0; previousCar = null; resetControls();
+    paused = false; hiddenPause = false; lastFrame = performance.now(); stepBank = 0; previousCar = null; resetControls();
     const origin = openOrigins.find(element => element.isConnected);
     origin?.focus({ preventScroll: true });
   });
@@ -770,6 +897,22 @@ function activateView(next) {
   resetControls();
   updateViewUI();
 }
+async function prepare3DView() {
+  if (!map3d) {
+    const { Map3DView } = await import("./map3d.mjs?v=traffic-footprint-1");
+    if (!map3d) {
+      map3d = new Map3DView($("map-3d"), mapData, stops);
+      map3d.roadLabel.hidden = true;
+      $("road-notices").prepend(map3d.roadLabel);
+      map3d.applyPreferences(preferences);
+      updateHudLayout();
+    }
+  }
+  const next = map3d;
+  if (next.data.transport_simulation?.enabled || state.internal_transport)
+    await next.prewarmTraffic(state.internal_transport);
+  return map3d === next ? next : null;
+}
 async function toggleView() {
   if (!state || changingView) return;
   if (view === map3d) { activateView(map2d); return; }
@@ -777,16 +920,10 @@ async function toggleView() {
   changingView = true; viewError = null; updateViewUI();
   await new Promise(resolve => requestAnimationFrame(resolve));
   try {
-    if (!map3d) {
-      const { Map3DView } = await import("./map3d.mjs?v=advert-signs-3");
-      map3d = new Map3DView($("map-3d"), mapData, stops);
-      $("road-notices").prepend(map3d.roadLabel);
-      map3d.applyPreferences(preferences);
-      updateHudLayout();
-    }
-    if (preferredViewRequest === "2d") return;
-    map3d.cameraReady = false;
-    activateView(map3d);
+    const next = await prepare3DView();
+    if (!next || preferredViewRequest === "2d") return;
+    next.cameraReady = false;
+    activateView(next);
   } catch (error) {
     viewError = { key: "failed3d", detail: error.message };
     console.error("3D renderer initialization failed", error);
@@ -806,22 +943,27 @@ function frame(timestamp) {
   }
   const delta = Math.min((timestamp - (lastFrame || timestamp)) / 1000, 0.1); lastFrame = timestamp;
   const closed = state && new Set(state.closed);
-  if (state && !paused && (!moving || elapsed < 1.2)) {
+  const currentEdge = roads?.edges.get(car.edge);
+  if (state && !paused && !busy && (!moving || elapsed < 1.2)) {
     stepBank += delta;
     while (stepBank >= 1 / 60) {
       const dt = 1 / 60;
       stepBank -= dt;
       previousCar = { ...car };
-      const match = localMatch();
-      const factor = state.traffic[match.edge.way] || 1;
+      inputTicks.push(state.boarding ? {
+        gas: false, brake: false, handbrake: false, handbrake_pressed: false, left: false, right: false,
+      } : {
+        gas: controls.gas, brake: controls.brake, handbrake: controls.handbrake,
+        handbrake_pressed: controls.handbrakePressed, left: controls.left, right: controls.right,
+      });
       if (state.boarding) car.speed = 0;
       const result = state.boarding ? { blocked: false, contact: false, closed: false } : stepCar(car, controls, dt, {
         acceleration: state.upgrades.includes("engine") ? roads.driving.upgraded_acceleration : roads.driving.acceleration,
         steeringSensitivity: preferences.steeringSensitivity / 100,
-        traffic: factor,
         fuel: state.fuel, roads, closed,
         selectedExit: state.selected_exit, selectedJunction: state.selected_junction,
       });
+      stepTransport(predictedTransport, car, state);
       controls.handbrakePressed = false;
       soundSkidding = !result.blocked && Math.abs(car.speed * Math.sin(car.slip || 0)) >= .65;
       if ((result.blocked || result.contact || result.closed) && !(boundary || closureWarning)
@@ -879,6 +1021,21 @@ function frame(timestamp) {
     visualElapsed = Math.max(visualElapsed, state.elapsed + inFlightElapsed + elapsed);
     const visualState = { ...state, elapsed: visualElapsed,
       route: upcomingRoute(state.route, roads.edges, car.edge) };
+    if (predictedTransport) {
+      const prediction = predictedTransport.snapshot();
+      const vehicles = prediction.actors.filter(actor => actor.lane?.road
+        && mapData.transport_simulation.archetypes[actor.kind]).map(actor => {
+        const lane = actor.lane, transition = lane.transition;
+        const dx = lane.end[0] - lane.start[0], dy = lane.end[1] - lane.start[1];
+        const progress = ((actor.x - lane.start[0]) * dx + (actor.y - lane.start[1]) * dy) / Math.hypot(dx, dy);
+        return { id: actor.id, kind: actor.kind, point: [actor.x, actor.y], heading: actor.heading,
+          edge: transition && (lane.curve ? actor.curve_progress >= lane.curve.seam : progress >= transition.at)
+            ? transition.edge_id : lane.road.edge_id,
+          length: actor.length, width: actor.width, colour: trafficColour(actor.id),
+          motorcycle_lifecycle: actor.motorcycle_lifecycle };
+      });
+      visualState.transport = { ...state.transport, tick: prediction.tick, vehicles };
+    }
     const visualCar = interpolateCar(previousCar, car, stepBank * 60);
     const preparing = $("welcome").open || ($("settings-dialog").open && settingsOrigin === "welcome");
     const activeView = view;
@@ -892,10 +1049,7 @@ function frame(timestamp) {
       lastMinimapFrame = timestamp;
     }
   }
-  const currentEdge = roads?.edges.get(car.edge);
-  const trafficFactor = currentEdge && state?.traffic[currentEdge.way];
-  const congested = trafficFactor > 0 && trafficFactor < 1 && !state.closed.includes(currentEdge.way);
-  if ($("congestion-notice").hidden === congested) $("congestion-notice").hidden = !congested;
+  $("congestion-notice").hidden = !state?.congestion_notice;
   const restricted = Boolean(currentEdge?.restricted);
   if ($("access-notice").hidden === restricted) $("access-notice").hidden = !restricted;
   const speed = Math.abs(car.speed) * 3.6;
@@ -909,7 +1063,7 @@ function frame(timestamp) {
   if ($("drive-mode").textContent !== reverseText) $("drive-mode").textContent = reverseText;
   sound.update({ active: Boolean(state && !paused && !document.hidden), speed: car.speed,
     maxSpeed: currentEdge ? slopeSpeedLimit(roads.driving.max_speed,
-      surfacePose(roads, currentEdge, car, car.heading).grade) * (trafficFactor || 1) : Infinity,
+      surfacePose(roads, currentEdge, car, car.heading).grade) : Infinity,
     gas: controls.gas, brake: controls.brake, skidding: soundSkidding,
     rain: view === map3d, fuel: state?.fuel ?? 0 });
   requestAnimationFrame(frame);
@@ -1092,8 +1246,11 @@ $("retry").addEventListener("click", async () => {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pending),
     });
     const action = pending.command.action;
+    if (action === "move") validateMovementAck(pending, next);
+    await prepareInternalTransport(next);
     pending = null; applyState(next, true, action);
     await send("pause", { paused: true });
+    applyState(state, true);
     openDialog("pause-dialog");
   } catch (error) { showError(error, Boolean(pending)); }
   finally { busy = false; $("retry").disabled = false; updateUI(); }
@@ -1172,7 +1329,14 @@ for (const button of document.querySelectorAll("[data-control]")) {
   });
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { resetControls(); sound.setActive(false); }
+  if (document.hidden) {
+    resetControls();
+    sound.setActive(false);
+    if (!paused) pauseForHiddenTab();
+  } else if (hiddenPause) {
+    hiddenPause = false;
+    if (state && paused && !$("error-dialog").open) openDialog("pause-dialog");
+  }
 });
 window.addEventListener("blur", resetControls);
 window.addEventListener("resize", updateHudLayout);
@@ -1198,8 +1362,18 @@ try {
   roads = new RoadNetwork(mapData);
   map2d = new MapView($("map"), mapData, stops);
   view = map2d;
-  applyState(await fetchJSON("/api/sessions", { method: "POST" }), true);
+  const initial = await fetchJSON("/api/sessions", { method: "POST" });
+  await prepareInternalTransport(initial);
+  applyState(initial, true);
   view.camera = { x: car.x, y: car.y };
   if (preferences.defaultView === "3d") await toggleView();
+  else if (mapData.transport_simulation?.enabled || initial.internal_transport) {
+    try { await prepare3DView(); }
+    catch (error) {
+      viewError = { key: "failed3d", detail: error.message };
+      console.error("3D renderer initialization failed", error);
+      updateViewUI();
+    }
+  }
 } catch (error) { showError(new Error(`${t("loadFailed")} (${error.message})`), false); }
 finally { initializing = false; updateUI(); }

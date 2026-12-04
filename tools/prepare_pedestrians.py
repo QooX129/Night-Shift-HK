@@ -47,6 +47,8 @@ def crossings_from_xml(paths):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, nargs="+", help="Bounded OSM API XML extracts")
+    parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
+    parser.add_argument("--crossings", type=Path, default=CROSSINGS_FILE)
     args = parser.parse_args()
     if args.source:
         records = crossings_from_xml(args.source)
@@ -58,14 +60,14 @@ def main():
             "retrieved_at": dt.datetime.now(dt.timezone.utc).isoformat(),
             "bounds": list(BOUNDS), "crossings": records,
         }
-        CROSSINGS_FILE.write_text(json.dumps(source, separators=(",", ":")), encoding="utf-8")
+        args.crossings.write_text(json.dumps(source, separators=(",", ":")), encoding="utf-8")
     else:
-        records = json.loads(CROSSINGS_FILE.read_text(encoding="utf-8"))["crossings"]
-    roads = RoadMap(ROOT / "data" / "district.json")
-    apply_building_models(roads.document, ROOT / "data")
+        records = json.loads(args.crossings.read_text(encoding="utf-8"))["crossings"]
+    roads = RoadMap(args.data_dir / "district.json")
+    apply_building_models(roads.document, args.data_dir)
     sidewalks = Sidewalks(roads)
     network = WalkingNetwork.build(roads, sidewalks, records)
-    network.save(roads, records)
+    network.save(roads, records, args.data_dir / "pedestrian-network.json")
     print(f"Prepared {len(network.links)} walking links and {len(network.crossings)} safe mapped crossings")
 
 

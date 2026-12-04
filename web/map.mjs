@@ -1,12 +1,13 @@
 import { doorSide, peopleOnMap, drawHailBubble, drawCitizen, HAIL_BUBBLE, pedestrianSignal } from "./citizens.mjs?v=pedestrian-network-1";
-import { en, zh } from "./i18n.mjs?v=pedestrian-network-1";
+import { en, zh } from "./i18n.mjs?v=traffic-render-2";
 import { staticCollisionLines, COLLISION_LINE_WIDTH } from "./collision-lines.mjs?v=closure-barriers-1";
 import { roadWidth } from "./road-width.mjs";
 import { roadMarkingRanges } from "./road-markings.mjs?v=closure-barriers-1";
-import { WORLD_SCALE } from "./world-scale.mjs";
+import { WORLD_SCALE } from "./world-scale.mjs?v=taxi-roof-1";
 import { visualStream } from "./map-stream.mjs?v=facilities-1";
 import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
 import { roadLayer, isElevatedRoad, isTunnelRoad } from "./elevation.mjs?v=tunnel-clearance-1";
+import { motorcyclePose } from "./motorcycle-pose.mjs?v=motorcycle-rider-1";
 
 export const TAXI_ICON_MIN_LENGTH = { map: 20, minimap: 20 };
 export const MAP_TILE_PIXELS = 256;
@@ -17,6 +18,60 @@ export const TRANSPORT_STYLES = {
   bus: { color: "#3988c2", label: "B", sign: "BUS" },
 };
 const MAP_LABEL_PRIORITY = { estate: 0, carpark: 1, hotel: 2, block: 3 };
+const TRAFFIC_PALETTE = ["#d6d5ca", "#586b7d", "#a33935", "#343b41", "#c5a36d", "#668777", "#d9dfe0", "#a6acaf"];
+
+export function drawTraffic(c, vehicles, archetypes) {
+  for (const vehicle of vehicles) {
+    const spec = archetypes[vehicle.kind];
+    if (!spec) throw new Error(`Unknown traffic archetype ${vehicle.kind}`);
+    const length = vehicle.length ?? spec.length, width = vehicle.width ?? spec.width;
+    const kind = vehicle.kind, bike = kind === "motorcycle";
+    const riderPose = bike ? motorcyclePose(vehicle.motorcycle_lifecycle) : null;
+    const colourIndex = (vehicle.colour % TRAFFIC_PALETTE.length + TRAFFIC_PALETTE.length) % TRAFFIC_PALETTE.length;
+    c.save(); c.translate(...vehicle.point); c.rotate(vehicle.heading);
+    c.fillStyle = kind === "taxi" ? "#bd343b" : kind === "bus" ? "#d9b866"
+      : kind === "green_minibus" || kind === "red_minibus" ? "#e8dcb9"
+        : TRAFFIC_PALETTE[colourIndex];
+    c.fillRect(-length / 2, -width / 2, length, width);
+    c.fillStyle = bike ? "#415b67" : "#314b55";
+    if (kind === "van")
+      c.fillRect(length * .2, -width * .38, length * .26, width * .76);
+    else
+      c.fillRect(-length * .25, -width * .38, length * .5, width * .76);
+    if (bike) {
+      const { phase, progress } = riderPose;
+      const side = width * (phase === "fallen" ? 1.05 * progress
+        : phase === "getting_up" ? 1.05 - .2 * progress
+          : phase === "remounting" ? .85 * (1 - progress) : 0);
+      const angle = phase === "getting_up" ? progress * Math.PI / 2
+        : phase === "remounting" ? (1 - progress) * Math.PI / 2 : 0;
+      const riderX = phase === "riding" ? -length * .04
+        : phase === "fallen" ? -length * .04 * (1 - progress)
+          : phase === "remounting" ? -length * .04 * progress : 0;
+      const bodyLength = phase === "fallen" ? length * (.12 + .10 * progress)
+        : phase === "getting_up" ? length * (.22 - .08 * progress)
+          : phase === "remounting" ? length * (.14 + .08 * progress) : length * .12;
+      const bodyWidth = phase === "fallen" ? width * (.26 - .04 * progress)
+        : phase === "getting_up" ? width * (.22 + .04 * progress)
+          : width * .26;
+      c.save(); c.translate(riderX, side); c.rotate(angle);
+      c.fillStyle = "#415b67";
+      c.beginPath(); c.ellipse(0, 0, bodyLength, bodyWidth, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#dedbd1";
+      c.beginPath(); c.arc(bodyLength * 1.05, 0, width * .16, 0, Math.PI * 2); c.fill();
+      c.restore();
+    }
+    if (kind === "taxi") {
+      c.fillStyle = "#f2e7ca"; c.fillRect(-length * .09, -width * .2, length * .18, width * .4);
+    } else if (kind === "green_minibus" || kind === "red_minibus") {
+      c.fillStyle = kind === "green_minibus" ? "#318457" : "#b8403e";
+      c.fillRect(-length * .46, -width * .48, length * .92, width * .12);
+    }
+    c.fillStyle = "#f5e9bb"; c.fillRect(length * .45, -width * .2, length * .05, width * .4);
+    c.fillStyle = "#b52d36"; c.fillRect(-length * .5, -width * .2, length * .05, width * .4);
+    c.restore();
+  }
+}
 
 function pointInPolygon(point, polygon) {
   let inside = false;
@@ -413,66 +468,32 @@ export class MapView {
       const closed = new Set(state.closed);
       c.lineCap = "round";
       for (const e of this.unique) {
-        if (!closed.has(e.way) && !state.traffic[e.way]) continue;
-        if (closed.has(e.way)) {
-          const a = this.data.nodes[e.a], b = this.data.nodes[e.b];
-          const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
-          if (!length) continue;
-          const width = roadWidth(this.data.driving, e), halfWidth = width / 2;
-          const ranges = roadMarkingRanges(this.data, e);
-          c.save(); c.lineCap = "butt"; c.lineWidth = width;
-          c.beginPath();
-          for (const [first, last] of ranges) {
-            c.moveTo(a[0] + dx * first, a[1] + dy * first);
-            c.lineTo(a[0] + dx * last, a[1] + dy * last);
-          }
-          c.strokeStyle = "#1a1d1b"; c.stroke();
-          c.translate(...a); c.rotate(Math.atan2(dy, dx));
-          c.beginPath();
-          for (const [first, last] of ranges) c.rect(length * first, -halfWidth, length * (last - first), width);
-          c.clip();
-          c.strokeStyle = "#edc653"; c.lineWidth = 1.5 / Math.SQRT2; c.beginPath();
-          const extent = halfWidth + 2;
-          for (let distance = -extent; distance < length + extent; distance += 3) {
-            c.moveTo(distance - extent, -extent);
-            c.lineTo(distance + extent, extent);
-          }
-          c.stroke();
-          c.restore();
-          continue;
-        }
+        if (!closed.has(e.way)) continue;
         const a = this.data.nodes[e.a], b = this.data.nodes[e.b];
         const dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
         if (!length) continue;
         const width = roadWidth(this.data.driving, e), halfWidth = width / 2;
         const ranges = roadMarkingRanges(this.data, e);
         if (!ranges.length) continue;
-        c.save(); c.lineCap = "butt";
-        c.strokeStyle = "#ff975e"; c.globalAlpha = .12; c.lineWidth = width;
+        c.save(); c.lineCap = "butt"; c.lineWidth = width;
+        c.strokeStyle = "#1a1d1b";
         c.beginPath();
         for (const [first, last] of ranges) {
           c.moveTo(a[0] + dx * first, a[1] + dy * first);
           c.lineTo(a[0] + dx * last, a[1] + dy * last);
         }
         c.stroke();
-        if (width * zoom >= 3) {
-          c.translate(...a); c.rotate(Math.atan2(dy, dx));
-          c.beginPath();
-          for (const [first, last] of ranges) c.rect(length * first, -halfWidth, length * (last - first), width);
-          c.clip();
-          c.globalAlpha = .18; c.lineWidth = 1 / zoom; c.beginPath();
-          for (let distance = -width; distance < length; distance += Math.max(4, 8 / zoom)) {
-            c.moveTo(distance, -halfWidth); c.lineTo(distance + width, halfWidth);
-          }
-          c.stroke();
-          c.globalAlpha = .85; c.lineWidth = 1.5 / zoom; c.beginPath();
-          const size = Math.min(halfWidth, length / 2);
-          for (let distance = Math.min(10 / zoom, length / 2); distance < length; distance += 20 / zoom) {
-            c.moveTo(distance - size, -halfWidth); c.lineTo(distance, 0);
-            c.lineTo(distance - size, halfWidth);
-          }
-          c.stroke();
+        c.translate(...a); c.rotate(Math.atan2(dy, dx));
+        c.beginPath();
+        for (const [first, last] of ranges) c.rect(length * first, -halfWidth, length * (last - first), width);
+        c.clip();
+        c.strokeStyle = "#edc653"; c.lineWidth = 1.5 / Math.SQRT2; c.beginPath();
+        const extent = halfWidth + 2;
+        for (let distance = -extent; distance < length + extent; distance += 3) {
+          c.moveTo(distance - extent, -extent);
+          c.lineTo(distance + extent, extent);
         }
+        c.stroke();
         c.restore();
       }
       if (state.route) {
@@ -504,6 +525,8 @@ export class MapView {
         c.strokeText(label, x, y - 28 / zoom); c.fillText(label, x, y - 28 / zoom);
       }
     }
+    if ((this.data.transport_simulation?.enabled || state?.internal_transport) && state?.transport?.vehicles)
+      drawTraffic(c, state.transport.vehicles, this.data.transport_simulation.archetypes);
     for (const taxi of state?.taxi_queue_taxis ?? []) {
       c.save(); c.translate(...taxi.point); c.rotate(taxi.heading);
       const length = this.data.driving.taxi_length ?? 4.7, width = this.data.driving.taxi_width ?? 1.7;
@@ -546,7 +569,8 @@ export class MapView {
           tipY = HAIL_BUBBLE.y + HAIL_BUBBLE.height + HAIL_BUBBLE.tailHeight;
         c.translate(x - tipX * scale, y - 5 / zoom - tipY * scale);
         c.scale(scale, scale);
-        drawHailBubble(c, (lang === "zh" ? zh : en).hailTaxi);
+        const messages = lang === "zh" ? zh : en;
+        drawHailBubble(c, person.claimed ? messages.hailClaimed : messages.hailTaxi);
         c.restore();
       }
       c.restore();

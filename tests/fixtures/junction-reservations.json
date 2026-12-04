@@ -1,0 +1,263 @@
+{
+  "conflict_distance_m": 1,
+  "movements": {
+    "east_west": {
+      "path": [[-10, 0], [10, 0]],
+      "provenance": "shared test movement path",
+      "sweep_radius_m": 2.5,
+      "deck_proven": true,
+      "sweep_proven": true
+    },
+    "north_south": {
+      "path": [[0, -10], [0, 10]],
+      "provenance": "shared test movement path",
+      "sweep_radius_m": 2.5,
+      "deck_proven": true,
+      "sweep_proven": true
+    },
+    "parallel": {
+      "path": [[-10, 8], [10, 8]],
+      "provenance": "shared test movement path",
+      "sweep_radius_m": 2.5,
+      "deck_proven": true,
+      "sweep_proven": true
+    }
+  },
+  "expected_movement_conflicts": [
+    ["east_west", "east_west"],
+    ["north_south", "north_south"],
+    ["parallel", "parallel"],
+    ["east_west", "north_south"],
+    ["north_south", "parallel"]
+  ],
+  "cases": [
+    {
+      "name": "stopped-past-estimated-expiry",
+      "active_reservations": [
+        {"actor_id": "incumbent", "movement_id": "east_west", "start_tick": 1, "release_tick": 4,
+         "body": {"length": 4, "width": 2},
+         "occupancy": {"tick": 20, "x": 0, "y": 0, "length": 4, "width": 2,
+                       "deck_proven": true, "sweep_proven": true}}
+      ],
+      "requests": [
+        {"actor_id": "next", "movement_id": "north_south", "tick": 20, "duration_ticks": 2,
+         "receiving_space_available": true, "occupancy_proven": true, "body": {"length": 4, "width": 2}}
+      ],
+      "expected_decisions": [
+        {"actor_id": "next", "movement_id": "north_south", "tick": 20, "release_tick": 22,
+         "status": "yield", "reason": "conflicting_reservation", "blocked_by": "incumbent"}
+      ]
+    },
+    {
+      "name": "full-body-clear-after-expiry",
+      "active_reservations": [
+        {"actor_id": "incumbent", "movement_id": "east_west", "start_tick": 1, "release_tick": 4,
+         "body": {"length": 4, "width": 2},
+         "occupancy": {"tick": 20, "x": 16, "y": 0, "length": 4, "width": 2,
+                       "deck_proven": true, "sweep_proven": true}}
+      ],
+      "requests": [
+        {"actor_id": "next", "movement_id": "north_south", "tick": 20, "duration_ticks": 2,
+         "receiving_space_available": true, "occupancy_proven": true, "body": {"length": 4, "width": 2}}
+      ],
+      "expected_decisions": [
+        {"actor_id": "next", "movement_id": "north_south", "tick": 20, "release_tick": 22,
+         "status": "reserved", "reason": "clear_and_receiving_space_available"}
+      ]
+    },
+    {
+      "name": "same-movement-contention-and-stable-actor-order",
+      "requests": [
+        {
+          "actor_id": "zeta",
+          "movement_id": "east_west",
+          "tick": 4,
+          "duration_ticks": 3,
+          "receiving_space_available": true, "occupancy_proven": true, "body": {"length": 4, "width": 2}
+        },
+        {
+          "actor_id": "alpha",
+          "movement_id": "east_west",
+          "tick": 4,
+          "duration_ticks": 3,
+          "receiving_space_available": true, "occupancy_proven": true, "body": {"length": 4, "width": 2}
+        }
+      ],
+      "expected_decisions": [
+        {
+          "actor_id": "alpha",
+          "movement_id": "east_west",
+          "tick": 4,
+          "release_tick": 7,
+          "status": "reserved",
+          "reason": "clear_and_receiving_space_available"
+        },
+        {
+          "actor_id": "zeta",
+          "movement_id": "east_west",
+          "tick": 4,
+          "release_tick": 7,
+          "status": "yield",
+          "reason": "conflicting_reservation",
+          "blocked_by": "alpha"
+        }
+      ]
+    },
+    {
+      "name": "receiving-space-blocking",
+      "requests": [
+        {
+          "actor_id": "blocked",
+          "movement_id": "north_south",
+          "tick": 4,
+          "duration_ticks": 2,
+          "receiving_space_available": false, "occupancy_proven": true, "body": {"length": 4, "width": 2}
+        }
+      ],
+      "expected_decisions": [
+        {
+          "actor_id": "blocked",
+          "movement_id": "north_south",
+          "tick": 4,
+          "release_tick": 6,
+          "status": "yield",
+          "reason": "receiving_space_unavailable"
+        }
+      ]
+    },
+    {
+      "name": "prior-crossing-reservation",
+      "active_reservations": [
+        {
+          "actor_id": "incumbent",
+          "movement_id": "north_south",
+          "start_tick": 3,
+          "release_tick": 8,
+          "body": {"length": 4, "width": 2}
+        }
+      ],
+      "requests": [
+        {
+          "actor_id": "during",
+          "movement_id": "east_west",
+          "tick": 5,
+          "duration_ticks": 2,
+          "receiving_space_available": true, "occupancy_proven": true, "body": {"length": 4, "width": 2}
+        },
+        {
+          "actor_id": "after",
+          "movement_id": "east_west",
+          "tick": 8,
+          "duration_ticks": 2,
+          "receiving_space_available": true, "occupancy_proven": true, "body": {"length": 4, "width": 2}
+        }
+      ],
+      "expected_decisions": [
+        {
+          "actor_id": "during",
+          "movement_id": "east_west",
+          "tick": 5,
+          "release_tick": 7,
+          "status": "yield",
+          "reason": "conflicting_reservation",
+          "blocked_by": "incumbent"
+        },
+        {
+          "actor_id": "after",
+          "movement_id": "east_west",
+          "tick": 8,
+          "release_tick": 10,
+          "status": "yield",
+          "reason": "conflicting_reservation",
+          "blocked_by": "incumbent"
+        }
+      ]
+    },
+    {
+      "name": "prior-same-movement-reservation-and-actor-reconciliation",
+      "active_reservations": [
+        {
+          "actor_id": "incumbent",
+          "movement_id": "east_west",
+          "start_tick": 2,
+          "release_tick": 7,
+          "body": {"length": 4, "width": 2}
+        }
+      ],
+      "requests": [
+        {
+          "actor_id": "incumbent",
+          "movement_id": "east_west",
+          "tick": 3,
+          "duration_ticks": 2,
+          "receiving_space_available": true, "occupancy_proven": true, "body": {"length": 4, "width": 2}
+        },
+        {
+          "actor_id": "new-actor",
+          "movement_id": "east_west",
+          "tick": 3,
+          "duration_ticks": 2,
+          "receiving_space_available": true, "occupancy_proven": true, "body": {"length": 4, "width": 2}
+        }
+      ],
+      "expected_decisions": [
+        {
+          "actor_id": "incumbent",
+          "movement_id": "east_west",
+          "tick": 3,
+          "release_tick": 5,
+          "status": "already_reserved",
+          "reason": "existing_reservation_covers_request",
+          "reservation_release_tick": 7
+        },
+        {
+          "actor_id": "new-actor",
+          "movement_id": "east_west",
+          "tick": 3,
+          "release_tick": 5,
+          "status": "yield",
+          "reason": "conflicting_reservation",
+          "blocked_by": "incumbent"
+        }
+      ]
+    },
+    {
+      "name": "earlier-tick-beats-lexically-earlier-actor",
+      "requests": [
+        {
+          "actor_id": "alpha",
+          "movement_id": "north_south",
+          "tick": 5,
+          "duration_ticks": 2,
+          "receiving_space_available": true, "occupancy_proven": true, "body": {"length": 4, "width": 2}
+        },
+        {
+          "actor_id": "zeta",
+          "movement_id": "east_west",
+          "tick": 4,
+          "duration_ticks": 2,
+          "receiving_space_available": true, "occupancy_proven": true, "body": {"length": 4, "width": 2}
+        }
+      ],
+      "expected_decisions": [
+        {
+          "actor_id": "zeta",
+          "movement_id": "east_west",
+          "tick": 4,
+          "release_tick": 6,
+          "status": "reserved",
+          "reason": "clear_and_receiving_space_available"
+        },
+        {
+          "actor_id": "alpha",
+          "movement_id": "north_south",
+          "tick": 5,
+          "release_tick": 7,
+          "status": "yield",
+          "reason": "conflicting_reservation",
+          "blocked_by": "zeta"
+        }
+      ]
+    }
+  ]
+}

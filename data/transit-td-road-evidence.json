@@ -1,0 +1,2270 @@
+{
+  "attribution": "© Hong Kong SAR Government, Transport Department, DATA.GOV.HK and CSDI; OpenStreetMap contributors (ODbL 1.0)",
+  "kind": "td_transit_road_evidence_snapshot",
+  "layers": {
+    "bus_only_lanes": {
+      "features": [
+        {
+          "attributes": {
+            "BOUND": 1,
+            "BUS_ONLY_LANE_ID": 162,
+            "CRE_DATE": 1241784000000,
+            "EFFECTIVE_DAY": "YYYYYYYY",
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 21,
+            "REMARKS": null,
+            "ROAD_ROUTE_ID": 105836,
+            "Shape__Length": 46.016601462386085,
+            "TIME_ZONE": "0700-1900"
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835435.1970200008,
+                  820388.347190002
+                ],
+                [
+                  835444.2507200008,
+                  820343.2300300021
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "BOUND": 1,
+            "BUS_ONLY_LANE_ID": 161,
+            "CRE_DATE": 1241784000000,
+            "EFFECTIVE_DAY": "YYYYYYYY",
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 144,
+            "REMARKS": null,
+            "ROAD_ROUTE_ID": 105867,
+            "Shape__Length": 23.17639215191759,
+            "TIME_ZONE": "0700-1900"
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835431.372010001,
+                  820411.0790400021
+                ],
+                [
+                  835435.2196900006,
+                  820388.224270001
+                ]
+              ]
+            ]
+          }
+        }
+      ],
+      "features_sha256": "dbbd776d875a367524190042f631dbe2803eb6030f7e8b90a4c44e4c18b042a9",
+      "layer_id": 9,
+      "query_url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638949160594_2844/FeatureServer/9/query?where=1%3D1&outFields=%2A&returnGeometry=true&outSR=2326&f=json&geometry=835432.6820244265%2C820336.6885928009%2C835525.1560874189%2C820583.3893365468&geometryType=esriGeometryEnvelope&inSR=2326&spatialRel=esriSpatialRelIntersects",
+      "response_sha256": "b7e69fab90884cf02668a9fa0d26f08327cd78e99d128d8ebceb78d044cbe7d6",
+      "spatial_reference": {
+        "latestWkid": 2326,
+        "wkid": 102140
+      }
+    },
+    "centerlines": {
+      "features": [
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1396325558000,
+            "OBJECTID": 4258,
+            "REMARKS": null,
+            "ROUTE_ID": 165038,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "水渠道",
+            "STREET_ENAME": "NULLAH ROAD",
+            "ST_CODE": 11556,
+            "Shape__Length": 35.97242754762057,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835473.651300001,
+                  820493.3957000021
+                ],
+                [
+                  835498.5825900007,
+                  820519.3272700012
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 10286,
+            "REMARKS": null,
+            "ROUTE_ID": 105836,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "彌敦道",
+            "STREET_ENAME": "NATHAN ROAD",
+            "ST_CODE": 11504,
+            "Shape__Length": 51.01840724893981,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835431.275200001,
+                  820387.560200002
+                ],
+                [
+                  835441.313000001,
+                  820337.5390000027
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 10308,
+            "REMARKS": null,
+            "ROUTE_ID": 106723,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "太子道西",
+            "STREET_ENAME": "PRINCE EDWARD ROAD WEST",
+            "ST_CODE": 11788,
+            "Shape__Length": 13.810941682935066,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835527.5818000007,
+                  820574.2928000018
+                ],
+                [
+                  835514.0355000012,
+                  820571.6021000016
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 10763,
+            "REMARKS": null,
+            "ROUTE_ID": 105887,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "太子道西",
+            "STREET_ENAME": "PRINCE EDWARD ROAD WEST",
+            "ST_CODE": 11788,
+            "Shape__Length": 53.81005427020697,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835514.0355000012,
+                  820571.6021000016
+                ],
+                [
+                  835461.1492000008,
+                  820561.6743000019
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 11254,
+            "REMARKS": null,
+            "ROUTE_ID": 105868,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "太子道西",
+            "STREET_ENAME": "PRINCE EDWARD ROAD WEST",
+            "ST_CODE": 11788,
+            "Shape__Length": 42.272702122912904,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835436.8139000004,
+                  820557.283900002
+                ],
+                [
+                  835417.5412000008,
+                  820553.6022000015
+                ],
+                [
+                  835395.821800001,
+                  820547.1712000016
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 11281,
+            "REMARKS": null,
+            "ROUTE_ID": 105883,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "太子道西",
+            "STREET_ENAME": "PRINCE EDWARD ROAD WEST",
+            "ST_CODE": 11788,
+            "Shape__Length": 24.72817094465296,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835461.1492000008,
+                  820561.6743000019
+                ],
+                [
+                  835436.8139000004,
+                  820557.283900002
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 11282,
+            "REMARKS": null,
+            "ROUTE_ID": 105884,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "通菜街",
+            "STREET_ENAME": "TUNG CHOI STREET",
+            "ST_CODE": 12513,
+            "Shape__Length": 28.53770814679079,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835518.7230000012,
+                  820543.4520000014
+                ],
+                [
+                  835514.0355000012,
+                  820571.6021000016
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 12433,
+            "REMARKS": null,
+            "ROUTE_ID": 107449,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "通菜街",
+            "STREET_ENAME": "TUNG CHOI STREET",
+            "ST_CODE": 12513,
+            "Shape__Length": 165.61017284063965,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835556.2145000007,
+                  820357.5320000015
+                ],
+                [
+                  835523.9860000005,
+                  820519.9760000017
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 12438,
+            "REMARKS": null,
+            "ROUTE_ID": 107454,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "水渠道",
+            "STREET_ENAME": "NULLAH ROAD",
+            "ST_CODE": 11556,
+            "Shape__Length": 65.33938643072995,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835571.3600000013,
+                  820563.6120000016
+                ],
+                [
+                  835567.5302000009,
+                  820563.2453000024
+                ],
+                [
+                  835564.904000001,
+                  820561.7260000017
+                ],
+                [
+                  835523.9860000005,
+                  820519.9760000017
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 12594,
+            "REMARKS": null,
+            "ROUTE_ID": 107095,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "太子道西",
+            "STREET_ENAME": "PRINCE EDWARD ROAD WEST",
+            "ST_CODE": 11788,
+            "Shape__Length": 88.39569271555567,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835436.8139000004,
+                  820557.283900002
+                ],
+                [
+                  835435.7375000007,
+                  820564.7195000015
+                ],
+                [
+                  835435.6090000011,
+                  820565.6070000026
+                ],
+                [
+                  835436.8156000013,
+                  820569.2846000027
+                ],
+                [
+                  835438.6907000011,
+                  820571.6123000011
+                ],
+                [
+                  835442.1822000006,
+                  820573.3581000026
+                ],
+                [
+                  835447.3310000012,
+                  820574.4690000024
+                ],
+                [
+                  835468.7879000008,
+                  820578.452800002
+                ],
+                [
+                  835477.3713000007,
+                  820579.8976000026
+                ],
+                [
+                  835485.1048000008,
+                  820581.5123000015
+                ],
+                [
+                  835494.7080000006,
+                  820583.2969000023
+                ],
+                [
+                  835503.4614000004,
+                  820585.251600001
+                ],
+                [
+                  835506.3170000007,
+                  820586.9594000019
+                ],
+                [
+                  835507.7886000006,
+                  820588.3015000019
+                ],
+                [
+                  835508.7206000006,
+                  820589.4406000022
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1396325551000,
+            "OBJECTID": 12812,
+            "REMARKS": null,
+            "ROUTE_ID": 105857,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "水渠道",
+            "STREET_ENAME": "NULLAH ROAD",
+            "ST_CODE": 11556,
+            "Shape__Length": 18.463702611433643,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835523.9860000005,
+                  820519.9760000017
+                ],
+                [
+                  835511.2863000007,
+                  820506.5735400021
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1396325551000,
+            "OBJECTID": 12813,
+            "REMARKS": null,
+            "ROUTE_ID": 105855,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "水渠道",
+            "STREET_ENAME": "NULLAH ROAD",
+            "ST_CODE": 11556,
+            "Shape__Length": 32.07290064416459,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835498.5825900007,
+                  820519.3272700012
+                ],
+                [
+                  835498.6037400011,
+                  820519.349270001
+                ],
+                [
+                  835517.5073600011,
+                  820539.1246600021
+                ],
+                [
+                  835518.3332400005,
+                  820540.0881900024
+                ],
+                [
+                  835518.6085400004,
+                  820540.9599600025
+                ],
+                [
+                  835518.7461900013,
+                  820541.9234900009
+                ],
+                [
+                  835518.7230000012,
+                  820543.4520000014
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1343878162000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1396325558000,
+            "OBJECTID": 12814,
+            "REMARKS": null,
+            "ROUTE_ID": 165039,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "水渠道",
+            "STREET_ENAME": "NULLAH ROAD",
+            "ST_CODE": 11556,
+            "Shape__Length": 18.001163202802775,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835511.2863000007,
+                  820506.5735400021
+                ],
+                [
+                  835498.5825900007,
+                  820519.3272700012
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 1,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 13478,
+            "REMARKS": null,
+            "ROUTE_ID": 107839,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "太子道西",
+            "STREET_ENAME": "PRINCE EDWARD ROAD WEST",
+            "ST_CODE": 11788,
+            "Shape__Length": 643.8800678327052,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835691.1061000004,
+                  820613.157800002
+                ],
+                [
+                  835631.6745000007,
+                  820602.2415000014
+                ],
+                [
+                  835628.8822000008,
+                  820601.7572000027
+                ],
+                [
+                  835626.9653000012,
+                  820601.4248000011
+                ],
+                [
+                  835598.7520000013,
+                  820596.5320000015
+                ],
+                [
+                  835565.5158000011,
+                  820589.947300002
+                ],
+                [
+                  835564.209400001,
+                  820589.688500002
+                ],
+                [
+                  835563.6874000011,
+                  820589.5851000026
+                ],
+                [
+                  835516.6612000009,
+                  820580.2685000021
+                ],
+                [
+                  835516.5337000005,
+                  820580.2432000022
+                ],
+                [
+                  835512.722000001,
+                  820579.4880000018
+                ],
+                [
+                  835482.0280000009,
+                  820573.4070000015
+                ],
+                [
+                  835435.7375000007,
+                  820564.7195000015
+                ],
+                [
+                  835400.1455000006,
+                  820558.0398000013
+                ],
+                [
+                  835396.4226000011,
+                  820557.2454000022
+                ],
+                [
+                  835390.7496000007,
+                  820556.0349000022
+                ],
+                [
+                  835387.567400001,
+                  820555.3559000026
+                ],
+                [
+                  835374.1130000008,
+                  820552.4850000013
+                ],
+                [
+                  835346.131000001,
+                  820545.4850000013
+                ],
+                [
+                  835345.3664000006,
+                  820545.282300001
+                ],
+                [
+                  835323.0051000006,
+                  820539.3531000018
+                ],
+                [
+                  835302.1104000006,
+                  820534.320100002
+                ],
+                [
+                  835282.5311000012,
+                  820530.4976000022
+                ],
+                [
+                  835268.8431000011,
+                  820528.2970000021
+                ],
+                [
+                  835261.7523000007,
+                  820527.3387000021
+                ],
+                [
+                  835254.0121000009,
+                  820526.8533000015
+                ],
+                [
+                  835242.6556000011,
+                  820527.2394000012
+                ],
+                [
+                  835238.9253000012,
+                  820527.7953000013
+                ],
+                [
+                  835234.4519000007,
+                  820528.4619000014
+                ],
+                [
+                  835230.6878000004,
+                  820529.3627000023
+                ],
+                [
+                  835224.3822000008,
+                  820530.9713000022
+                ],
+                [
+                  835219.6066000005,
+                  820532.6845000014
+                ],
+                [
+                  835217.2080000006,
+                  820533.5450000018
+                ],
+                [
+                  835211.9641000004,
+                  820536.3439000025
+                ],
+                [
+                  835207.4008000009,
+                  820539.0404000022
+                ],
+                [
+                  835206.3019000012,
+                  820539.6897000019
+                ],
+                [
+                  835200.1250000009,
+                  820543.839800002
+                ],
+                [
+                  835193.4977000011,
+                  820548.7299000025
+                ],
+                [
+                  835160.0716000004,
+                  820578.6493000016
+                ],
+                [
+                  835152.1170000006,
+                  820585.3000000026
+                ],
+                [
+                  835111.154000001,
+                  820618.9960000012
+                ],
+                [
+                  835096.2114000004,
+                  820631.2173000015
+                ],
+                [
+                  835092.6303000012,
+                  820634.2639000025
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 14952,
+            "REMARKS": null,
+            "ROUTE_ID": 106985,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "彌敦道",
+            "STREET_ENAME": "NATHAN ROAD",
+            "ST_CODE": 11504,
+            "Shape__Length": 126.9664818035137,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835441.313000001,
+                  820337.5390000027
+                ],
+                [
+                  835463.0781000005,
+                  820218.5442000013
+                ],
+                [
+                  835460.0689000012,
+                  820213.3562000021
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1642644347000,
+            "OBJECTID": 16748,
+            "REMARKS": null,
+            "ROUTE_ID": 165037,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "水渠道",
+            "STREET_ENAME": "NULLAH ROAD",
+            "ST_CODE": 11556,
+            "Shape__Length": 39.358406429909344,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835511.2863000007,
+                  820506.5735400021
+                ],
+                [
+                  835484.2148000011,
+                  820478.0040100012
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1642644081000,
+            "OBJECTID": 16760,
+            "REMARKS": null,
+            "ROUTE_ID": 105859,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "水渠道",
+            "STREET_ENAME": "NULLAH ROAD",
+            "ST_CODE": 11556,
+            "Shape__Length": 59.54582254660255,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835424.2490000008,
+                  820429.2950000018
+                ],
+                [
+                  835433.5065000011,
+                  820429.1120000016
+                ],
+                [
+                  835437.2060000012,
+                  820430.075600002
+                ],
+                [
+                  835440.6410000008,
+                  820431.9560000021
+                ],
+                [
+                  835460.7520700004,
+                  820452.8379200026
+                ],
+                [
+                  835463.1333300006,
+                  820454.8487500027
+                ],
+                [
+                  835464.5620800005,
+                  820455.5366700012
+                ],
+                [
+                  835466.2554200012,
+                  820455.801260002
+                ],
+                [
+                  835468.848340001,
+                  820456.0129200015
+                ],
+                [
+                  835470.9120900007,
+                  820455.6954200026
+                ],
+                [
+                  835473.2724000011,
+                  820455.0381200016
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1642644020000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1642644026000,
+            "OBJECTID": 16775,
+            "REMARKS": null,
+            "ROUTE_ID": 277423,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "水渠道",
+            "STREET_ENAME": "NULLAH ROAD",
+            "ST_CODE": 11556,
+            "Shape__Length": 11.304131010240123,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835473.2724000011,
+                  820455.0381200016
+                ],
+                [
+                  835475.0925200004,
+                  820454.5312500019
+                ],
+                [
+                  835478.2675300008,
+                  820452.785000002
+                ],
+                [
+                  835482.4410000006,
+                  820448.7700000014
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1642644300000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1642644309000,
+            "OBJECTID": 16776,
+            "REMARKS": null,
+            "ROUTE_ID": 277424,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "水渠道",
+            "STREET_ENAME": "NULLAH ROAD",
+            "ST_CODE": 11556,
+            "Shape__Length": 8.071584814823414,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835484.2148000011,
+                  820478.0040100012
+                ],
+                [
+                  835478.6630000006,
+                  820472.1450000014
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1666237363000,
+            "OBJECTID": 17635,
+            "REMARKS": null,
+            "ROUTE_ID": 106997,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "太子道西",
+            "STREET_ENAME": "PRINCE EDWARD ROAD WEST",
+            "ST_CODE": 11788,
+            "Shape__Length": 24.922631423116115,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835527.5818000007,
+                  820574.2928000018
+                ],
+                [
+                  835519.9079000009,
+                  820576.9065000024
+                ],
+                [
+                  835516.6612000009,
+                  820580.2685000021
+                ],
+                [
+                  835513.5941000013,
+                  820583.4444000013
+                ],
+                [
+                  835508.7206000006,
+                  820589.4406000022
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1357799088000,
+            "OBJECTID": 31176,
+            "REMARKS": null,
+            "ROUTE_ID": 105761,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "西洋菜南街",
+            "STREET_ENAME": "SAI YEUNG CHOI STREET SOUTH",
+            "ST_CODE": 11864,
+            "Shape__Length": 132.201910161783,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835498.3350000009,
+                  820346.2862000018
+                ],
+                [
+                  835519.7948000012,
+                  820239.7096000016
+                ],
+                [
+                  835522.3174200011,
+                  820225.3699900024
+                ],
+                [
+                  835527.9630000005,
+                  820218.4556000009
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 31177,
+            "REMARKS": null,
+            "ROUTE_ID": 105840,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "西洋菜南街",
+            "STREET_ENAME": "SAI YEUNG CHOI STREET SOUTH",
+            "ST_CODE": 11864,
+            "Shape__Length": 23.67834261513025,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835478.6630000006,
+                  820472.1450000014
+                ],
+                [
+                  835482.4410000006,
+                  820448.7700000014
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 31178,
+            "REMARKS": null,
+            "ROUTE_ID": 105759,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "西洋菜南街",
+            "STREET_ENAME": "SAI YEUNG CHOI STREET SOUTH",
+            "ST_CODE": 11864,
+            "Shape__Length": 103.70896055001252,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835482.4410000006,
+                  820448.7700000014
+                ],
+                [
+                  835498.3350000009,
+                  820346.2862000018
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 31179,
+            "REMARKS": null,
+            "ROUTE_ID": 105856,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "西洋菜南街",
+            "STREET_ENAME": "SAI YEUNG CHOI STREET SOUTH",
+            "ST_CODE": 11864,
+            "Shape__Length": 69.41375744297946,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835461.1492000008,
+                  820561.6743000019
+                ],
+                [
+                  835473.651300001,
+                  820493.3957000021
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 31180,
+            "REMARKS": null,
+            "ROUTE_ID": 105882,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "西洋菜南街",
+            "STREET_ENAME": "SAI YEUNG CHOI STREET SOUTH",
+            "ST_CODE": 11864,
+            "Shape__Length": 21.833675535865343,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835473.651300001,
+                  820493.3957000021
+                ],
+                [
+                  835478.6630000006,
+                  820472.1450000014
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 32126,
+            "REMARKS": null,
+            "ROUTE_ID": 105825,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "弼街",
+            "STREET_ENAME": "BUTE STREET",
+            "ST_CODE": 10100,
+            "Shape__Length": 57.68901101433321,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835498.3350000009,
+                  820346.2862000018
+                ],
+                [
+                  835441.313000001,
+                  820337.5390000027
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 32128,
+            "REMARKS": null,
+            "ROUTE_ID": 107447,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "弼街",
+            "STREET_ENAME": "BUTE STREET",
+            "ST_CODE": 10100,
+            "Shape__Length": 58.9618905553449,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835556.2145000007,
+                  820357.5320000015
+                ],
+                [
+                  835498.3350000009,
+                  820346.2862000018
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 34525,
+            "REMARKS": null,
+            "ROUTE_ID": 105858,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "水渠道",
+            "STREET_ENAME": "NULLAH ROAD",
+            "ST_CODE": 11556,
+            "Shape__Length": 80.06959098749702,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835418.1554000005,
+                  820465.2888000011
+                ],
+                [
+                  835421.3206000011,
+                  820460.4092000015
+                ],
+                [
+                  835422.9032000005,
+                  820456.0570000019
+                ],
+                [
+                  835425.2710000006,
+                  820453.2156000026
+                ],
+                [
+                  835429.0906000007,
+                  820452.1541000027
+                ],
+                [
+                  835433.3219000008,
+                  820452.232400002
+                ],
+                [
+                  835439.7170000011,
+                  820457.0820000023
+                ],
+                [
+                  835473.651300001,
+                  820493.3957000021
+                ]
+              ]
+            ]
+          }
+        }
+      ],
+      "features_sha256": "8bf2c05c091d8b08391e5ae4de569b025211e3b6a78c2b6c386de01951ca90c3",
+      "layer_id": 10,
+      "query_url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638949160594_2844/FeatureServer/10/query?where=1%3D1&outFields=%2A&returnGeometry=true&outSR=2326&f=json&geometry=835432.6820244265%2C820336.6885928009%2C835525.1560874189%2C820583.3893365468&geometryType=esriGeometryEnvelope&inSR=2326&spatialRel=esriSpatialRelIntersects",
+      "response_sha256": "04fae9f63aa3651d96b7425f656f673de2c890fae146fc2079e38b1fa9dd63a9",
+      "spatial_reference": {
+        "latestWkid": 2326,
+        "wkid": 102140
+      }
+    },
+    "conditional_turn_edges": {
+      "features": [
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 13485,
+            "REMARKS": null,
+            "ROUTE_ID": 105573,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "上海街",
+            "STREET_ENAME": "SHANGHAI STREET",
+            "ST_CODE": 11984,
+            "Shape__Length": 100.10244562929205,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835483.693500001,
+                  819409.4596000016
+                ],
+                [
+                  835501.5325000007,
+                  819310.9595000017
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1652316921000,
+            "OBJECTID": 16838,
+            "REMARKS": null,
+            "ROUTE_ID": 107011,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "大角咀道",
+            "STREET_ENAME": "TAI KOK TSUI ROAD",
+            "ST_CODE": 12225,
+            "Shape__Length": 105.54797680344291,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  834737.4568000007,
+                  820267.9217000026
+                ],
+                [
+                  834737.8697000006,
+                  820249.4367000014
+                ],
+                [
+                  834740.0919000013,
+                  820162.406700002
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 23658,
+            "REMARKS": null,
+            "ROUTE_ID": 105582,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "窩打老道",
+            "STREET_ENAME": "WATERLOO ROAD",
+            "ST_CODE": 12690,
+            "Shape__Length": 3.1638938570573463,
+            "TRAVEL_DIRECTION": 1
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835498.4250000007,
+                  819310.3648000024
+                ],
+                [
+                  835501.5325000007,
+                  819310.9595000017
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "ALIAS_CNAME": null,
+            "ALIAS_ENAME": null,
+            "CRE_DATE": 1241784000000,
+            "ELEVATION": 0,
+            "EXIT_NUM": null,
+            "LAST_UPD_DATE_V": 1241784000000,
+            "OBJECTID": 31564,
+            "REMARKS": null,
+            "ROUTE_ID": 107000,
+            "ROUTE_NUM": null,
+            "STREET_CNAME": "埃華街",
+            "STREET_ENAME": "IVY STREET",
+            "ST_CODE": 10889,
+            "Shape__Length": 74.90841069146184,
+            "TRAVEL_DIRECTION": 3
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  834811.3260000013,
+                  820256.376000002
+                ],
+                [
+                  834749.4837000007,
+                  820267.7544000018
+                ],
+                [
+                  834737.4568000007,
+                  820267.9217000026
+                ]
+              ]
+            ]
+          }
+        }
+      ],
+      "features_sha256": "1f8e7000baf0020b42cd664687e36092b6e53cdb838918925eee774d82ba4c40",
+      "layer_id": 10,
+      "query_url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638949160594_2844/FeatureServer/10/query?where=OBJECTID+IN+%2813485%2C16838%2C23658%2C31564%29&outFields=%2A&returnGeometry=true&outSR=2326&f=json",
+      "response_sha256": "2ff7a39a57e91d8f25c189af46457ba78d07ad71c5d40b3798cd350208036f01",
+      "spatial_reference": {
+        "latestWkid": 2326,
+        "wkid": 102140
+      }
+    },
+    "conditional_turns": {
+      "features": [
+        {
+          "attributes": {
+            "CRE_DATE": 1266912268000,
+            "EDGE1END": "Y",
+            "EDGE1FCID": 13,
+            "EDGE1FID": 31564,
+            "EDGE1POS": 0.9563805400000001,
+            "EDGE2FCID": 13,
+            "EDGE2FID": 16838,
+            "EDGE2POS": 0.02806949,
+            "EDGE3FCID": null,
+            "EDGE3FID": null,
+            "EDGE3POS": null,
+            "EDGE4FCID": null,
+            "EDGE4FID": null,
+            "EDGE4POS": null,
+            "EDGE5FCID": null,
+            "EDGE5FID": null,
+            "EDGE5POS": null,
+            "EDGE6FCID": null,
+            "EDGE6FID": null,
+            "EDGE6POS": null,
+            "EDGE7FCID": null,
+            "EDGE7FID": null,
+            "EDGE7POS": null,
+            "EDGE8FCID": null,
+            "EDGE8FID": null,
+            "EDGE8POS": null,
+            "EFF_ALL_DAYS": "Y",
+            "EXC_VEH_TYPE": "NA",
+            "INC_VEH_TYPE": "NA",
+            "LAST_UPD_DATE_V": 1285070400000,
+            "NO_TURN": -1,
+            "OBJECTID": 3883,
+            "OTHER_REST_TYPE": "Length",
+            "PART_TIME_REST": "N",
+            "REMARKS": "Over 8m",
+            "Shape__Length": 6.230144924602952,
+            "TURN_ID": 140202
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  834740.7239500005,
+                  820267.8762500025
+                ],
+                [
+                  834737.4568000007,
+                  820267.9217000026
+                ],
+                [
+                  834737.5229600007,
+                  820264.9597600009
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "CRE_DATE": 1241784000000,
+            "EDGE1END": "Y",
+            "EDGE1FCID": 13,
+            "EDGE1FID": 13485,
+            "EDGE1POS": 0.96571675,
+            "EDGE2FCID": 13,
+            "EDGE2FID": 23658,
+            "EDGE2POS": 0.58632421,
+            "EDGE3FCID": null,
+            "EDGE3FID": null,
+            "EDGE3POS": null,
+            "EDGE4FCID": null,
+            "EDGE4FID": null,
+            "EDGE4POS": null,
+            "EDGE5FCID": null,
+            "EDGE5FID": null,
+            "EDGE5POS": null,
+            "EDGE6FCID": null,
+            "EDGE6FID": null,
+            "EDGE6POS": null,
+            "EDGE7FCID": null,
+            "EDGE7FID": null,
+            "EDGE7POS": null,
+            "EDGE8FCID": null,
+            "EDGE8FID": null,
+            "EDGE8POS": null,
+            "EFF_ALL_DAYS": "Y",
+            "EXC_VEH_TYPE": "NA",
+            "INC_VEH_TYPE": "ALL",
+            "LAST_UPD_DATE_V": 1603940652000,
+            "NO_TURN": -1,
+            "OBJECTID": 9287,
+            "OTHER_REST_TYPE": "Length",
+            "PART_TIME_REST": "N",
+            "REMARKS": "NRT/Over 8m",
+            "Shape__Length": 4.740663721179656,
+            "TURN_ID": 3894
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835500.9209000012,
+                  819314.3364000022
+                ],
+                [
+                  835501.5325000007,
+                  819310.9595000017
+                ],
+                [
+                  835500.2470000004,
+                  819310.7135000024
+                ]
+              ]
+            ]
+          }
+        }
+      ],
+      "features_sha256": "57df5405c76a0672eab5e838a05b00799b573f223b73642862769521820f5eb3",
+      "layer_id": 11,
+      "query_url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638949160594_2844/FeatureServer/11/query?where=TURN_ID+IN+%28140202%2C+3894%29&outFields=%2A&returnGeometry=true&outSR=2326&f=json",
+      "response_sha256": "67bb51080c4c3c3a3fec832a0d66fb7726eacaf05b107520524b246ca2b61614",
+      "spatial_reference": {
+        "latestWkid": 2326,
+        "wkid": 102140
+      }
+    },
+    "permit_access_signs": {
+      "features": [],
+      "features_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "layer_id": 6,
+      "query_url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638949160594_2844/FeatureServer/6/query?where=1%3D1&outFields=%2A&returnGeometry=true&outSR=2326&f=json&geometry=835432.6820244265%2C820336.6885928009%2C835525.1560874189%2C820583.3893365468&geometryType=esriGeometryEnvelope&inSR=2326&spatialRel=esriSpatialRelIntersects",
+      "response_sha256": "db364b7af3d2e6d9d3580b93917bab4f6740a5c7b1e568627e0bc5354fbbeb78",
+      "spatial_reference": {
+        "latestWkid": 2326,
+        "wkid": 102140
+      }
+    },
+    "prohibition_signs": {
+      "features": [
+        {
+          "attributes": {
+            "BOUND": 0,
+            "CRE_DATE": 1300118400000,
+            "EFF_ALL_DAYS": "Y",
+            "EXC_VEH_TYPE": "NA",
+            "INC_VEH_TYPE": "PLB",
+            "LAST_UPD_DATE_V": 1565784000000,
+            "OBJECTID": 1282,
+            "OTHER_REST_TYPE_GV": "NA",
+            "PART_TIME_PROHIBITION": "Y",
+            "PROHIBITION_ID": 10898,
+            "REMARKS": "PLB Proh/ 0700-1000 & 1800-2000",
+            "ROAD_ROUTE_ID": 105825
+          },
+          "geometry": {
+            "x": 835492.4361700006,
+            "y": 820345.3813200016
+          }
+        }
+      ],
+      "features_sha256": "a0bee38e77e312eee5c93de92f0c9662b5262d3f15c7ac4bd71be0fbaea07a3e",
+      "layer_id": 5,
+      "query_url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638949160594_2844/FeatureServer/5/query?where=1%3D1&outFields=%2A&returnGeometry=true&outSR=2326&f=json&geometry=835432.6820244265%2C820336.6885928009%2C835525.1560874189%2C820583.3893365468&geometryType=esriGeometryEnvelope&inSR=2326&spatialRel=esriSpatialRelIntersects",
+      "response_sha256": "7c00e4fe67c8e1b2135184148df4ca414a67c45a4b2380825b23f7b5a628620c",
+      "spatial_reference": {
+        "latestWkid": 2326,
+        "wkid": 102140
+      }
+    },
+    "section_turns": {
+      "features": [
+        {
+          "attributes": {
+            "CRE_DATE": 1241784000000,
+            "EDGE1END": "Y",
+            "EDGE1FCID": 13,
+            "EDGE1FID": 34525,
+            "EDGE1POS": 0.95416036,
+            "EDGE2FCID": 13,
+            "EDGE2FID": 31180,
+            "EDGE2POS": 0.15813119,
+            "EDGE3FCID": null,
+            "EDGE3FID": null,
+            "EDGE3POS": null,
+            "EDGE4FCID": null,
+            "EDGE4FID": null,
+            "EDGE4POS": null,
+            "EDGE5FCID": null,
+            "EDGE5FID": null,
+            "EDGE5POS": null,
+            "EDGE6FCID": null,
+            "EDGE6FID": null,
+            "EDGE6POS": null,
+            "EDGE7FCID": null,
+            "EDGE7FID": null,
+            "EDGE7POS": null,
+            "EDGE8FCID": null,
+            "EDGE8FID": null,
+            "EDGE8POS": null,
+            "EFF_ALL_DAYS": "Y",
+            "EXC_VEH_TYPE": "NA",
+            "INC_VEH_TYPE": "ALL",
+            "LAST_UPD_DATE_V": 1285070400000,
+            "NO_TURN": -1,
+            "OBJECTID": 1693,
+            "OTHER_REST_TYPE": "NA",
+            "PART_TIME_REST": "N",
+            "REMARKS": null,
+            "Shape__Length": 7.122946317602352,
+            "TURN_ID": 4498
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835471.1453000009,
+                  820490.7140000015
+                ],
+                [
+                  835473.651300001,
+                  820493.3957000021
+                ],
+                [
+                  835474.4438000005,
+                  820490.0353000015
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "attributes": {
+            "CRE_DATE": 1343961647000,
+            "EDGE1END": "Y",
+            "EDGE1FCID": 13,
+            "EDGE1FID": 12812,
+            "EDGE1POS": 0.79711642,
+            "EDGE2FCID": 13,
+            "EDGE2FID": 12814,
+            "EDGE2POS": 0.18447918,
+            "EDGE3FCID": null,
+            "EDGE3FID": null,
+            "EDGE3POS": null,
+            "EDGE4FCID": null,
+            "EDGE4FID": null,
+            "EDGE4POS": null,
+            "EDGE5FCID": null,
+            "EDGE5FID": null,
+            "EDGE5POS": null,
+            "EDGE6FCID": null,
+            "EDGE6FID": null,
+            "EDGE6POS": null,
+            "EDGE7FCID": null,
+            "EDGE7FID": null,
+            "EDGE7POS": null,
+            "EDGE8FCID": null,
+            "EDGE8FID": null,
+            "EDGE8POS": null,
+            "EFF_ALL_DAYS": "Y",
+            "EXC_VEH_TYPE": "NA",
+            "INC_VEH_TYPE": "NA",
+            "LAST_UPD_DATE_V": 1366275458000,
+            "NO_TURN": -1,
+            "OBJECTID": 3318,
+            "OTHER_REST_TYPE": "Length",
+            "PART_TIME_REST": "N",
+            "REMARKS": "Over 8m",
+            "Shape__Length": 7.066823837461987,
+            "TURN_ID": 140969
+          },
+          "geometry": {
+            "paths": [
+              [
+                [
+                  835513.8628600007,
+                  820509.2926800009
+                ],
+                [
+                  835511.2863000007,
+                  820506.5735400021
+                ],
+                [
+                  835508.9427300012,
+                  820508.9263400026
+                ]
+              ]
+            ]
+          }
+        }
+      ],
+      "features_sha256": "b38573b14341d14081b6d4d9d90c57ed0bf5540afc4e16cd1251964c6c13bf69",
+      "layer_id": 11,
+      "query_url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638949160594_2844/FeatureServer/11/query?where=1%3D1&outFields=%2A&returnGeometry=true&outSR=2326&f=json&geometry=835432.6820244265%2C820336.6885928009%2C835525.1560874189%2C820583.3893365468&geometryType=esriGeometryEnvelope&inSR=2326&spatialRel=esriSpatialRelIntersects",
+      "response_sha256": "2dd2dd6a11cf9d6a649ba486545c0d913cf48a675d92fa37c80d332cf7089bb3",
+      "spatial_reference": {
+        "latestWkid": 2326,
+        "wkid": 102140
+      }
+    },
+    "vehicle_restrictions": {
+      "features": [
+        {
+          "attributes": {
+            "BOUND": 0,
+            "CRE_DATE": 1343961721000,
+            "LAST_UPD_DATE_V": 1366275486000,
+            "MAX_AXLE_WEIGHT": null,
+            "MAX_HEIGHT": null,
+            "MAX_LENGTH": "8",
+            "MAX_WEIGHT": null,
+            "MAX_WIDTH": null,
+            "OBJECTID": 456,
+            "REMARKS": null,
+            "ROAD_ROUTE_ID": 165039,
+            "VR_ID": 140493
+          },
+          "geometry": {
+            "x": 835509.0984400008,
+            "y": 820508.7700200025
+          }
+        }
+      ],
+      "features_sha256": "f43d1478ad7c354d927146b1d876def92e0d91512a704f814feaef76cef3cd1c",
+      "layer_id": 0,
+      "query_url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638949160594_2844/FeatureServer/0/query?where=1%3D1&outFields=%2A&returnGeometry=true&outSR=2326&f=json&geometry=835432.6820244265%2C820336.6885928009%2C835525.1560874189%2C820583.3893365468&geometryType=esriGeometryEnvelope&inSR=2326&spatialRel=esriSpatialRelIntersects",
+      "response_sha256": "7855a95dc8b43e14d608e286d205fd36097eca3322ddcaae7593ee14aa3d6333",
+      "spatial_reference": {
+        "latestWkid": 2326,
+        "wkid": 102140
+      }
+    }
+  },
+  "osm_relations": [
+    {
+      "elements": [
+        {
+          "changeset": 77188072,
+          "id": 1172757442,
+          "lat": 22.3214078,
+          "lon": 114.1621905,
+          "timestamp": "2019-11-17T13:04:01Z",
+          "type": "node",
+          "uid": 10054182,
+          "user": "GasaiYuno",
+          "version": 5
+        },
+        {
+          "changeset": 77188072,
+          "id": 1640472879,
+          "lat": 22.3213195,
+          "lon": 114.1627113,
+          "timestamp": "2019-11-17T13:04:01Z",
+          "type": "node",
+          "uid": 10054182,
+          "user": "GasaiYuno",
+          "version": 5
+        },
+        {
+          "changeset": 175060651,
+          "id": 1640472884,
+          "lat": 22.3214228,
+          "lon": 114.1619335,
+          "tags": {
+            "button_operated": "no",
+            "crossing": "traffic_signals",
+            "highway": "crossing",
+            "kerb": "lowered",
+            "ref": "K358",
+            "tactile_paving": "yes",
+            "traffic_signals:sound": "yes",
+            "traffic_signals:vibration": "yes"
+          },
+          "timestamp": "2025-11-24T10:52:59Z",
+          "type": "node",
+          "uid": 23070775,
+          "user": "Emoria",
+          "version": 16
+        },
+        {
+          "changeset": 175060651,
+          "id": 1640472885,
+          "lat": 22.3214238,
+          "lon": 114.1620079,
+          "tags": {
+            "button_operated": "no",
+            "crossing": "traffic_signals",
+            "highway": "crossing",
+            "kerb": "lowered",
+            "ref": "K358",
+            "tactile_paving": "yes",
+            "traffic_signals:sound": "yes",
+            "traffic_signals:vibration": "yes"
+          },
+          "timestamp": "2025-11-24T10:52:42Z",
+          "type": "node",
+          "uid": 23070775,
+          "user": "Emoria",
+          "version": 15
+        },
+        {
+          "changeset": 167970732,
+          "id": 1640472886,
+          "lat": 22.3214059,
+          "lon": 114.1603679,
+          "tags": {
+            "crossing": "traffic_signals",
+            "highway": "traffic_signals",
+            "junction": "yes",
+            "ref": "K662",
+            "traffic_signals": "signal"
+          },
+          "timestamp": "2025-06-22T18:20:03Z",
+          "type": "node",
+          "uid": 10815817,
+          "user": "vectorial8192",
+          "version": 7
+        },
+        {
+          "changeset": 167970732,
+          "id": 2404926827,
+          "lat": 22.3214145,
+          "lon": 114.1613357,
+          "timestamp": "2025-06-22T18:20:03Z",
+          "type": "node",
+          "uid": 10815817,
+          "user": "vectorial8192",
+          "version": 7
+        },
+        {
+          "changeset": 175060651,
+          "id": 11153075928,
+          "lat": 22.3214205,
+          "lon": 114.1620719,
+          "tags": {
+            "button_operated": "no",
+            "crossing": "traffic_signals",
+            "highway": "crossing",
+            "kerb": "lowered",
+            "ref": "K358",
+            "tactile_paving": "yes",
+            "traffic_signals:sound": "yes",
+            "traffic_signals:vibration": "yes"
+          },
+          "timestamp": "2025-11-24T10:52:20Z",
+          "type": "node",
+          "uid": 23070775,
+          "user": "Emoria",
+          "version": 7
+        },
+        {
+          "changeset": 167970732,
+          "id": 11153075929,
+          "lat": 22.3214164,
+          "lon": 114.1621269,
+          "tags": {
+            "highway": "traffic_signals",
+            "ref": "K358",
+            "traffic_signals": "signal"
+          },
+          "timestamp": "2025-06-22T18:20:03Z",
+          "type": "node",
+          "uid": 10815817,
+          "user": "vectorial8192",
+          "version": 2
+        },
+        {
+          "changeset": 167970732,
+          "id": 101558250,
+          "nodes": [
+            1640472885,
+            1640472884,
+            2404926827,
+            1640472886
+          ],
+          "tags": {
+            "carriageway": "single",
+            "highway": "unclassified",
+            "lanes": "1",
+            "name": "埃華街 Ivy Street",
+            "name:en": "Ivy Street",
+            "name:zh": "埃華街",
+            "oneway": "yes",
+            "sidewalk": "both",
+            "surface": "concrete"
+          },
+          "timestamp": "2025-06-22T18:20:03Z",
+          "type": "way",
+          "uid": 10815817,
+          "user": "vectorial8192",
+          "version": 9
+        },
+        {
+          "changeset": 140539558,
+          "id": 1203105121,
+          "nodes": [
+            1640472879,
+            1172757442,
+            11153075929,
+            11153075928,
+            1640472885
+          ],
+          "tags": {
+            "highway": "tertiary",
+            "lanes": "1",
+            "name": "埃華街 Ivy Street",
+            "name:en": "Ivy Street",
+            "name:zh": "埃華街",
+            "oneway": "yes",
+            "surface": "concrete",
+            "turn": "left;through;right"
+          },
+          "timestamp": "2023-08-29T12:31:41Z",
+          "type": "way",
+          "uid": 6946532,
+          "user": "HolloWorld",
+          "version": 1
+        },
+        {
+          "changeset": 140539558,
+          "id": 1446625,
+          "members": [
+            {
+              "ref": 101558250,
+              "role": "to",
+              "type": "way"
+            },
+            {
+              "ref": 1640472885,
+              "role": "via",
+              "type": "node"
+            },
+            {
+              "ref": 1203105121,
+              "role": "from",
+              "type": "way"
+            }
+          ],
+          "tags": {
+            "note": "no left turn for length > 8m",
+            "restriction:conditional": "no_left_turn @ length > 8",
+            "type": "restriction"
+          },
+          "timestamp": "2023-08-29T12:31:41Z",
+          "type": "relation",
+          "uid": 6946532,
+          "user": "HolloWorld",
+          "version": 4
+        }
+      ],
+      "elements_sha256": "1c6df7727a5969bd1883bcba1d940baa905c36e504eeeb07d6ebf3b1955cd004",
+      "relation_id": 1446625,
+      "response_sha256": "ef1ad4bf6897597db4cdddfc189c84259b4fc97cc3fae585da8cfc1b9fbdddce",
+      "source_url": "https://api.openstreetmap.org/api/0.6/relation/1446625/full.json"
+    },
+    {
+      "elements": [
+        {
+          "changeset": 81670626,
+          "id": 276372857,
+          "lat": 22.312658,
+          "lon": 114.1689849,
+          "timestamp": "2020-03-02T08:35:34Z",
+          "type": "node",
+          "uid": 10130685,
+          "user": "jonathanchik",
+          "version": 21
+        },
+        {
+          "changeset": 75058710,
+          "id": 308473180,
+          "lat": 22.3127358,
+          "lon": 114.1694498,
+          "tags": {
+            "junction": "traffic_signals"
+          },
+          "timestamp": "2019-09-29T10:43:59Z",
+          "type": "node",
+          "uid": 10130685,
+          "user": "jonathanchik",
+          "version": 22
+        },
+        {
+          "changeset": 75057467,
+          "id": 1151084837,
+          "lat": 22.3128333,
+          "lon": 114.1694304,
+          "tags": {
+            "junction": "traffic_signals"
+          },
+          "timestamp": "2019-09-29T09:46:44Z",
+          "type": "node",
+          "uid": 10130685,
+          "user": "jonathanchik",
+          "version": 9
+        },
+        {
+          "changeset": 161805671,
+          "id": 6260814406,
+          "lat": 22.3126756,
+          "lon": 114.1690842,
+          "tags": {
+            "crossing": "traffic_signals",
+            "highway": "crossing",
+            "ref": "K123"
+          },
+          "timestamp": "2025-01-27T06:59:27Z",
+          "type": "node",
+          "uid": 6946532,
+          "user": "HolloWorld",
+          "version": 5
+        },
+        {
+          "changeset": 161805671,
+          "id": 6357916381,
+          "lat": 22.3126811,
+          "lon": 114.1691162,
+          "tags": {
+            "crossing": "separate",
+            "highway": "traffic_signals",
+            "ref": "K123",
+            "traffic_signals": "signal"
+          },
+          "timestamp": "2025-01-27T06:59:27Z",
+          "type": "node",
+          "uid": 6946532,
+          "user": "HolloWorld",
+          "version": 4
+        },
+        {
+          "changeset": 134824952,
+          "id": 10804883515,
+          "lat": 22.3126981,
+          "lon": 114.1692197,
+          "tags": {
+            "bus": "yes",
+            "name": "上海街 Shanghai Street",
+            "name:en": "Shanghai Street",
+            "name:zh": "上海街",
+            "public_transport": "stop_position"
+          },
+          "timestamp": "2023-04-12T16:06:35Z",
+          "type": "node",
+          "uid": 178278,
+          "user": "Patrickov",
+          "version": 1
+        },
+        {
+          "changeset": 174937807,
+          "id": 1452569826,
+          "nodes": [
+            308473180,
+            10804883515,
+            6357916381,
+            6260814406,
+            276372857
+          ],
+          "tags": {
+            "carriageway": "dual",
+            "highway": "primary",
+            "lanes": "3",
+            "name": "窩打老道 Waterloo Road",
+            "name:en": "Waterloo Road",
+            "name:zh": "窩打老道",
+            "oneway": "yes",
+            "sidewalk:left": "separate",
+            "sidewalk:right": "no",
+            "surface": "concrete"
+          },
+          "timestamp": "2025-11-21T08:26:21Z",
+          "type": "way",
+          "uid": 6250193,
+          "user": "Kovoschiz",
+          "version": 1
+        },
+        {
+          "changeset": 174937807,
+          "id": 1452569827,
+          "nodes": [
+            1151084837,
+            308473180
+          ],
+          "tags": {
+            "carriageway": "single",
+            "foot": "use_sidepath",
+            "foot:reason": "crossing",
+            "foot:signed": "none",
+            "footway:left": "separate",
+            "footway:right": "no",
+            "highway": "secondary",
+            "intersection": "normal",
+            "junction": "intersection",
+            "lanes": "3",
+            "name": "上海街 Shanghai Street",
+            "name:en": "Shanghai Street",
+            "name:zh": "上海街",
+            "oneway": "yes",
+            "sidewalk": "no",
+            "surface": "asphalt",
+            "traffic_signals": "signal",
+            "turn:lanes": "left|through|through;right"
+          },
+          "timestamp": "2025-11-21T08:26:21Z",
+          "type": "way",
+          "uid": 6250193,
+          "user": "Kovoschiz",
+          "version": 1
+        },
+        {
+          "changeset": 174937807,
+          "id": 19844736,
+          "members": [
+            {
+              "ref": 308473180,
+              "role": "via",
+              "type": "node"
+            },
+            {
+              "ref": 1452569827,
+              "role": "from",
+              "type": "way"
+            },
+            {
+              "ref": 1452569826,
+              "role": "to",
+              "type": "way"
+            }
+          ],
+          "tags": {
+            "restriction:conditional": "no_right_turn @ length>8",
+            "type": "restriction"
+          },
+          "timestamp": "2025-11-21T08:26:21Z",
+          "type": "relation",
+          "uid": 6250193,
+          "user": "Kovoschiz",
+          "version": 2
+        }
+      ],
+      "elements_sha256": "4f0b68694d90d1e6e32088add16ebc282e382a54ec06ccbf30708514da48a6ef",
+      "relation_id": 19844736,
+      "response_sha256": "2bcbdce7ca235aca82b034c8fbcf0d42cae9e1173087d3d1c969943700352842",
+      "source_url": "https://api.openstreetmap.org/api/0.6/relation/19844736/full.json"
+    }
+  ],
+  "plb_length_rule": {
+    "effective_from": "2020-07-05",
+    "max_length_m": 7.5,
+    "primary_text": "TD states the maximum overall length of a light bus is 7.5 metres, effective 5 July 2020.",
+    "source_url": "https://www.td.gov.hk/en/transport_in_hong_kong/public_transport/minibuses/new_regulations/index.html",
+    "vehicle_class": "light bus / public light bus"
+  },
+  "schema_version": 1,
+  "source": {
+    "coordinate_reference": "EPSG:2326 (Hong Kong 1980 Grid)",
+    "dataset_resource_url": "https://data.gov.hk/en-data/dataset/hk-td-tis_15-road-network-v2/resource/38eec12e-6b66-489a-9a1b-736598ab16fd",
+    "dataset_url": "https://data.gov.hk/en-data/dataset/hk-td-tis_15-road-network-v2",
+    "feature_server_url": "https://portal.csdi.gov.hk/server/rest/services/common/td_rcd_1638949160594_2844/FeatureServer",
+    "provider": "Hong Kong SAR Government Transport Department",
+    "queries_use_route_section_envelope_buffer_m": 30,
+    "retrieved_at": "2026-12-03T06:17:16.729400+00:00",
+    "road_network_last_updated": "2026-11-20",
+    "road_network_update_frequency": "monthly",
+    "terms_url": "https://portal.csdi.gov.hk/csdi-webpage/doc/TNC?lang=en"
+  },
+  "version": "0293c6176b9583bdac298412c5e0f1d17e775038a629b5d0b5ab24991822d718"
+}

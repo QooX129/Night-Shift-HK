@@ -1574,6 +1574,81 @@ test("larger advertisements remain clear of roads", () => {
   view.cityMaterial.dispose(); view.facilityMaterial.dispose(); view.advertMaterial.dispose();
 });
 
+test("advertisement volumes stay outside their host and neighboring buildings", () => {
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    data: { driving: { widths: { primary: 9 } } },
+    nodes: { a: [-100, 0], b: [100, 0] }, scene: new THREE.Scene(),
+    cityMaterial: new THREE.MeshBasicMaterial(), advertMaterial: new THREE.MeshBasicMaterial(),
+  });
+  const road = { a: "a", b: "b", kind: "primary", width: 9 };
+  view.groundMap = { roadIndex: { query: () => [road] } };
+  const build = (left, neighbors = []) => {
+    const host = { kind: "building", building: { height: 15, base: 0 },
+      points: [[left, 8], [left + 15, 8], [left + 15, 16], [left, 16]] };
+    const task = view.cityGeometry([host, ...neighbors]);
+    let result;
+    do { result = task.next(); } while (!result.done);
+    const advert = result.value.find(mesh => mesh.name === "city-advertisements");
+    const bounds = advert?.geometry.boundingBox.clone();
+    const count = advert?.geometry.getAttribute("position").count ?? 0;
+    for (const mesh of result.value) { view.scene.remove(mesh); mesh.geometry.dispose(); }
+    return { bounds, count };
+  };
+  assert.equal(build(10).count, 36, "the unobstructed control projects");
+  const neighbor = { kind: "building", building: { height: 6, base: 0 },
+    points: [[17.4, 6], [17.8, 6], [17.8, 7.5], [17.4, 7.5]] };
+  const blocked = build(10, [neighbor]);
+  const blocker = new THREE.Box3(new THREE.Vector3(17.4, .05, 6), new THREE.Vector3(17.8, 6.05, 7.5));
+  assert(!blocked.bounds || !blocked.bounds.intersectsBox(blocker),
+    "a projecting board cannot pass through a nearby building");
+  assert.equal(build(10, [{ ...neighbor, building: { base: 0, min_height: 9, height: 15 } }]).count, 36,
+    "a vertically separated building does not block the sign");
+  const backingOnly = { ...neighbor, points: [[17.35, 6], [17.45, 6], [17.45, 7.5], [17.35, 7.5]] };
+  assert.notEqual(build(10, [backingOnly]).count, 36,
+    "the thickness is checked even when the front plane misses the obstacle");
+  assert.equal(build(10, [{ ...neighbor, points: [[10, 7], [25, 7], [25, 8], [10, 8]] }]).count, 0,
+    "omit the board when both projecting and wall-mounted placements are obstructed");
+  const wall = build(13);
+  assert.equal(wall.count, 30, "the control uses wall mounting");
+  assert(wall.bounds.max.z < 8, "even the back of a wall sign stays outside its host");
+  view.cityMaterial.dispose(); view.advertMaterial.dispose();
+});
+
+test("streaming a nearby building in another tile rechecks advertisement clearance", () => {
+  const host = { id: 1, kind: "building", building: { height: 15, base: 0 },
+    points: [[11, 58], [26, 58], [26, 66], [11, 66]] };
+  const neighbor = { id: 2, kind: "building", building: { height: 6, base: 0 },
+    points: [[18.4, 56], [18.8, 56], [18.8, 57.5], [18.4, 57.5]] };
+  const view = Object.assign(Object.create(Map3DView.prototype), {
+    data: { driving: { widths: { primary: 9 } }, backdrop: [host] },
+    nodes: { a: [-100, 50], b: [100, 50] }, scene: new THREE.Scene(),
+    cityMaterial: new THREE.MeshBasicMaterial(), advertMaterial: new THREE.MeshBasicMaterial(),
+    stream: { revision: 1 }, camera: { x: 18, y: 60 },
+    cityGroups: new Map(), cityQueue: [], buildings: [],
+    groundMap: { roadIndex: { query: () => [{ a: "a", b: "b", kind: "primary", width: 9 }] } },
+  });
+  const update = () => { for (let i = 0; i < 30; i++) view.updateStreamedCity(); };
+  const advert = () => view.cityGroups.get("0:1").meshes.find(mesh => mesh.name === "city-advertisements");
+  update();
+  const original = advert().geometry;
+  assert.equal(original.getAttribute("position").count, 36);
+  let disposed = false;
+  original.addEventListener("dispose", () => { disposed = true; });
+  view.data.backdrop = [host, neighbor];
+  view.stream.revision++;
+  update();
+  assert(disposed, "the host tile is rebuilt when an obstacle arrives in another tile");
+  const blocked = advert();
+  assert(!blocked || !blocked.geometry.boundingBox.intersectsBox(
+    new THREE.Box3(new THREE.Vector3(18.4, .05, 56), new THREE.Vector3(18.8, 6.05, 57.5))));
+  view.data.backdrop = [host];
+  view.stream.revision++;
+  update();
+  assert.equal(advert().geometry.getAttribute("position").count, 36, "clearance recovers after obstacle eviction");
+  for (const mesh of view.buildings) { view.scene.remove(mesh); mesh.geometry.dispose(); }
+  view.cityMaterial.dispose(); view.advertMaterial.dispose();
+});
+
 test("OSM building types tint apartment, commercial, and industrial facades differently", () => {
   const colorFor = building_type => {
     const view = Object.assign(Object.create(Map3DView.prototype), {

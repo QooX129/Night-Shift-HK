@@ -1,0 +1,41 @@
+{
+  "incoming_bounds": {"left": -10, "right": 20, "half_width": 1.5},
+  "incoming_corridor": {"start": [-10, 0], "end": [20, 0], "width": 3},
+  "actor": {
+    "id": "road-1",
+    "kind": "taxi",
+    "x": 1.642073904691416,
+    "y": 0.43999237667428526,
+    "heading": 0.26179938779914946,
+    "speed": 0,
+    "length": 2.61,
+    "width": 1.35,
+    "mass": 1500,
+    "lane": {
+      "start": [0, 0],
+      "end": [37.32050807568878, 10],
+      "speed": 5,
+      "road": {"edge_id": "incoming", "way": 1, "width": 3, "offset": 0, "estimated": true},
+      "transition": {"at": 19.318516525781362, "edge_id": "outgoing", "way": 2}
+    }
+  },
+  "player": {
+    "id": "__player__",
+    "kind": "taxi",
+    "x": -0.2897777478867205,
+    "y": -0.07764571353075624,
+    "heading": 0.26179938779914946,
+    "speed": 5,
+    "length": 2.61,
+    "width": 1.35,
+    "mass": 1500
+  },
+  "expected": {
+    "actor_x": 1.9699424814062056,
+    "actor_y": 0.5278444970285548,
+    "before_outer": 1.429751163278196,
+    "after_outer": 1.5176032836324658,
+    "bounded_x": 1.9042461250456968,
+    "bounded_y": 0.5102412113960892
+  }
+}

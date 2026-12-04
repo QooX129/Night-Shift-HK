@@ -4,7 +4,7 @@ from pathlib import Path
 import unittest
 
 from elevation import road_profiles, road_junctions, surface_pose, slope_speed_limit
-from game import Game, RuleError, Session
+from game import Game, RuleError
 from roads import DRIVING, Edge, RoadMap, project
 from tools.prepare_elevation import (
     building_height, building_min_height, reconstruct_ground_beneath_parks, road_layer_offset,
@@ -274,7 +274,11 @@ class ElevationTests(unittest.TestCase):
         heading = math.atan2(roads.nodes[edge.b][1] - roads.nodes[edge.a][1],
                              roads.nodes[edge.b][0] - roads.nodes[edge.a][0])
         point = tuple((a + b) / 2 for a, b in zip(roads.nodes[edge.a], roads.nodes[edge.b]))
-        session = Session("elevation-test", point, heading, edge.id, (edge.way,), paused=False)
+        session_id = game.create()["id"]
+        session = game.sessions[session_id]
+        session.point, session.heading, session.edge = point, heading, edge.id
+        session.history = (edge.way,)
+        session.paused = False
         session.next_offer = session.next_citizen = math.inf
         payload = dict(x=point[0], y=point[1], heading=heading, speed=DRIVING["max_speed"], dt=0)
         with self.assertRaisesRegex(RuleError, "slope limit"):

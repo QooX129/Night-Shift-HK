@@ -221,6 +221,10 @@ The packaged data includes the road graph, buildings, parks, named places,
 transport locations, road widths and elevation. The browser receives the road
 graph at startup and streams visual chunks as needed. The map popup and minimap
 share the chunk cache; chunk download errors are shown and retried.
+Official bus and green-minibus route sources, reuse terms and the unresolved
+red-minibus route gap are recorded in [the transport source audit](data/TRANSPORT-SOURCES.md).
+The new transport simulation remains internal and disabled until its full
+ownership, gameplay and performance release gate passes.
 The 3D roadside double-yellow stripes are 6 cm wide, with their centres
 14 cm and 28 cm inside the road edge; road widths and collision boundaries
 are unchanged.
@@ -300,7 +304,13 @@ businesses. Elsewhere, fictional signs use varied designs and weathered,
 chipped edges. Signs share a
 texture atlas and streamed batches; they retain each design's proportions and
 use three size variants with a 1.5× largest-to-smallest ratio before fitting to
-available space. Around 70% are selected to project from buildings, falling back
+available space. Artwork is rasterized at up to 512 pixels per atlas cell,
+capped by the GPU's texture-size limit. Trilinear mipmaps automatically select
+high detail nearby and lower-resolution levels in the distance; anisotropic
+filtering preserves detail at oblique angles. This retains one shared atlas and
+the same draw batches, with no per-sign LOD updates. The full 4096×3584 atlas
+uses about 75 MiB of GPU memory including mipmaps.
+Around 70% are selected to project from buildings, falling back
 to wall mounting where height or road clearance is insufficient. Their subtle
 lighting animation stops when reduced motion is enabled. The source package
 does not provide individual shop names, so generic mapped businesses retain

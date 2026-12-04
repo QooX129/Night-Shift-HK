@@ -1,0 +1,12 @@
+{
+  "actors": [
+    {"id":"front","x":0,"y":0,"heading":0,"speed":0,"length":4,"width":2,"mass":1200,"lane":{"start":[-20,0],"end":[100,0],"speed":10}},
+    {"id":"rear","x":-8,"y":0,"heading":0,"speed":0,"length":4,"width":2,"mass":1200,"lane":{"start":[-20,0],"end":[100,0],"speed":10}},
+    {"id":"player","x":35,"y":0,"heading":0,"speed":0,"length":4,"width":2,"mass":1200}
+  ],
+  "phases": [
+    {"commands":40,"ticks":18,"controls":{},"expected":{"front":[29,0],"player":[35,0],"rear":[23,0]}},
+    {"commands":20,"ticks":18,"controls":{"player":{"throttle":1}},"expected":{"front":[74.70202755972906,10],"player":[125.06249999999949,29.999999999999385],"rear":[62.68982396268765,9.841308081657973]}},
+    {"commands":30,"ticks":18,"controls":{},"expected":{"front":[98,0],"player":[395.0624999999995,29.999999999999385],"rear":[92,0]}}
+  ]
+}

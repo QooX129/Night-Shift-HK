@@ -120,9 +120,10 @@ def decode_tile(raw, tile_transform):
 
 
 class Source:
-    def __init__(self, cache):
+    def __init__(self, cache, expected=None):
         self.cache = cache
         self.cache.mkdir(parents=True, exist_ok=True)
+        self.expected = expected
         # The existing importer uses the access example published in the API documentation.
         self.key = parse_qs(urlsplit(URL).query)["key"][0]
         self.bytes = 0
@@ -135,6 +136,8 @@ class Source:
             raise ValueError("Official model request budget exceeded")
         if urlsplit(url).netloc != "data.map.gov.hk":
             raise ValueError("Unexpected official model host")
+        if self.expected is not None and url not in self.expected:
+            raise ValueError("Official model source is absent from the pinned manifest")
         path = self.cache / (hashlib.sha256(url.encode()).hexdigest() + Path(urlsplit(url).path).suffix)
         limit = 8_000_000 if path.suffix == ".json" else 5_000_000
         if path.exists():
@@ -148,7 +151,10 @@ class Source:
         self.bytes += len(raw)
         if len(raw) > limit or self.bytes > 32_000_000:
             raise ValueError("Official model download budget exceeded")
-        self.provenance[url] = {"url": url, "sha256": hashlib.sha256(raw).hexdigest(), "bytes": len(raw)}
+        digest = hashlib.sha256(raw).hexdigest()
+        if self.expected is not None and digest != self.expected[url]:
+            raise ValueError("Official model source hash differs from the pinned manifest")
+        self.provenance[url] = {"url": url, "sha256": digest, "bytes": len(raw)}
         return raw
 
 
@@ -583,11 +589,25 @@ def add_foundations(features, roads, elevation, parks):
             building["quality"] += "; estimated-foundation-from-lower-wall-contour"
 
 
-def build(bounds=DEFAULT_BOUNDS, cache=ROOT / ".map-cache" / "landsd"):
-    document = json.loads((ROOT / "data/district.json").read_bytes())
-    elevation = json.loads((ROOT / "data/elevation.json").read_bytes())
-    widths = json.loads((ROOT / "data/road-widths.json").read_bytes())
-    source = Source(cache)
+def build(bounds=DEFAULT_BOUNDS, cache=ROOT / ".map-cache" / "landsd", *,
+          directory=None, source_seed=None):
+    directory = Path(directory) if directory is not None else ROOT / "data"
+    document = json.loads((directory / "district.json").read_bytes())
+    elevation = json.loads((directory / "elevation.json").read_bytes())
+    widths = json.loads((directory / "road-widths.json").read_bytes())
+    if elevation.get("map_version") != document["version"] or widths.get("map_version") != document["version"]:
+        raise ValueError("Building model inputs are stale")
+    expected = None
+    if source_seed is not None:
+        seed = json.loads(Path(source_seed).read_bytes())
+        records = seed.get("sources")
+        if (seed.get("schema") != 1 or seed.get("source") != "Hong Kong SAR Government, Lands Department"
+                or seed.get("bounds") != list(bounds) or not isinstance(records, list) or not records):
+            raise ValueError("Invalid official model source manifest")
+        expected = {item["url"]: item["sha256"] for item in records}
+        if len(expected) != len(records):
+            raise ValueError("Duplicate official model source manifest entries")
+    source = Source(cache, expected)
     convert = Transformer.from_crs(4978, 4979, always_xy=True)
     lat0, lon0 = document["origin"]
     sx = 111320 * math.cos(math.radians(lat0))
@@ -605,6 +625,8 @@ def build(bounds=DEFAULT_BOUNDS, cache=ROOT / ".map-cache" / "landsd"):
             models.append({"id": Path(urlsplit(url).path).stem, "kind": kind, "source": url,
                            "triangles": triangles, "footprint": footprint(triangles),
                            "tower": max(heights) - min(heights) > 30})
+    if expected is not None and set(source.provenance) != set(expected):
+        raise ValueError("Official model source manifest was not fully reproduced")
     # Anchor against the requested roundabout, not against an unrelated tallest roof.
     circle = [edge for edge in document["edges"] if edge["way"] == 114389325]
     if not circle:
@@ -671,7 +693,7 @@ def build(bounds=DEFAULT_BOUNDS, cache=ROOT / ".map-cache" / "landsd"):
         if candidates:
             replacements[index] = max(candidates)[1]
     corridors = road_clearances(document, elevation, widths)
-    roads = RoadMap(ROOT / "data/district.json")
+    roads = RoadMap(directory / "district.json")
     podium_edges = [edge for edge in roads.edges.values()
                     if not edge.wrongway and int(edge.layer) > 0
                     and edge.tunnel in ("no", "", "0", "building_passage")
@@ -729,15 +751,15 @@ def build(bounds=DEFAULT_BOUNDS, cache=ROOT / ".map-cache" / "landsd"):
                "source": "Hong Kong SAR Government, Lands Department", "terms": TERMS,
                "sources": list(source.provenance.values()), "alignment": alignment,
                "excluded": excluded,
-               "district_sha256": hashlib.sha256((ROOT / "data/district.json").read_bytes()).hexdigest(),
-               "elevation_sha256": hashlib.sha256((ROOT / "data/elevation.json").read_bytes()).hexdigest(),
-               "widths_sha256": hashlib.sha256((ROOT / "data/road-widths.json").read_bytes()).hexdigest(),
+               "district_sha256": hashlib.sha256((directory / "district.json").read_bytes()).hexdigest(),
+               "elevation_sha256": hashlib.sha256((directory / "elevation.json").read_bytes()).hexdigest(),
+               "widths_sha256": hashlib.sha256((directory / "road-widths.json").read_bytes()).hexdigest(),
                "features": features, "triangles": sum(len(f["building"]["model"]["indices"]) // 3 for f in features)}
     raw = json.dumps(package, separators=(",", ":"), ensure_ascii=False).encode()
     if len(raw) > MAX_PACKAGE_BYTES or package["triangles"] > 20000:
         raise ValueError(f"Prepared building geometry exceeds runtime budget "
                          f"({len(raw)} bytes, {package['triangles']} triangles)")
-    output = ROOT / "data/building-models.json"
+    output = directory / "building-models.json"
     output.write_bytes(raw)
     print(f"Prepared {len(features)} models, {package['triangles']} triangles, {len(raw)} bytes")
     print(f"Replaced {len(replacements)} OSM extrusions; road heights and physics unchanged")
@@ -746,4 +768,7 @@ def build(bounds=DEFAULT_BOUNDS, cache=ROOT / ".map-cache" / "landsd"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, default=ROOT / ".map-cache" / "landsd")
-    build(cache=parser.parse_args().cache)
+    parser.add_argument("--data-dir", type=Path, default=ROOT / "data")
+    parser.add_argument("--source-seed", type=Path, help="Require exact source URLs and hashes from an existing package")
+    args = parser.parse_args()
+    build(cache=args.cache, directory=args.data_dir, source_seed=args.source_seed)

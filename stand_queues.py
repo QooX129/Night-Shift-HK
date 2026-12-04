@@ -1,6 +1,7 @@
 """Safe pavement queues and persistent passenger groups at usable taxi stands."""
 
 from dataclasses import dataclass, field
+from collections.abc import Callable
 import logging
 import math
 import random
@@ -93,6 +94,7 @@ class StandPassenger:
     passenger: dict[str, str]
     traits: PassengerTraits
     distance: float = 0
+    traffic_waiting: bool = False
 
     def data(self) -> dict:
         return {
@@ -151,24 +153,43 @@ class StandQueue:
         self.schedule(elapsed, rng)
         return group
 
-    def advance(self, dt: float, elapsed: float, rng: random.Random) -> None:
+    def advance(
+        self, dt: float, elapsed: float, rng: random.Random,
+        clear: Callable[[Point, Point], bool] | None = None,
+    ) -> None:
         cursor = elapsed - dt
         while self.next_arrival is not None and elapsed >= self.next_arrival:
-            arrival = self.next_arrival
-            self.walk(max(0, arrival - cursor))
+            arrival = max(cursor, self.next_arrival)
+            self.walk(max(0, arrival - cursor), clear)
+            spawn = self.layout.length - MEMBER_SPACING
+            if clear and any(
+                not clear(point, point)
+                for count in range(1, 5)
+                for index in range(count)
+                for point in (self.layout.pose(spawn, index, count),)
+            ):
+                self.walk(max(0, elapsed - arrival), clear)
+                return
             group = PassengerGroup.create(rng)
             for member in group.members:
-                member.distance = self.layout.length - MEMBER_SPACING
+                member.distance = spawn
             self.groups.append(group)
             self.next_arrival = None
             self.schedule(arrival, rng)
             cursor = arrival
-        self.walk(max(0, elapsed - cursor))
+        self.walk(max(0, elapsed - cursor), clear)
 
-    def walk(self, dt: float) -> None:
+    def walk(self, dt: float, clear: Callable[[Point, Point], bool] | None = None) -> None:
+        if dt <= 0:
+            return
         for index, group in enumerate(self.groups):
-            for member in group.members:
-                member.distance = max(index * GROUP_SPACING, member.distance - WALK_SPEED * dt)
+            for member_index, member in enumerate(group.members):
+                distance = max(index * GROUP_SPACING, member.distance - WALK_SPEED * dt)
+                start = self.layout.pose(member.distance, member_index, len(group.members))
+                end = self.layout.pose(distance, member_index, len(group.members))
+                member.traffic_waiting = bool(clear and distance != member.distance and not clear(start, end))
+                if not member.traffic_waiting:
+                    member.distance = distance
 
     def people(self, bay: dict, point: Point, radius: float) -> list[dict]:
         result = []
@@ -183,9 +204,10 @@ class StandQueue:
                         "stand": bay["id"], "group": group.id, "hailing": False, "ready": False,
                         "heading": math.atan2(self.layout.path[0][1] - self.layout.path[1][1],
                                               self.layout.path[0][0] - self.layout.path[1][0]),
-                        "walking": member.distance > target_distance,
+                        "walking": member.distance > target_distance and not member.traffic_waiting,
                         "motion": {"points": (position, target), "distance": 0, "direction": 1,
-                                   "speed": WALK_SPEED if member.distance > target_distance else 0,
+                                   "speed": WALK_SPEED if member.distance > target_distance
+                                   and not member.traffic_waiting else 0,
                                    "seeking_curb": True, "returning_to_walk": False},
                     })
         return result

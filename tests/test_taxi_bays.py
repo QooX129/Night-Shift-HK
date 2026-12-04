@@ -1,9 +1,10 @@
 import math
+from dataclasses import replace
 from types import SimpleNamespace
 import unittest
 
 from roads import DRIVING, Edge
-from taxi_bays import TaxiQueue, build_taxi_bays, point_in_bay
+from taxi_bays import TaxiQueue, build_taxi_bays, point_in_bay, taxi_overlap
 
 
 class TaxiBayTests(unittest.TestCase):
@@ -22,6 +23,33 @@ class TaxiBayTests(unittest.TestCase):
         for point in bay["slots"]:
             self.assertTrue(point_in_bay(tuple(point), bay))
         self.assertLessEqual(bay["capacity"], 4)
+
+    def test_two_way_stand_faces_direction_with_pavement_on_left(self):
+        forward = Edge("forward", "a", "b", 1, 80, "Road", "", "residential",
+                       False, "0", "no", "no", width=3)
+        reverse = replace(forward, id="reverse", a="b", b="a")
+        roads = SimpleNamespace(nodes={"a": (0, 0), "b": (80, 0)},
+                                edges={forward.id: forward, reverse.id: reverse},
+                                radius=lambda _: 1.5, document={"backdrop": []})
+        for stand, expected_edge in (((40, -3), "forward"), ((40, 3), "reverse")):
+            with self.subTest(stand=stand):
+                bay = build_taxi_bays(roads, [{"id": "stand", "kind": "taxi", "point": stand}])[0]
+                self.assertEqual(bay["edge"], expected_edge)
+                edge = roads.edges[bay["edge"]]
+                a, b = roads.nodes[edge.a], roads.nodes[edge.b]
+                dx, dy = b[0] - a[0], b[1] - a[1]
+                self.assertLess(dx * (bay["point"][1] - a[1]) - dy * (bay["point"][0] - a[0]), 0)
+
+    def test_two_way_stand_does_not_use_an_illegal_reverse_edge(self):
+        forward = Edge("forward", "a", "b", 1, 80, "Road", "", "residential",
+                       False, "0", "no", "no", width=3)
+        reverse = replace(forward, id="reverse", a="b", b="a", wrongway=True)
+        roads = SimpleNamespace(nodes={"a": (0, 0), "b": (80, 0)},
+                                edges={forward.id: forward, reverse.id: reverse},
+                                radius=lambda _: 1.5, document={"backdrop": []})
+        with self.assertLogs("taxi_bays", level="WARNING"):
+            self.assertEqual(build_taxi_bays(roads, [{"id": "stand", "kind": "taxi",
+                                                     "point": (40, 3)}]), [])
 
     def test_short_road_shortens_bay_and_far_stand_remains_a_marker(self):
         bay = self.bay(16, (8, 3))
@@ -66,3 +94,42 @@ class TaxiBayTests(unittest.TestCase):
                 self.assertGreaterEqual(second["distance"] - first["distance"], 5 - 1e-8)
         self.assertLess(len(queue.taxis), len(initial))
         self.assertTrue(all(math.isfinite(coordinate) for pose in queue.poses(bay) for coordinate in pose["point"]))
+
+    def test_returning_taxi_keeps_its_identity_and_yields_to_player_queue(self):
+        bay = self.bay()
+        queue = TaxiQueue(taxis=[], player=True)
+        self.assertFalse(queue.join(bay, "rival-1"))
+        queue.player = False
+        self.assertTrue(queue.join(bay, "rival-1"))
+        self.assertEqual(queue.poses(bay)[0]["id"], "rival-1")
+        while len(queue.taxis) < bay["capacity"] - 1:
+            self.assertTrue(queue.join(bay, f"rival-{len(queue.taxis) + 1}"))
+        self.assertFalse(queue.join(bay, "rival-overflow"))
+        queue.player = True
+        self.assertFalse(queue.join(bay, "rival-player-priority"))
+
+    def test_departing_taxi_waits_if_player_occupies_exit(self):
+        bay = self.bay()
+        for remaining in (0, .1):
+            with self.subTest(remaining=remaining):
+                exit_point = bay["exit"]
+                queue = TaxiQueue(departing={
+                    "id": "departing", "point": [exit_point[0] - remaining, exit_point[1]],
+                    "heading": 0,
+                })
+                before = dict(queue.departing)
+                player_point = (exit_point[0] + (2.71 if remaining else 0), exit_point[1])
+                if remaining:
+                    self.assertFalse(taxi_overlap(
+                        player_point, 0, before, DRIVING["taxi_length"], DRIVING["taxi_width"],
+                    ))
+                self.assertIsNone(queue.advance(
+                    bay, .1, 0, player_point, 0,
+                    DRIVING["taxi_length"], DRIVING["taxi_width"],
+                ))
+                self.assertEqual(queue.departing, before)
+                departed = queue.advance(
+                    bay, .1, .1, None, 0, DRIVING["taxi_length"], DRIVING["taxi_width"],
+                )
+                self.assertEqual(departed["id"], "departing")
+                self.assertIsNone(queue.departing)

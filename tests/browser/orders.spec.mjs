@@ -6,7 +6,7 @@ test("alighting passenger and open door project to the taxi left in the 3D chase
   await page.goto("/");
   const results = await page.evaluate(async () => {
     const [{ Map3DView }, THREE] = await Promise.all([
-      import("/map3d.mjs?v=advert-signs-3"), import("/vendor/three/three.module.min.js"),
+      import("/map3d.mjs?v=traffic-footprint-1"), import("/vendor/three/three.module.min.js"),
     ]);
     const view = Object.assign(Object.create(Map3DView.prototype), {
       data: { driving: { taxi_width: 1.7 } },
@@ -50,7 +50,7 @@ test("pedestrian signals reuse geometry and hit animations recover in both views
   await page.goto("/");
   const result = await page.evaluate(async () => {
     const [{ Map3DView }, { MapView }, THREE] = await Promise.all([
-      import("/map3d.mjs?v=advert-signs-3"), import("/map.mjs?v=pedestrian-network-1"),
+      import("/map3d.mjs?v=traffic-footprint-1"), import("/map.mjs?v=traffic-footprint-1"),
       import("/vendor/three/three.module.min.js"),
     ]);
     const view = Object.assign(Object.create(Map3DView.prototype), {
@@ -104,7 +104,7 @@ test("pedestrian signals reuse geometry and hit animations recover in both views
 test("citizens and passengers stand on their road level after elevation is enabled", async ({ page }) => {
   await page.goto("/");
   const heights = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=advert-signs-3");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const ground = { id: "ground", a: "a", b: "b" };
     const bridge = { id: "bridge", a: "c", b: "d" };
@@ -152,7 +152,7 @@ test("citizens and passengers stand on their road level after elevation is enabl
 test("3D accessories persist through boarding and pooled citizens reset their seated pose", async ({ page }, testInfo) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=advert-signs-3");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const view = Object.assign(Object.create(Map3DView.prototype), {
       data: { driving: { taxi_width: 1.7 } },
@@ -266,7 +266,8 @@ async function dispatchFixture(page, moveDelay = 0, exhaustFuel = false, guideRo
     source: "phone", distance: pickupDetour ? 600 : 0, pickup_route: pickupRoute,
     pickup_point: stops[0].point });
   let state = {
-    id: "orders", version: "orders", seq: 0, x: 50, y: 0, heading: 0, edge: "road", speed: 0,
+    id: "orders", version: "orders", seq: 0, input_tick: 0, transport: { tick: 0 },
+    x: 50, y: 0, heading: 0, edge: "road", speed: 0,
     paused: true, elapsed: 0, fuel: 100, money: 120, trips: 0, upgrades: [], phase: "available",
     pickup: "pickup", destination: "dest", fare: 60, meter: null, passenger, dialogue: "offer",
     traits, fare_breakdown, extra_fare: 5,
@@ -287,8 +288,13 @@ async function dispatchFixture(page, moveDelay = 0, exhaustFuel = false, guideRo
     commands.push(command);
     state = { ...state, seq: body.seq };
     delete state.command_error;
+    delete state.input_ack;
     if (command.action === "pause") state.paused = command.paused;
     else if (command.action === "move") {
+      const tickStart = state.input_tick;
+      state.input_tick += command.ticks.length;
+      state.transport = { ...state.transport, tick: state.input_tick };
+      state.input_ack = { seq: body.seq, tick_start: tickStart, tick_end: state.input_tick };
       state.elapsed += command.dt;
       state.x = command.x; state.y = command.y; state.speed = command.speed;
       if (state.invalidateServiceOnMove) state.service_ready = false;
@@ -890,9 +896,9 @@ test("all views receive only the upcoming GPS segments without changing the rout
     const response = await route.fetch();
     const source = await response.text();
     let instrumented = source;
-    for (const [renderer, mode] of [["view", 'view === map3d ? "3d" : "2d"'],
+    for (const [renderer, mode] of [["activeView", 'activeView === map3d ? "3d" : "2d"'],
       ["popupMap", '"popup"'], ["minimap", '"minimap"']]) {
-      const render = `${renderer}.render(visualCar, visualState, lang, approach, preview);`;
+      const render = `${renderer}.render(visualCar, visualState, lang, approach, preview${renderer === "activeView" ? ", preparing" : ""});`;
       expect(instrumented).toContain(render);
       instrumented = instrumented.replace(render, `{
         if (state.phase === "onboard" && state.route?.length) {
@@ -985,7 +991,7 @@ test("randomized order points drive the trip distance and 3D marker", async ({ p
   fixture.state.offers[0].pickup_point = [75, 0];
   fixture.state.destination_point = [230, 0];
   await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=advert-signs-3");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const render = Map3DView.prototype.render;
     Map3DView.prototype.render = function (...args) {
       window.randomPointView = this;
@@ -1061,6 +1067,9 @@ test("trip panel shows the pickup, then the destination, and closes after drop-o
   await expect.poll(() => fixture.state.x).toBeGreaterThan(51);
   await page.keyboard.up("w");
   await expect.poll(async () => Number((await page.locator("#trip-distance").textContent()).match(/(\d+) m/)[1])).toBeLessThan(150);
+  await page.keyboard.down("Space");
+  await expect.poll(() => Math.abs(fixture.state.speed)).toBeLessThanOrEqual(.6);
+  await page.keyboard.up("Space");
   await page.keyboard.press("e");
   await expect.poll(() => fixture.state.phase).toBe("complete");
   await expect(toggle).toBeHidden();
@@ -1146,21 +1155,18 @@ test("driving warning stays below a wrapped road name", async ({ page }) => {
   }
 });
 
-test("congestion reminder follows the current road without hiding other warnings", async ({ page }) => {
+test("legacy factors do not masquerade as measured travel-time congestion", async ({ page }) => {
   const fixture = await dispatchFixture(page);
   const reminder = page.locator("#congestion-notice");
   await expect(reminder).toBeHidden();
   fixture.state.traffic = { 1: .48 };
   fixture.state.warning = "wrongway";
-  await expect(reminder).toHaveText("Congestion · Slow down");
-  await expect(reminder).toBeVisible();
+  await expect(reminder).toBeHidden();
   await expect(page.locator("#notice")).toContainText("Wrong-way");
   await page.locator("#language").click();
-  await expect(reminder).toHaveText("路面擠塞，請減速慢駛。");
   fixture.state.closed = [1];
   await expect(reminder).toBeHidden();
   fixture.state.closed = [];
-  await expect(reminder).toBeVisible();
   fixture.state.traffic = {};
   await expect(reminder).toBeHidden();
 });
@@ -1170,7 +1176,7 @@ test("restricted access reminder follows the current road and preserves other no
   const reminder = page.locator("#access-notice");
   await expect(reminder).toBeHidden();
   await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=pedestrian-network-1");
+    const { MapView } = await import("/map.mjs?v=traffic-footprint-1");
     const render = MapView.prototype.render;
     MapView.prototype.render = function (...args) {
       this.edges.get("road").restricted = Boolean(window.restrictedRoad);
@@ -1182,7 +1188,7 @@ test("restricted access reminder follows the current road and preserves other no
   fixture.state.traffic = { 1: .48 };
   await expect(reminder).toHaveText("Restricted access · Permission may be required");
   await expect(reminder).toBeVisible();
-  await expect(page.locator("#congestion-notice")).toBeVisible();
+  await expect(page.locator("#congestion-notice")).toBeHidden();
   await expect(page.locator("#notice")).toContainText("Wrong-way");
   await page.locator("#language").click();
   await expect(reminder).toHaveText("此路段限制通行，可能需要許可。");
@@ -1209,7 +1215,7 @@ test("only normal empty-taxi 3D view reports visible walkers for hailing", async
 test("passenger animation never rewinds while movement acknowledgements are delayed", async ({ page }) => {
   const fixture = await dispatchFixture(page, 350);
   await page.evaluate(async () => {
-    const { MapView } = await import("/map.mjs?v=pedestrian-network-1");
+    const { MapView } = await import("/map.mjs?v=traffic-footprint-1");
     const render = MapView.prototype.render;
     window.passengerTimes = [];
     MapView.prototype.render = function (car, state, ...rest) {
@@ -1241,8 +1247,7 @@ for (const mode of ["2D", "3D"]) {
     }
     const path = mode === "3D" ? "map3d.mjs" : "map.mjs";
     await page.evaluate(async path => {
-      const version = path === "map3d.mjs" ? "hk-streets-1" : "passenger-extras-2";
-      const module = await import(`/${path}?v=${version}`);
+      const module = await import(`/${path}?v=traffic-footprint-1`);
       const View = module.Map3DView ?? module.MapView;
       const render = View.prototype.render;
       View.prototype.render = function (car, state, ...rest) {

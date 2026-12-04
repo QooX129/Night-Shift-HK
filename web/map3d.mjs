@@ -1,7 +1,7 @@
 import * as THREE from "./vendor/three/three.module.min.js";
-import { MapView, TRANSPORT_STYLES, roadAreaLabel } from "./map.mjs?v=pedestrian-network-1";
+import { MapView, TRANSPORT_STYLES, roadAreaLabel } from "./map.mjs?v=traffic-footprint-1";
 import { doorSide, peopleOnMap, drawHailBubble, HAIL_BUBBLE, citizenHitLean, pedestrianSignal } from "./citizens.mjs?v=pedestrian-network-1";
-import { en, zh } from "./i18n.mjs?v=pedestrian-network-1";
+import { en, zh } from "./i18n.mjs?v=traffic-render-2";
 import polygonClipping from "./vendor/polygon-clipping/polygon-clipping.mjs";
 import { surfacePose, surfaceSegments, terrainHeight, roadLayer, isElevatedRoad, isGroundRoad, isTunnelRoad }
   from "./elevation.mjs?v=tunnel-clearance-1";
@@ -9,14 +9,14 @@ import { staticCollisionLines, COLLISION_LINE_WIDTH, capsuleIntervals, subtractI
   from "./collision-lines.mjs?v=closure-barriers-1";
 import { roadWidth } from "./road-width.mjs";
 import { closureBarriers, roadMarkingRanges } from "./road-markings.mjs?v=closure-barriers-1";
-import { WORLD_SCALE } from "./world-scale.mjs";
+import { WORLD_SCALE } from "./world-scale.mjs?v=taxi-roof-1";
 import { mergeStraightSegments, straightJoin } from "./straight-lines.mjs";
 import { project } from "./physics.mjs?v=tunnel-clearance-1";
 import { visualStream } from "./map-stream.mjs?v=facilities-1";
 import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
 import { facilityTexture, appendFacilityFacade } from "./facility-facades.mjs";
 import { advertTexture, advertStyle, advertSize, advertProjects, appendAdvertSign }
-  from "./advertisement-signs.mjs?v=advert-signs-3";
+  from "./advertisement-signs.mjs?v=sign-detail-1";
 
 const CHASE_PITCH = Math.atan2(.52, .9);
 const MIN_CHASE_PITCH = Math.PI / 10;
@@ -299,7 +299,7 @@ export class Map3DView {
       this.boundaryScene.add(this.overlays);
       this.overlayKey = null;
       this.buildMarkers();
-      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=advert-signs-3", import.meta.url), { type: "module" });
+      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=traffic-footprint-1", import.meta.url), { type: "module" });
       this.curbWorkerPending = Boolean(this.roadBuildTask);
       this.detailWorker.postMessage({ type: "init", map: this.data,
         edges: this.elevation ? this.groundMap.unique.filter(isSurfaceRoad)
@@ -324,7 +324,7 @@ export class Map3DView {
         this.canvas.dispatchEvent(new CustomEvent("renderererror", { detail: event.message }));
       };
       if (this.stream) {
-        this.cityWorker = new Worker(new URL("./map3d-worker.mjs?v=advert-signs-3", import.meta.url), { type: "module" });
+        this.cityWorker = new Worker(new URL("./map3d-worker.mjs?v=traffic-footprint-1", import.meta.url), { type: "module" });
         this.cityWorker.onmessage = ({ data }) => this.receiveCityOverlaps(data);
         this.cityWorker.onerror = event => {
           console.error("3D city worker failed", event.message);
@@ -2270,7 +2270,7 @@ export class Map3DView {
     this.fadedLandmarkMaterial.transparent = true;
     this.fadedLandmarkMaterial.opacity = .12;
     this.fadedLandmarkMaterial.depthWrite = false;
-    const adverts = advertTexture();
+    const adverts = advertTexture(this.renderer.capabilities.maxTextureSize);
     adverts.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     this.resources.push(adverts);
     this.advertMaterial = new THREE.MeshBasicMaterial({ map: adverts, alphaTest: .3 });
@@ -2513,7 +2513,7 @@ export class Map3DView {
       }
     }
   }
-  *cityGeometry(footprints, layerOverlaps) {
+  *cityGeometry(footprints, layerOverlaps, advertIndex) {
     this.rainSurfaceHeights ??= new WeakMap();
     const tiles = new Map();
     const cover = [], posts = [], parkPosts = [];
@@ -2522,6 +2522,20 @@ export class Map3DView {
     try {
     const buildingMetadata = new Map((this.elevation?.buildings || []).map(b => [b.index, b]));
     const metadataFor = (footprint, index) => footprint.building ?? buildingMetadata.get(footprint.id ?? index);
+    advertIndex ??= new SpatialGrid(footprints.filter(shape =>
+      shape.kind === "building" && !shape.model_replaced && shape.points.length >= 3),
+    shape => pointBounds(shape.points), 60);
+    const advertClear = (corners, thickness) => {
+      const polygon = [corners[0], corners[1], corners[1].map((value, i) => value + thickness[i]),
+        corners[0].map((value, i) => value + thickness[i])].map(([x, , z]) => [x, z]);
+      const bottom = corners[0][1], top = corners[2][1];
+      return !advertIndex.query(pointBounds(polygon)).some(other => {
+        const building = metadataFor(other), base = building?.base ?? 0;
+        if (top <= base + (building?.min_height ?? 0) + .05
+            || bottom >= base + this.buildingHeight(other, building) + .05) return false;
+        return polygonClipping.intersection([polygon], [other.points]).length > 0;
+      });
+    };
     const projectionLimit = (center, roads) => roads.reduce((limit, edge) => isSurfaceRoad(edge)
       ? Math.min(limit, project(center, this.nodes[edge.a], this.nodes[edge.b]).distance
         - roadWidth(this.data.driving, edge) / 2 - .68)
@@ -2798,9 +2812,11 @@ export class Map3DView {
               const corner = (distance, y) => [best.center.x + nx * distance, y, best.center.y + ny * distance];
               const corners = [corner(.08, bottom), corner(.08 + size.width, bottom),
                 corner(.08 + size.width, top), corner(.08, top)];
-              appendAdvertSign(tile.adverts, tile.advertUvs, corners,
-                [best.dx * direction * .18, 0, best.dy * direction * .18], style, seed, false, true);
-              projected = true;
+              const thickness = [best.dx * direction * .18, 0, best.dy * direction * .18];
+              if (advertClear(corners, thickness)) {
+                appendAdvertSign(tile.adverts, tile.advertUvs, corners, thickness, style, seed, false, true);
+                projected = true;
+              }
             }
           }
           if (!projected) {
@@ -2808,13 +2824,14 @@ export class Map3DView {
             const size = advertSize(style, seed, Math.min(metadata?.osm_way === 102411832 ? 16 : 8, best.length - .5),
               base + height - .3 - bottom);
             const top = bottom + size.height;
-            const offsetX = -best.dy * direction * .08;
-            const offsetY = best.dx * direction * .08;
+            const offsetX = -best.dy * direction * .2;
+            const offsetY = best.dx * direction * .2;
             const corner = (side, y) => [best.center.x + offsetX + best.dx * size.width * side,
               y, best.center.y + offsetY + best.dy * size.width * side];
             const corners = [corner(-.5, bottom), corner(.5, bottom), corner(.5, top), corner(-.5, top)];
-            appendAdvertSign(tile.adverts, tile.advertUvs, corners,
-              [-offsetX * 2.25, 0, -offsetY * 2.25], style, seed, direction < 0);
+            const thickness = [-offsetX * .9, 0, -offsetY * .9];
+            if (advertClear(corners, thickness))
+              appendAdvertSign(tile.adverts, tile.advertUvs, corners, thickness, style, seed, direction < 0);
           }
         }
       }
@@ -2932,6 +2949,9 @@ export class Map3DView {
   }
   *prepareStreamedCity(backdrop, cameraX, cameraY, layerOverlaps) {
     const groups = new Map(), parks = [];
+    const advertBuildings = backdrop.filter(shape =>
+      shape.kind === "building" && !shape.model_replaced && shape.points.length >= 3);
+    const advertIndex = new SpatialGrid(advertBuildings, shape => pointBounds(shape.points), 60);
     let steps = 0;
     for (const shape of backdrop) {
       if (shape.kind === "park" && Number(shape.layer) > 0) parks.push(shape);
@@ -2954,12 +2974,20 @@ export class Map3DView {
       const blockers = [...new Set(shapes.flatMap(shape => layerOverlaps.get(shape) ?? [])
         .map(({ footprint }) => footprint))];
       const dependencies = [...shapes, ...blockers];
+      const advertNeighbors = [...new Set(shapes.filter(shape => shape.kind === "building")
+        .flatMap(shape => {
+          const [left, top, right, bottom] = pointBounds(shape.points, 7);
+          return advertIndex.query([left, top, right, bottom]).filter(other => {
+            const [a, b, c, d] = pointBounds(other.points);
+            return !shapes.includes(other) && left <= c && right >= a && top <= d && bottom >= b;
+          });
+        }))];
       const relevant = parks.filter(park => dependencies.some(shape => {
         if (shape.kind !== "building" || !(Number(shape.building?.building_layer) > 0)) return false;
         const a = pointBounds(shape.points), b = pointBounds(park.points);
         return a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
       }));
-      signatures.set(key, `${shapes.map(shape => shape.id).join(",")}|${relevant.map(park => park.id).join(",")}|${blockers.map(shape => shape.id).join(",")}`);
+      signatures.set(key, `${shapes.map(shape => shape.id).join(",")}|${relevant.map(park => park.id).join(",")}|${blockers.map(shape => shape.id).join(",")}|${advertNeighbors.map(shape => shape.id).join(",")}`);
       if (++steps % 8 === 0) yield;
     }
     steps = 0;
@@ -2975,7 +3003,7 @@ export class Map3DView {
     }
     this.buildings = [...this.cityGroups.values()].flatMap(group => group.meshes);
     for (const [key, shapes] of groups) {
-      if (!this.cityGroups.has(key)) this.cityQueue.push({ key, shapes, signature: signatures.get(key), layerOverlaps });
+      if (!this.cityGroups.has(key)) this.cityQueue.push({ key, shapes, signature: signatures.get(key), layerOverlaps, advertIndex });
     }
     this.cityQueue.sort((a, b) => {
       const distance = group => {
@@ -3019,7 +3047,7 @@ export class Map3DView {
       if (!this.cityTask) {
         const group = this.cityQueue.shift();
         if (!group) break;
-        this.cityTask = { ...group, generator: this.cityGeometry(group.shapes, group.layerOverlaps) };
+        this.cityTask = { ...group, generator: this.cityGeometry(group.shapes, group.layerOverlaps, group.advertIndex) };
       }
       const next = this.cityTask.generator.next();
       if (next.done) {
@@ -3105,6 +3133,42 @@ export class Map3DView {
       item.mesh.rotation.set(0, -item.heading, pose.pitch, "YXZ");
     }
   }
+  loadTrafficRenderer() {
+    if (this.trafficLoading || this.trafficRenderer || this.trafficLoadError) return this.trafficLoading;
+    this.trafficLoading = import("./traffic-render.mjs?v=traffic-footprint-1").then(({ TrafficRenderer }) => {
+      if (!this.trafficDisposed && (this.data.transport_simulation?.enabled || this.internalTraffic)) {
+        this.trafficRenderer = new TrafficRenderer(this);
+        this.trafficRenderer.prewarm();
+      }
+    }).catch(error => {
+      this.trafficLoadError = error;
+      this.trafficRenderer?.dispose();
+      this.trafficRenderer = null;
+      if (this.trafficDisposed) return;
+      console.error("3D traffic renderer failed", error);
+      this.canvas.dispatchEvent(new CustomEvent("renderererror", { detail: String(error?.message ?? error) }));
+    }).finally(() => { this.trafficLoading = null; });
+    return this.trafficLoading;
+  }
+  prewarmTraffic(internal = false) {
+    this.internalTraffic = Boolean(internal);
+    if ((!this.data.transport_simulation?.enabled && !this.internalTraffic) || this.trafficDisposed || this.trafficLoadError) return;
+    if (this.trafficRenderer) {
+      this.trafficRenderer.prewarm();
+      return;
+    }
+    return this.loadTrafficRenderer();
+  }
+  updateTraffic(state) {
+    this.internalTraffic = state?.internal_transport === true;
+    if (!this.data.transport_simulation?.enabled && !this.internalTraffic) {
+      this.trafficRenderer?.update([]);
+      return;
+    }
+    if (this.trafficLoadError) return;
+    if (this.trafficRenderer) this.trafficRenderer.update(state?.transport?.vehicles ?? []);
+    else this.loadTrafficRenderer();
+  }
   buildMarkers() {
     const depot = this.stops.find(stop => stop.id === "depot");
     const templates = depot ? [depot, depot] : this.stops.slice(0, 1);
@@ -3146,16 +3210,22 @@ export class Map3DView {
     this.bubbleScene = new THREE.Scene();
     this.bubbleScene.fog = this.scene.fog;
     this.hailBubbles = Object.fromEntries(Object.entries({ en, zh }).map(([lang, messages]) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = HAIL_BUBBLE.canvasWidth * 2; canvas.height = HAIL_BUBBLE.canvasHeight * 2;
-      const context = canvas.getContext("2d");
-      context.scale(2, 2);
-      drawHailBubble(context, messages.hailTaxi);
-      const texture = new THREE.CanvasTexture(canvas);
-      texture.colorSpace = THREE.SRGBColorSpace;
-      const material = new THREE.SpriteMaterial({ map: texture, depthWrite: false, depthTest: false });
-      this.resources.push(texture, material);
-      return [lang, material];
+      const makeBubble = text => {
+        const canvas = document.createElement("canvas");
+        canvas.width = HAIL_BUBBLE.canvasWidth * 2; canvas.height = HAIL_BUBBLE.canvasHeight * 2;
+        const context = canvas.getContext("2d");
+        context.scale(2, 2);
+        drawHailBubble(context, text);
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        const material = new THREE.SpriteMaterial({ map: texture, depthWrite: false, depthTest: false });
+        this.resources.push(texture, material);
+        return material;
+      };
+      return [lang, {
+        available: makeBubble(messages.hailTaxi),
+        claimed: makeBubble(messages.hailClaimed),
+      }];
     }));
     this.personBody = new THREE.CylinderGeometry(0.3, 0.25, 0.8, 6);
     this.personHead = new THREE.SphereGeometry(0.25, 6, 6);
@@ -3368,7 +3438,7 @@ export class Map3DView {
       const otherArm = new THREE.Mesh(this.personLimb, this.personMaterial);
       otherArm.position.set(0, 1, -0.45); otherArm.rotation.x = -0.3;
       group.add(body, head, arm, otherArm);
-      const bubble = new THREE.Sprite(this.hailBubbles[lang]);
+      const bubble = new THREE.Sprite(this.hailBubbles[lang].available);
       bubble.center.set((HAIL_BUBBLE.x + HAIL_BUBBLE.width / 2) / HAIL_BUBBLE.canvasWidth,
         1 - (HAIL_BUBBLE.y + HAIL_BUBBLE.height + HAIL_BUBBLE.tailHeight) / HAIL_BUBBLE.canvasHeight);
       bubble.scale.set(6, 3, 1); //width, height, depth
@@ -3402,7 +3472,7 @@ export class Map3DView {
       item.group.visible = Boolean(person);
       item.bubble.visible = Boolean(person?.hailing && person.id !== "customer" && !person.boarding && !this.overview);
       if (!person) return;
-      item.bubble.material = this.hailBubbles[lang];
+      item.bubble.material = this.hailBubbles[lang][person.claimed ? "claimed" : "available"];
       const { height, index } = entry;
       item.group.position.set(person.point[0], height, person.point[1]);
       item.bubble.position.set(person.point[0], height + 2.3, person.point[1]);
@@ -3683,7 +3753,7 @@ export class Map3DView {
     }
     const selectedPaths = approach?.exits.filter(({ edge }) =>
       edge.id === previewExit || edge.id === state.selected_exit) ?? [];
-    const key = JSON.stringify([state.closed, state.traffic, state.route, state.phase,
+    const key = JSON.stringify([state.closed, state.route, state.phase,
       selectedPaths.map(({ path }) => path.edges.map(edge => edge.id))]);
     if (key === this.overlayKey) return;
     this.overlayKey = key;
@@ -3731,15 +3801,6 @@ export class Map3DView {
       return true;
     });
     updateLayer("closed", closedEdges.map(edge => edge.id), "#ffffff", 0, 0.12);
-    const seenTraffic = new Set();
-    const traffic = [...this.edges.values()].filter(edge => {
-      if (closed.has(edge.way) || !state.traffic[edge.way]) return false;
-      const key = `${edge.way}:${[edge.a, edge.b].sort().join(":")}`;
-      if (seenTraffic.has(key)) return false;
-      seenTraffic.add(key);
-      return true;
-    });
-    updateLayer("traffic", traffic.map(edge => edge.id), "#ff975e", 0, 0.14);
     updateLayer("selected", selectedPaths.flatMap(({ path }) => path.edges.map(edge => edge.id)), "#55e9ff", 2, 0.3);
     updateLayer("route", state.route ?? [],
       state.phase === "pickup" ? "#24ca72" : "#f3c047", 0.8, state.phase === "pickup" ? 0.25 : 0.22);
@@ -4183,6 +4244,7 @@ export class Map3DView {
     this.taxi.position.copy(position);
     this.taxi.rotation.set(0, -car.heading, pose.pitch, "YXZ");
     this.updateQueueTaxis(state, car, dt);
+    this.updateTraffic(state);
     const distance = Math.min(150 * 5 / 7, DEFAULT_CHASE_DISTANCE * 1.65 / this.zoom) * this.chaseDistanceScale;
     const target = position.clone();
     target.y = pose.height + 1;
@@ -4340,6 +4402,8 @@ export class Map3DView {
     this.renderer.autoClear = true;
   }
   dispose() {
+    this.trafficDisposed = true;
+    this.trafficRenderer?.dispose();
     this.cameraEvents.abort();
     this.unsubscribeStream?.();
     this.detailWorker?.terminate();

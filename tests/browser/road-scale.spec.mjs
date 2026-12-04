@@ -2,13 +2,42 @@ import { test, expect } from "@playwright/test";
 
 test.use({ trace: "off" });
 
+test("taxi roof sign sits above the cab", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
+    const THREE = await import("/vendor/three/three.module.min.js");
+    const view = Object.assign(Object.create(Map3DView.prototype), {
+      data: { driving: { taxi_length: 4.7, taxi_width: 1.7 } },
+      scene: new THREE.Scene(),
+    });
+    view.buildTaxi();
+    const bounds = object => new THREE.Box3().setFromObject(object);
+    const result = {
+      cabTop: bounds(view.taxi.children[1]).max.y,
+      roofTop: bounds(view.taxi.children[3]).max.y,
+      signBottom: bounds(view.taxi.getObjectByName("taxi-sign")).min.y,
+      taxiTop: bounds(view.taxi).max.y,
+    };
+    for (const child of view.taxi.children) {
+      child.geometry.dispose();
+      if (Array.isArray(child.material)) child.material.forEach(material => material.dispose());
+      else child.material.dispose();
+    }
+    return result;
+  });
+  expect(result.cabTop).toBeCloseTo(1.45, 5);
+  expect(result.roofTop).toBeCloseTo(1.5, 5);
+  expect(result.signBottom).toBeCloseTo(result.roofTop, 5);
+  expect(result.taxiTop).toBeCloseTo(1.62, 5);
+});
+
 test("transport locations render as 2D icons and Hong Kong-style street models", async ({ page }, testInfo) => {
   await page.goto("/");
   await page.locator("#welcome").evaluate(dialog => dialog.close());
   const result = await page.evaluate(async () => {
-<<<<<<< Updated upstream
-    const { MapView } = await import("/map.mjs?v=subroad-area-labels-1");
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { MapView } = await import("/map.mjs?v=traffic-footprint-1");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const { SpatialGrid, pointBounds } = await import("/spatial-grid.mjs");
     const THREE = await import("/vendor/three/three.module.min.js");
     const features = [
@@ -91,7 +120,7 @@ test("transport locations render as 2D icons and Hong Kong-style street models",
       return { red, blue, visible };
     });
     const front = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 100);
-    front.position.set(20, 7.65, 5); front.lookAt(30, 7.65, 5);
+    front.position.set(20, 7.65, signs[1].point[2]); front.lookAt(30, 7.65, signs[1].point[2]);
     const frontTarget = new THREE.WebGLRenderTarget(64, 64);
     renderer.setRenderTarget(frontTarget); renderer.render(view.scene, front);
     const frontPixels = new Uint8Array(64 * 64 * 4);
@@ -131,7 +160,7 @@ test("transport locations render as 2D icons and Hong Kong-style street models",
     renderer.setScissorTest(true);
     renderer.setViewport(0, 0, 450, 400); renderer.setScissor(0, 0, 450, 400);
     camera.left = -3; camera.right = 3; camera.top = 4; camera.bottom = -1;
-    camera.position.set(20, 5, 5); camera.lookAt(30, 5, 5); camera.updateProjectionMatrix();
+    camera.position.set(20, 5, signs[1].point[2]); camera.lookAt(30, 5, signs[1].point[2]); camera.updateProjectionMatrix();
     renderer.render(view.scene, camera);
     renderer.setViewport(450, 0, 450, 400); renderer.setScissor(450, 0, 450, 400);
     camera.left = -4; camera.right = 4; camera.top = 3; camera.bottom = -2.5;
@@ -192,7 +221,7 @@ test("transport locations render as 2D icons and Hong Kong-style street models",
 test("taxi, bus and MTR side sign faces align with the road direction", async ({ page }) => {
   await page.goto("/");
   const facing = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const { SpatialGrid, pointBounds } = await import("/spatial-grid.mjs");
     const THREE = await import("/vendor/three/three.module.min.js");
     return [
@@ -235,7 +264,7 @@ test("taxi, bus and MTR side sign faces align with the road direction", async ({
 test("overlapping road joints match the road surface without visible patches", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const data = {
       bounds: [-50, -20, 50, 20], nodes: { a: [-40, 0], b: [0, 0], c: [40, 0] },
@@ -294,7 +323,7 @@ test("overlapping road joints match the road surface without visible patches", a
 test("street details extend beyond Nathan Road and stop at junction openings", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const data = {
       bounds: [-20, -40, 100, 50],
       nodes: { a: [0, 0], b: [40, 0], c: [40, 30], d: [40, -30] },
@@ -384,7 +413,7 @@ test("street details extend beyond Nathan Road and stop at junction openings", a
 test("the verified Nathan Road and Argyle Street junction has a yellow box", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const { project } = await import("/physics.mjs?v=tunnel-clearance-1");
     const data = await (await fetch("/api/map?stream=true")).json();
     const center = data.nodes["1151084860"];
@@ -434,7 +463,7 @@ test("the verified Nathan Road and Argyle Street junction has a yellow box", asy
 test("Hong Kong street details follow nearby buildings and ground-level Nathan Road junctions", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const data = {
       bounds: [-20, -20, 220, 140],
       nodes: { a: [0, 0], b: [40, 0], c: [40, 20], d: [-1, 0] },
@@ -503,9 +532,8 @@ test("Hong Kong street details follow nearby buildings and ground-level Nathan R
 test("parallel carriageways retain a visible metric gap in 2D and elevated 3D", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-<<<<<<< Updated upstream
-    const { MapView } = await import("/map.mjs?v=parabolic-steering-1");
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { MapView } = await import("/map.mjs?v=traffic-footprint-1");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const { RoadNetwork } = await import("/physics.mjs?v=parabolic-steering-1");
     const data = {
       bounds: [-10, -20, 110, 30], backdrop: [
@@ -538,6 +566,11 @@ test("parallel carriageways retain a visible metric gap in 2D and elevated 3D", 
     reference.drawCollisionLines = () => {};
     reference.drawRoadDirections = () => {};
     reference.buildBackdrop(data.bounds, 24);
+    const overviewReference = reference.backdrop;
+    reference.backdrop = document.createElement("canvas");
+    // The chase terrain uses a different background from the overview.
+    reference.backdropColor = "#687873";
+    reference.buildBackdrop(data.bounds, 24);
     const sample = (image, x) => {
       const scale = image.width / (data.bounds[2] - data.bounds[0]);
       const coordinate = (x - data.bounds[0]) * scale - .5;
@@ -547,11 +580,11 @@ test("parallel carriageways retain a visible metric gap in 2D and elevated 3D", 
     };
     let oldEdgeError = 0, detailedEdgeError = 0;
     for (let x = 9.5; x < 11.2; x += .025) {
-      const expected = sample(reference.backdrop, x);
+      const expectedOld = sample(overviewReference, x), expectedDetailed = sample(reference.backdrop, x);
       const old = sample(view.overviewTexture.image, x), detailed = sample(view.chaseTexture.image, x);
       for (let channel = 0; channel < 3; channel++) {
-        oldEdgeError += Math.abs(old[channel] - expected[channel]);
-        detailedEdgeError += Math.abs(detailed[channel] - expected[channel]);
+        oldEdgeError += Math.abs(old[channel] - expectedOld[channel]);
+        detailedEdgeError += Math.abs(detailed[channel] - expectedDetailed[channel]);
       }
     }
       const mesh = view.scene.getObjectByName("level-separated-solid-road-decks");
@@ -605,7 +638,8 @@ test("parallel carriageways retain a visible metric gap in 2D and elevated 3D", 
         wheel: [wheel.radiusTop, wheel.height], sign: [sign.width, sign.height, sign.depth],
         roundedCaps, boundaryVertices: boundary.count, boundarySegments: view.boundaryLines.length,
         buildingSize: [buildingBox.max.x - buildingBox.min.x, buildingBox.max.y - buildingBox.min.y,
-          buildingBox.max.z - buildingBox.min.z], floorError,
+          buildingBox.max.z - buildingBox.min.z], buildingBottom: buildingBox.min.y,
+        buildingTop: buildingBox.max.y, floorError,
         oldEdgeError, detailedEdgeError,
         terrainSizes: [view.overviewTexture.image.width, view.chaseTexture.image.width],
         dashSize: [Math.max(...dash.map(p => p[0])) - Math.min(...dash.map(p => p[0])),
@@ -625,7 +659,9 @@ test("parallel carriageways retain a visible metric gap in 2D and elevated 3D", 
   expect(result.roundedCaps).toBe(true);
   expect(result.boundaryVertices).toBe(result.boundarySegments * 54);
   expect(result.buildingSize[0]).toBeCloseTo(10, 5);
-  expect(result.buildingSize[1]).toBeCloseTo(9.6, 5);
+  expect(result.buildingTop).toBeCloseTo(9.65, 5);
+  expect(result.buildingBottom).toBeCloseTo(-1.05, 5);
+  expect(result.buildingSize[1]).toBeCloseTo(10.7, 5);
   expect(result.buildingSize[2]).toBeCloseTo(8, 5);
   expect(result.floorError).toBeLessThan(.00001);
   expect(result.terrainSizes[1]).toBe(result.terrainSizes[0] * 2);
@@ -644,7 +680,7 @@ test("real Ferry and Ching Ping widths agree across renderer, browser and server
   await page.locator("#start").click();
   const result = await page.evaluate(async () => {
     const data = await (await fetch("/api/map")).json();
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const { RoadNetwork, project } = await import("/physics.mjs?v=parabolic-steering-1");
     const roads = new RoadNetwork(data);
     const side = roads.edges.get("485635353:2:6505945379"), main = roads.edges.get("1067815827:9:13108528146");
@@ -709,7 +745,7 @@ test("Waterloo and Ferry junction clips internal walls at the reported overlap",
   await page.locator("#welcome").evaluate(dialog => dialog.close());
   const result = await page.evaluate(async () => {
     const data = await (await fetch("/api/map")).json();
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const { project } = await import("/physics.mjs?v=parabolic-steering-1");
     const { surfacePose, isGroundRoad } = await import("/elevation.mjs?v=tunnel-clearance-1");
     const { roadWidth } = await import("/road-width.mjs");

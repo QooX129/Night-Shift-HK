@@ -11,10 +11,11 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from game import Game, MovementBoundaryError, RuleError
 from roads import DRIVING, RoadMap
+from transport_simulation import MAX_TICKS_PER_COMMAND
 from map_streaming import VisualMap
 from building_models import apply_building_models
 from facilities import apply_facilities
@@ -96,11 +97,24 @@ class Position(StrictModel):
     heading: float = Field(allow_inf_nan=False)
 
 
+class DriveInput(StrictModel):
+    gas: StrictBool = False
+    brake: StrictBool = False
+    handbrake: StrictBool = False
+    handbrake_pressed: StrictBool = False
+    left: StrictBool = False
+    right: StrictBool = False
+
+
 class Move(Position):
     action: Literal["move"]
     speed: float = Field(ge=-4, le=DRIVING["max_speed"], allow_inf_nan=False)
     dt: float = Field(ge=0, le=4, allow_inf_nan=False)
+    steering_sensitivity: float = Field(default=2.5, ge=0.75, le=6, allow_inf_nan=False)
     trail: list[Position] = Field(default_factory=list, max_length=240)
+    ticks: list[DriveInput] | None = Field(
+        default=None, max_length=MAX_TICKS_PER_COMMAND
+    )
     visible_citizens: list[Annotated[str, Field(min_length=1, max_length=100)]] = Field(default_factory=list, max_length=100)
 
 

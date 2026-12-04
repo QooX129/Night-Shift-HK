@@ -1,5 +1,6 @@
 """Clip one public LandsD infrastructure tile; retain source-model heights."""
 
+import argparse
 import hashlib
 import json
 import math
@@ -34,12 +35,49 @@ def accessor(gltf, binary, index):
     return [struct.unpack_from(fmt, binary, offset + i * stride) for i in range(spec["count"])]
 
 
-def build():
-    document = json.loads((ROOT / "data/district.json").read_text())
+def validated_pilot_seed(seed, seed_district, document):
+    if (seed["map_version"] != seed_district["version"]
+            or seed_district["origin"] != document["origin"]
+            or seed_district["bounds"] != document["bounds"]):
+        raise ValueError("Pilot seed is stale or covers a different district")
+    pilot = seed["pilot"]
+    if pilot.get("source") != URL or not pilot.get("sha256"):
+        raise ValueError("Pilot seed lacks the expected official source")
+    return pilot
+
+
+def verify_pilot_source(raw, expected_pilot):
+    if hashlib.sha256(raw).hexdigest() != expected_pilot["sha256"]:
+        raise ValueError("Official pilot source hash differs from the seed")
+
+
+def verify_pilot_crossing(pilot, expected_pilot):
+    if any(pilot[key] != expected_pilot.get(key) for key in ("point", "bridge", "ground")):
+        raise ValueError("Pilot crossing differs from the seed")
+
+
+def build(*, directory=None, expected_seed=None):
+    directory = Path(directory) if directory is not None else ROOT / "data"
+    document = json.loads((directory / "district.json").read_text())
+    elevation_path = directory / "elevation.json"
+    elevation = json.loads(elevation_path.read_text())
+    if elevation.get("map_version") != document["version"]:
+        raise ValueError("Pilot input elevation is stale")
+    expected_pilot = None
+    seed_hash = None
+    if expected_seed is not None:
+        seed_path = Path(expected_seed)
+        seed_bytes = seed_path.read_bytes()
+        seed = json.loads(seed_bytes)
+        seed_hash = hashlib.sha256(seed_bytes).hexdigest()
+        seed_district = json.loads(seed_path.with_name("district.json").read_bytes())
+        expected_pilot = validated_pilot_seed(seed, seed_district, document)
     with urllib.request.urlopen(URL, timeout=120) as response:
         raw = response.read(5_000_001)
     if len(raw) > 5_000_000:
         raise ValueError("Pilot tile exceeds 5 MB request budget")
+    if expected_pilot:
+        verify_pilot_source(raw, expected_pilot)
     header = struct.unpack_from("<4s6I", raw)
     if header[0] != b"b3dm" or header[1] != 1 or header[2] != len(raw):
         raise ValueError("Unexpected official tile")
@@ -73,7 +111,6 @@ def build():
     if not triangles:
         raise ValueError("Official tile has no district geometry")
     # Pick an OSM bridge/ground crossing actually covered by this source tile.
-    elevation = json.loads((ROOT / "data/elevation.json").read_text())
     def model_height(x, y):
         found = []
         for a, b, c in triangles:
@@ -116,6 +153,8 @@ def build():
     if not crossings:
         raise ValueError("No bridge/ground crossing verified against model in this tile")
     pilot = crossings[0]
+    if expected_pilot:
+        verify_pilot_crossing(pilot, expected_pilot)
     x, y = pilot["point"]
     clipped = [t for t in triangles if all(abs(p[0] - x) <= 100 and abs(p[1] - y) <= 100 for p in t)]
     bridge = next(e for e in edges if e["id"] == pilot["bridge"])
@@ -180,10 +219,16 @@ def build():
                   "estimated_vertical_offset_m": round(bias, 6), "profile_nodes": sorted(anchors),
                   "source_lod": "R0, highest-detail source tile",
                   "license_terms": "https://portal.csdi.gov.hk/csdi-webpage/apidoc/3d-spatial-data-api"})
+    if seed_hash:
+        pilot["seed_elevation_sha256"] = seed_hash
     elevation["pilot"] = pilot
-    (ROOT / "data/elevation.json").write_text(json.dumps(elevation, separators=(",", ":")))
+    elevation_path.write_text(json.dumps(elevation, separators=(",", ":")))
     print(f"Pilot {pilot['bridge_name']} over {pilot['ground_name']}: {pilot['point']}; {len(clipped)} clipped model triangles")
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--district-dir", type=Path, default=ROOT / "data")
+    parser.add_argument("--expected-seed", type=Path)
+    args = parser.parse_args()
+    build(directory=args.district_dir, expected_seed=args.expected_seed)

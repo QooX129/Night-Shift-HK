@@ -1,0 +1,964 @@
+{
+ "currentVersion": 10.91,
+ "cimVersion": "2.9.0",
+ "id": 25,
+ "name": "DTAD_RD_MARK_LINE_C",
+ "type": "Feature Layer",
+ "parentLayer": null,
+ "defaultVisibility": true,
+ "minScale": 0,
+ "maxScale": 0,
+ "canScaleSymbols": false,
+ "geometryType": "esriGeometryPolyline",
+ "description": "",
+ "copyrightText": "",
+ "editFieldsInfo": null,
+ "ownershipBasedAccessControlForFeatures": null,
+ "syncCanReturnChanges": false,
+ "relationships": [],
+ "isDataVersioned": false,
+ "isDataArchived": false,
+ "infoInEstimates": [
+  "extent",
+  "count"
+ ],
+ "isDataBranchVersioned": false,
+ "isDataReplicaTracked": false,
+ "isCoGoEnabled": false,
+ "supportsRollbackOnFailureParameter": true,
+ "archivingInfo": {
+  "supportsQueryWithHistoricMoment": false,
+  "startArchivingMoment": -1
+ },
+ "supportsStatistics": true,
+ "supportsExceedsLimitStatistics": true,
+ "supportsAdvancedQueries": true,
+ "supportsValidateSQL": true,
+ "supportsCoordinatesQuantization": true,
+ "supportsQuantizationEditMode": true,
+ "supportsCalculate": true,
+ "supportsASyncCalculate": true,
+ "supportsDatumTransformation": true,
+ "advancedQueryCapabilities": {
+  "supportsPagination": true,
+  "supportsTrueCurve": true,
+  "supportsQueryWithDistance": true,
+  "supportsReturningQueryExtent": true,
+  "supportsStatistics": true,
+  "supportsPercentileStatistics": true,
+  "supportsHavingClause": true,
+  "supportsOrderBy": true,
+  "supportsDistinct": true,
+  "supportsCountDistinct": true,
+  "supportsQueryWithResultType": true,
+  "supportsReturningGeometryCentroid": false,
+  "supportsSqlExpression": true,
+  "supportsQueryWithDatumTransformation": true,
+  "supportsLod": false,
+  "supportsQueryWithLodSR": false,
+  "supportsQueryAnalytic": false
+ },
+ "advancedEditingCapabilities": {
+  "supportedSqlFormatsInCalculate": [
+   "standard"
+  ],
+  "supportsAsyncApplyEdits": true
+ },
+ "hasGeometryProperties": true,
+ "geometryProperties": {
+  "shapeLengthFieldName": "Shape__Length",
+  "units": "esriMeters"
+ },
+ "hasMetadata": true,
+ "extent": {
+  "xmin": 802600.2089999998,
+  "ymin": 807377.9260000009,
+  "xmax": 856577.6629999997,
+  "ymax": 846089.6696000006,
+  "spatialReference": {
+   "wkid": 102140,
+   "latestWkid": 2326,
+   "xyTolerance": 0.001,
+   "zTolerance": 0.001,
+   "mTolerance": 0.001,
+   "falseX": -4786700,
+   "falseY": -11651800,
+   "xyUnits": 10000,
+   "falseZ": -100000,
+   "zUnits": 10000,
+   "falseM": -100000,
+   "mUnits": 10000
+  }
+ },
+ "sourceSpatialReference": {
+  "wkid": 102140,
+  "latestWkid": 2326,
+  "xyTolerance": 0.001,
+  "zTolerance": 0.001,
+  "mTolerance": 0.001,
+  "falseX": -4786700,
+  "falseY": -11651800,
+  "xyUnits": 10000,
+  "falseZ": -100000,
+  "zUnits": 10000,
+  "falseM": -100000,
+  "mUnits": 10000
+ },
+ "drawingInfo": {
+  "renderer": {
+   "type": "simple",
+   "symbol": {
+    "type": "esriSLS",
+    "style": "esriSLSSolid",
+    "color": [
+     52,
+     155,
+     46,
+     255
+    ],
+    "width": 1
+   }
+  },
+  "scaleSymbols": true,
+  "transparency": 0,
+  "labelingInfo": null
+ },
+ "hasM": false,
+ "hasZ": false,
+ "allowGeometryUpdates": false,
+ "allowTrueCurvesUpdates": false,
+ "onlyAllowTrueCurveUpdatesByTrueCurveClients": false,
+ "hasAttachments": false,
+ "supportsApplyEditsWithGlobalIds": false,
+ "htmlPopupType": "esriServerHTMLPopupTypeAsHTMLText",
+ "objectIdField": "OBJECTID",
+ "globalIdField": "",
+ "displayField": "COLOR",
+ "typeIdField": "",
+ "subtypeField": "",
+ "fields": [
+  {
+   "name": "OBJECTID",
+   "type": "esriFieldTypeOID",
+   "alias": "OBJECTID",
+   "domain": null,
+   "editable": false,
+   "nullable": false,
+   "defaultValue": null,
+   "modelName": "OBJECTID"
+  },
+  {
+   "name": "COLOR",
+   "type": "esriFieldTypeSmallInteger",
+   "alias": "Color",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "COLOR"
+  },
+  {
+   "name": "FEATUREID",
+   "type": "esriFieldTypeInteger",
+   "alias": "Feature ID",
+   "domain": null,
+   "editable": true,
+   "nullable": false,
+   "defaultValue": null,
+   "modelName": "CRE_DATE"
+  },
+  {
+   "name": "COMPLETION_DATE",
+   "type": "esriFieldTypeDate",
+   "alias": "Completion Date",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 8,
+   "defaultValue": null,
+   "modelName": "LINETYPE"
+  },
+  {
+   "name": "GAZETTE_DATE",
+   "type": "esriFieldTypeDate",
+   "alias": "Gazette Date",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 8,
+   "defaultValue": null,
+   "modelName": "ELEVATION"
+  },
+  {
+   "name": "LAST_UPD_DATE",
+   "type": "esriFieldTypeDate",
+   "alias": "Last Update Date",
+   "domain": null,
+   "editable": true,
+   "nullable": false,
+   "length": 8,
+   "defaultValue": null,
+   "modelName": "LAST_UPD_DATE"
+  },
+  {
+   "name": "ELEVATION",
+   "type": "esriFieldTypeString",
+   "alias": "Relative level",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 3,
+   "defaultValue": null,
+   "modelName": "ELEVATION"
+  },
+  {
+   "name": "LINETYPE",
+   "type": "esriFieldTypeString",
+   "alias": "Line Type",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 16,
+   "defaultValue": null,
+   "modelName": "LINETYPE"
+  },
+  {
+   "name": "POSITION_1",
+   "type": "esriFieldTypeDouble",
+   "alias": "position_1",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "POSITION_1"
+  },
+  {
+   "name": "POSITION_2",
+   "type": "esriFieldTypeDouble",
+   "alias": "position_2",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "POSITION_2"
+  },
+  {
+   "name": "POSITION_3",
+   "type": "esriFieldTypeDouble",
+   "alias": "position_3",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "POSITION_3"
+  },
+  {
+   "name": "SYMBOL_SIZE_1",
+   "type": "esriFieldTypeDouble",
+   "alias": "symbol_size_1",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "SYMBOL_SIZE_1"
+  },
+  {
+   "name": "SYMBOL_SIZE_2",
+   "type": "esriFieldTypeDouble",
+   "alias": "symbol_size_2",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "SYMBOL_SIZE_2"
+  },
+  {
+   "name": "SYMBOL_SIZE_3",
+   "type": "esriFieldTypeDouble",
+   "alias": "symbol_size_3",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "SYMBOL_SIZE_3"
+  },
+  {
+   "name": "SYMBOL_STEP_1",
+   "type": "esriFieldTypeString",
+   "alias": "symbol_step_1",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 100,
+   "defaultValue": null,
+   "modelName": "SYMBOL_STEP_1"
+  },
+  {
+   "name": "SYMBOL_STEP_2",
+   "type": "esriFieldTypeString",
+   "alias": "symbol_step_2",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 100,
+   "defaultValue": null,
+   "modelName": "SYMBOL_STEP_2"
+  },
+  {
+   "name": "SYMBOL_STEP_3",
+   "type": "esriFieldTypeString",
+   "alias": "symbol_step_3",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 100,
+   "defaultValue": null,
+   "modelName": "SYMBOL_STEP_3"
+  },
+  {
+   "name": "LINE_PATTERN_1",
+   "type": "esriFieldTypeString",
+   "alias": "line_pattern_1",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 100,
+   "defaultValue": null,
+   "modelName": "LINE_PATTERN_1"
+  },
+  {
+   "name": "LINE_PATTERN_2",
+   "type": "esriFieldTypeString",
+   "alias": "line_pattern_2",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 100,
+   "defaultValue": null,
+   "modelName": "LINE_PATTERN_2"
+  },
+  {
+   "name": "LINE_PATTERN_3",
+   "type": "esriFieldTypeString",
+   "alias": "line_pattern_3",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "length": 100,
+   "defaultValue": null,
+   "modelName": "LINE_PATTERN_3"
+  },
+  {
+   "name": "LINE_WIDTH_1",
+   "type": "esriFieldTypeDouble",
+   "alias": "line_width_1",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "LINE_WIDTH_1"
+  },
+  {
+   "name": "LINE_WIDTH_2",
+   "type": "esriFieldTypeDouble",
+   "alias": "line_width_2",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "LINE_WIDTH_2"
+  },
+  {
+   "name": "LINE_WIDTH_3",
+   "type": "esriFieldTypeDouble",
+   "alias": "line_width_3",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "LINE_WIDTH_3"
+  },
+  {
+   "name": "LINE_OFFSET_1",
+   "type": "esriFieldTypeDouble",
+   "alias": "line_offset_1",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "LINE_OFFSET_1"
+  },
+  {
+   "name": "LINE_OFFSET_2",
+   "type": "esriFieldTypeDouble",
+   "alias": "line_offset_2",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "LINE_OFFSET_2"
+  },
+  {
+   "name": "LINE_OFFSET_3",
+   "type": "esriFieldTypeDouble",
+   "alias": "line_offset_3",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "LINE_OFFSET_3"
+  },
+  {
+   "name": "RULEID",
+   "type": "esriFieldTypeInteger",
+   "alias": "RULEID",
+   "domain": {
+    "type": "codedValue",
+    "name": "DTAD_RD_MARK_LINE_C_Rep_Rules",
+    "description": "Representation rules",
+    "codedValues": [
+     {
+      "name": "RM1002",
+      "code": 2
+     },
+     {
+      "name": "RM1003",
+      "code": 3
+     },
+     {
+      "name": "RM1007",
+      "code": 4
+     },
+     {
+      "name": "RM1048",
+      "code": 5
+     },
+     {
+      "name": "RM1049",
+      "code": 6
+     },
+     {
+      "name": "RM1054",
+      "code": 7
+     },
+     {
+      "name": "RM1055",
+      "code": 56
+     },
+     {
+      "name": "RM1058",
+      "code": 8
+     },
+     {
+      "name": "RM1059",
+      "code": 57
+     },
+     {
+      "name": "RM1062",
+      "code": 9
+     },
+     {
+      "name": "RM1063",
+      "code": 58
+     },
+     {
+      "name": "RM1066",
+      "code": 10
+     },
+     {
+      "name": "RM1067",
+      "code": 59
+     },
+     {
+      "name": "RM1071",
+      "code": 11
+     },
+     {
+      "name": "RM1101",
+      "code": 12
+     },
+     {
+      "name": "RM1102",
+      "code": 13
+     },
+     {
+      "name": "RM1103",
+      "code": 14
+     },
+     {
+      "name": "RM1104",
+      "code": 15
+     },
+     {
+      "name": "RM1105",
+      "code": 16
+     },
+     {
+      "name": "RM1106",
+      "code": 17
+     },
+     {
+      "name": "RM1107",
+      "code": 18
+     },
+     {
+      "name": "RM1108",
+      "code": 19
+     },
+     {
+      "name": "RM1121",
+      "code": 20
+     },
+     {
+      "name": "RM1127",
+      "code": 21
+     },
+     {
+      "name": "RM1133",
+      "code": 22
+     },
+     {
+      "name": "RM1134",
+      "code": 23
+     },
+     {
+      "name": "RM1143",
+      "code": 24
+     },
+     {
+      "name": "RM1149",
+      "code": 25
+     },
+     {
+      "name": "RM1161",
+      "code": 26
+     },
+     {
+      "name": "BSTUD4",
+      "code": 27
+     },
+     {
+      "name": "BSTUD6",
+      "code": 28
+     },
+     {
+      "name": "BSTUD8",
+      "code": 29
+     },
+     {
+      "name": "ULSTUD15",
+      "code": 31
+     },
+     {
+      "name": "ULSTUD18",
+      "code": 32
+     },
+     {
+      "name": "ULSTUD4",
+      "code": 33
+     },
+     {
+      "name": "ULSTUD8",
+      "code": 35
+     },
+     {
+      "name": "ULSTUD9",
+      "code": 36
+     },
+     {
+      "name": "URSTUD15",
+      "code": 38
+     },
+     {
+      "name": "URSTUD18",
+      "code": 39
+     },
+     {
+      "name": "URSTUD4",
+      "code": 40
+     },
+     {
+      "name": "URSTUD6",
+      "code": 49
+     },
+     {
+      "name": "URSTUD9",
+      "code": 43
+     },
+     {
+      "name": "ZIGZAGL",
+      "code": 46
+     },
+     {
+      "name": "ZIGZAGR",
+      "code": 47
+     },
+     {
+      "name": "URSTUD12",
+      "code": 51
+     },
+     {
+      "name": "ULSTUD12",
+      "code": 52
+     },
+     {
+      "name": "ULSTUD6",
+      "code": 53
+     },
+     {
+      "name": "URSTUD8",
+      "code": 54
+     },
+     {
+      "name": "Free Representation",
+      "code": -1
+     }
+    ],
+    "mergePolicy": "esriMPTDefaultValue",
+    "splitPolicy": "esriSPTDefaultValue"
+   },
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "RuleID"
+  },
+  {
+   "name": "OVERRIDE",
+   "type": "esriFieldTypeBlob",
+   "alias": "OVERRIDE",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "Override"
+  },
+  {
+   "name": "RULEID_1",
+   "type": "esriFieldTypeInteger",
+   "alias": "RULEID_1",
+   "domain": {
+    "type": "codedValue",
+    "name": "DTAD_RD_MARK_LINE_C_Rep3_Rules",
+    "description": "Representation rules",
+    "codedValues": [
+     {
+      "name": "RM1002",
+      "code": 2
+     },
+     {
+      "name": "RM1003",
+      "code": 3
+     },
+     {
+      "name": "RM1007",
+      "code": 4
+     },
+     {
+      "name": "RM1048",
+      "code": 5
+     },
+     {
+      "name": "RM1049",
+      "code": 6
+     },
+     {
+      "name": "RM1054",
+      "code": 7
+     },
+     {
+      "name": "RM1055",
+      "code": 56
+     },
+     {
+      "name": "RM1058",
+      "code": 8
+     },
+     {
+      "name": "RM1059",
+      "code": 57
+     },
+     {
+      "name": "RM1062",
+      "code": 9
+     },
+     {
+      "name": "RM1063",
+      "code": 58
+     },
+     {
+      "name": "RM1066",
+      "code": 10
+     },
+     {
+      "name": "RM1067",
+      "code": 59
+     },
+     {
+      "name": "RM1071",
+      "code": 11
+     },
+     {
+      "name": "RM1101",
+      "code": 12
+     },
+     {
+      "name": "RM1102",
+      "code": 13
+     },
+     {
+      "name": "RM1103",
+      "code": 14
+     },
+     {
+      "name": "RM1104",
+      "code": 15
+     },
+     {
+      "name": "RM1105",
+      "code": 16
+     },
+     {
+      "name": "RM1106",
+      "code": 17
+     },
+     {
+      "name": "RM1107",
+      "code": 18
+     },
+     {
+      "name": "RM1108",
+      "code": 19
+     },
+     {
+      "name": "RM1121",
+      "code": 20
+     },
+     {
+      "name": "RM1127",
+      "code": 21
+     },
+     {
+      "name": "RM1133",
+      "code": 22
+     },
+     {
+      "name": "RM1134",
+      "code": 23
+     },
+     {
+      "name": "RM1143",
+      "code": 24
+     },
+     {
+      "name": "RM1149",
+      "code": 25
+     },
+     {
+      "name": "RM1161",
+      "code": 26
+     },
+     {
+      "name": "BSTUD4",
+      "code": 27
+     },
+     {
+      "name": "BSTUD6",
+      "code": 28
+     },
+     {
+      "name": "BSTUD8",
+      "code": 29
+     },
+     {
+      "name": "ULSTUD15",
+      "code": 31
+     },
+     {
+      "name": "ULSTUD18",
+      "code": 32
+     },
+     {
+      "name": "ULSTUD4",
+      "code": 33
+     },
+     {
+      "name": "ULSTUD8",
+      "code": 35
+     },
+     {
+      "name": "ULSTUD9",
+      "code": 36
+     },
+     {
+      "name": "URSTUD15",
+      "code": 38
+     },
+     {
+      "name": "URSTUD18",
+      "code": 39
+     },
+     {
+      "name": "URSTUD4",
+      "code": 40
+     },
+     {
+      "name": "URSTUD6",
+      "code": 49
+     },
+     {
+      "name": "URSTUD9",
+      "code": 43
+     },
+     {
+      "name": "ZIGZAGL",
+      "code": 46
+     },
+     {
+      "name": "ZIGZAGR",
+      "code": 47
+     },
+     {
+      "name": "URSTUD12",
+      "code": 51
+     },
+     {
+      "name": "ULSTUD12",
+      "code": 52
+     },
+     {
+      "name": "ULSTUD6",
+      "code": 53
+     },
+     {
+      "name": "URSTUD8",
+      "code": 54
+     },
+     {
+      "name": "Free Representation",
+      "code": -1
+     }
+    ],
+    "mergePolicy": "esriMPTDefaultValue",
+    "splitPolicy": "esriSPTDefaultValue"
+   },
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "RULEID_1"
+  },
+  {
+   "name": "OVERRIDE_1",
+   "type": "esriFieldTypeBlob",
+   "alias": "OVERRIDE_1",
+   "domain": null,
+   "editable": true,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "Override_1"
+  },
+  {
+   "name": "Shape__Length",
+   "type": "esriFieldTypeDouble",
+   "alias": "SHAPE_Length",
+   "domain": null,
+   "editable": false,
+   "nullable": true,
+   "defaultValue": null,
+   "modelName": "SHAPE_Length"
+  }
+ ],
+ "geometryField": {
+  "name": "SHAPE",
+  "type": "esriFieldTypeGeometry",
+  "alias": "SHAPE",
+  "domain": null,
+  "editable": false,
+  "nullable": true,
+  "defaultValue": null,
+  "modelName": "Shape"
+ },
+ "indexes": [
+  {
+   "name": "FDO_OBJECTID",
+   "fields": "OBJECTID",
+   "isAscending": true,
+   "isUnique": true,
+   "description": ""
+  },
+  {
+   "name": "FDO_SHAPE",
+   "fields": "SHAPE",
+   "isAscending": true,
+   "isUnique": false,
+   "description": ""
+  }
+ ],
+ "datesInUnknownTimezone": false,
+ "dateFieldsTimeReference": {
+  "timeZone": "China Standard Time",
+  "respectsDaylightSaving": false
+ },
+ "preferredTimeReference": null,
+ "types": [],
+ "templates": [
+  {
+   "name": "DTAD_RD_MARK_LINE_C",
+   "description": "",
+   "prototype": {
+    "attributes": {
+     "OVERRIDE_1": null,
+     "RULEID_1": null,
+     "COLOR": null,
+     "FEATUREID": 0,
+     "COMPLETION_DATE": null,
+     "GAZETTE_DATE": null,
+     "LAST_UPD_DATE": -2209161600000,
+     "ELEVATION": null,
+     "LINETYPE": null,
+     "POSITION_1": null,
+     "POSITION_2": null,
+     "POSITION_3": null,
+     "SYMBOL_SIZE_1": null,
+     "SYMBOL_SIZE_2": null,
+     "SYMBOL_SIZE_3": null,
+     "SYMBOL_STEP_1": null,
+     "SYMBOL_STEP_2": null,
+     "SYMBOL_STEP_3": null,
+     "LINE_PATTERN_1": null,
+     "LINE_PATTERN_2": null,
+     "LINE_PATTERN_3": null,
+     "LINE_WIDTH_1": null,
+     "LINE_WIDTH_2": null,
+     "LINE_WIDTH_3": null,
+     "LINE_OFFSET_1": null,
+     "LINE_OFFSET_2": null,
+     "LINE_OFFSET_3": null,
+     "RULEID": null,
+     "OVERRIDE": null
+    }
+   },
+   "drawingTool": "esriFeatureEditToolLine"
+  }
+ ],
+ "maxRecordCount": 3000,
+ "supportedQueryFormats": "JSON, geoJSON, PBF",
+ "supportedExportFormats": "sqlite,filegdb",
+ "capabilities": "Query",
+ "useStandardizedQueries": true,
+ "supportedSpatialRelationships": [
+  "esriSpatialRelIntersects",
+  "esriSpatialRelContains",
+  "esriSpatialRelCrosses",
+  "esriSpatialRelEnvelopeIntersects",
+  "esriSpatialRelIndexIntersects",
+  "esriSpatialRelOverlaps",
+  "esriSpatialRelTouches",
+  "esriSpatialRelWithin",
+  "esriSpatialRelRelation"
+ ],
+ "standardMaxRecordCount": 8000,
+ "tileMaxRecordCount": 4000,
+ "standardMaxRecordCountNoGeometry": 32000,
+ "maxRecordCountFactor": 1,
+ "serviceItemId": "616e41d8672641f88364b568ffd1fa06"
+}

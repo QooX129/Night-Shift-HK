@@ -186,10 +186,95 @@ def road_layer_offset(edge):
     return layer * 6
 
 
-def build(refresh=False):
-    document = json.loads((ROOT / "data/district.json").read_text())
-    cache = ROOT / "data/elevation.json"
-    grid = district_dtm(document) if refresh or not cache.exists() else json.loads(cache.read_text())["dtm"]
+def validated_seed_grid(seed, seed_district, document):
+    if (seed["map_version"] != seed_district["version"]
+            or seed_district["origin"] != document["origin"]
+            or seed_district["bounds"] != document["bounds"]):
+        raise ValueError("DTM seed is stale or covers a different district")
+    grid = seed["dtm"]
+    width, height, spacing = grid["width"], grid["height"], grid["spacing"]
+    x, y = grid["origin"]
+    left, top, right, bottom = document["bounds"]
+    if (type(width) is not int or type(height) is not int or width < 2 or height < 2
+            or not isinstance(spacing, (int, float)) or not math.isfinite(spacing)
+            or spacing <= 0 or len(grid["values"]) != width * height
+            or any(not isinstance(value, (int, float)) or not math.isfinite(value)
+                   for value in grid["values"])
+            or not all(isinstance(value, (int, float)) and math.isfinite(value) for value in (x, y))
+            or x > left or y > top or x + (width - 1) * spacing < right
+            or y + (height - 1) * spacing < bottom):
+        raise ValueError("DTM seed grid does not cover the district")
+    return grid
+
+
+def road_node_heights(document, ground):
+    nodes = document["nodes"]
+    boundary = set(document.get("boundary_nodes", {}))
+    incident = {n: [] for n in nodes if n not in boundary}
+    leaf_edges = {}
+    normal_edges = []
+    for edge in document["edges"]:
+        a, b = edge["a"], edge["b"]
+        synthetic = {a, b} & boundary
+        if synthetic:
+            if len(synthetic) != 1:
+                raise ValueError("A boundary edge must have one original endpoint")
+            leaf = next(iter(synthetic))
+            inner = b if a == leaf else a
+            previous = leaf_edges.setdefault(leaf, (inner, edge))
+            if (previous[0] != inner or
+                    any(previous[1][key] != edge[key]
+                        for key in ("way", "layer", "bridge", "tunnel"))):
+                raise ValueError("A boundary node must be a single-source leaf")
+        else:
+            normal_edges.append(edge)
+            incident[a].append(edge)
+            incident[b].append(edge)
+    if set(leaf_edges) != boundary or any(not edges for edges in incident.values()):
+        raise ValueError("Road node has no valid original or boundary edge")
+    heights = {
+        n: sample(ground, nodes[n]) + sum(road_layer_offset(e) for e in edges) / len(edges)
+        for n, edges in incident.items()
+    }
+    for _ in range(200):
+        changed = False
+        for edge in normal_edges:
+            a, b = edge["a"], edge["b"]
+            limit = math.dist(nodes[a], nodes[b]) * .12
+            if heights[a] > heights[b] + limit:
+                heights[a], changed = heights[b] + limit, True
+            elif heights[b] > heights[a] + limit:
+                heights[b], changed = heights[a] + limit, True
+        if not changed:
+            break
+    for leaf, (inner, edge) in leaf_edges.items():
+        if not any(all(candidate[key] == edge[key]
+                       for key in ("way", "layer", "bridge", "tunnel"))
+                   for candidate in incident[inner]):
+            raise ValueError("Boundary edge has no same-way original continuation")
+        estimate = sample(ground, nodes[leaf]) + road_layer_offset(edge)
+        limit = math.dist(nodes[inner], nodes[leaf]) * .12
+        heights[leaf] = max(heights[inner] - limit, min(heights[inner] + limit, estimate))
+    return heights
+
+
+def build(refresh=False, *, directory=None, source_path=None, dtm_seed=None):
+    directory = Path(directory) if directory is not None else ROOT / "data"
+    source_path = Path(source_path) if source_path is not None else ROOT / "data/source.osm.json"
+    document = json.loads((directory / "district.json").read_text())
+    cache = directory / "elevation.json"
+    seed_hash = None
+    if dtm_seed is not None:
+        if refresh:
+            raise ValueError("A DTM seed cannot be combined with refresh")
+        seed_path = Path(dtm_seed)
+        seed_bytes = seed_path.read_bytes()
+        seed = json.loads(seed_bytes)
+        seed_district = json.loads(seed_path.with_name("district.json").read_bytes())
+        grid = validated_seed_grid(seed, seed_district, document)
+        seed_hash = hashlib.sha256(seed_bytes).hexdigest()
+    else:
+        grid = district_dtm(document) if refresh or not cache.exists() else json.loads(cache.read_text())["dtm"]
     # DTM includes decks and vegetation. A smoothed local lower envelope is an
     # explicitly estimated ground surface, not another claimed measurement.
     ground = {**grid, "values": []}
@@ -200,31 +285,14 @@ def build(refresh=False):
                       for x in range(max(0, i - 3), min(grid["width"], i + 4))]
             ground["values"].append(round(sorted(values)[len(values) // 5], 2))
     ground = reconstruct_ground_beneath_parks(ground, document["backdrop"])
-    nodes = document["nodes"]
-    incident = {n: [] for n in nodes}
-    for edge in document["edges"]:
-        incident[edge["a"]].append(edge)
-        incident[edge["b"]].append(edge)
-    heights = {}
-    for n, edges in incident.items():
-        offsets = []
-        for e in edges:
-            offsets.append(road_layer_offset(e))
-        heights[n] = sample(ground, nodes[n]) + sum(offsets) / len(offsets)
-    # Shared graph nodes guarantee ramp continuity. Bound grades to 12%; lower
-    # high endpoints instead of inventing physical jumps at bridge/tunnel tags.
-    for _ in range(200):
-        changed = False
-        for edge in document["edges"]:
-            a, b = edge["a"], edge["b"]
-            limit = math.dist(nodes[a], nodes[b]) * .12
-            if heights[a] > heights[b] + limit:
-                heights[a], changed = heights[b] + limit, True
-            elif heights[b] > heights[a] + limit:
-                heights[b], changed = heights[a] + limit, True
-        if not changed:
-            break
-    source = json.loads((ROOT / "data/source.osm.json").read_text())
+    source = json.loads(source_path.read_text())
+    if "boundary_nodes" in document:
+        if __package__:
+            from .prepare_lanes import prepare as prepare_lane_facts
+        else:
+            from prepare_lanes import prepare as prepare_lane_facts
+        prepare_lane_facts(source, document)
+    heights = road_node_heights(document, ground)
     osm_nodes = {e["id"]: e for e in source["elements"] if e["type"] == "node"}
     lat, lon = document["origin"]
     sx = 111320 * math.cos(math.radians(lat))
@@ -270,6 +338,13 @@ def build(refresh=False):
              "warning": "Layer/bridge/tunnel and height tags are not survey measurements."},
         ],
     }
+    if seed_hash:
+        package["dtm_seed_sha256"] = seed_hash
+    if document.get("boundary_nodes"):
+        package["boundary_node_quality"] = (
+            "estimated DTM and OSM layer, grade-clamped to the rebuilt "
+            "same-way interior node; not surveyed"
+        )
     cache.write_text(json.dumps(package, separators=(",", ":")), encoding="utf-8")
     print(f"Packaged {len(grid['values'])} district DTM samples, {len(heights)} road nodes, {len(buildings)} buildings")
 
@@ -277,4 +352,8 @@ def build(refresh=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--refresh", action="store_true", help="Stream up to 40 MB official compressed DTM, retain district only")
-    build(parser.parse_args().refresh)
+    parser.add_argument("--district-dir", type=Path, default=ROOT / "data")
+    parser.add_argument("--source", type=Path, default=ROOT / "data/source.osm.json")
+    parser.add_argument("--dtm-seed", type=Path, help="Reuse a matching district elevation DTM")
+    args = parser.parse_args()
+    build(args.refresh, directory=args.district_dir, source_path=args.source, dtm_seed=args.dtm_seed)

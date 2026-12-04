@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 test("citizen screen eligibility ignores occlusion but excludes overview, distant and offscreen people", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const lens = new THREE.PerspectiveCamera(48, 1, .3, 5000);
     lens.position.set(0, 20, 30);
@@ -45,7 +45,7 @@ test("citizen screen eligibility ignores occlusion but excludes overview, distan
 test("3D walking moves continuously, alternates limbs and eases a reversal", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const view = Object.assign(Object.create(Map3DView.prototype), {
       data: { driving: { taxi_width: 1.7 } }, scene: new THREE.Scene(),
@@ -83,12 +83,8 @@ test("3D walking moves continuously, alternates limbs and eases a reversal", asy
 test("hailing bubbles follow citizens, switch language and disappear after hailing", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
-    const { MapView } = await import("/map.mjs?v=parabolic-steering-1");
-=======
-    const { Map3DView } = await import("/map3d.mjs?v=official-buildings-8");
-    const { MapView } = await import("/map.mjs?v=closure-stripes-3");
->>>>>>> Stashed changes
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
+    const { MapView } = await import("/map.mjs?v=traffic-footprint-1");
     const { HAIL_BUBBLE } = await import("/citizens.mjs?v=parabolic-steering-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const view = Object.assign(Object.create(Map3DView.prototype), {
@@ -107,7 +103,7 @@ test("hailing bubbles follow citizens, switch language and disappear after haili
       && item.bubble.center.y === 1 - (HAIL_BUBBLE.y + HAIL_BUBBLE.height
         + HAIL_BUBBLE.tailHeight) / HAIL_BUBBLE.canvasHeight;
     view.updateCitizens(state, {}, "zh");
-    const localized = item.bubble.material === view.hailBubbles.zh && material !== item.bubble.material;
+    const localized = item.bubble.material === view.hailBubbles.zh.available && material !== item.bubble.material;
     view.updateCitizens({ ...state, citizens: [{ ...citizen, hailing: false }] }, {}, "zh");
     const hidden = !item.bubble.visible;
     view.overview = true;
@@ -149,7 +145,7 @@ test("hailing bubbles follow citizens, switch language and disappear after haili
 test("hailing bubbles render over red boundary lines in the final native-resolution pass", async ({ page }) => {
   await page.goto("/");
   const result = await page.evaluate(async () => {
-    const { Map3DView } = await import("/map3d.mjs?v=rain-ground-1");
+    const { Map3DView } = await import("/map3d.mjs?v=traffic-footprint-1");
     const THREE = await import("/vendor/three/three.module.min.js");
     const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true });
     renderer.setSize(128, 128);

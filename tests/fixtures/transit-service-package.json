@@ -1,0 +1,67 @@
+{
+  "route_scope": {
+    "kind": "explicit",
+    "selected_routes": [
+      {
+        "direction": 1,
+        "mode": "bus",
+        "route_id": 7
+      }
+    ]
+  },
+  "routes": [
+    {
+      "direction": 1,
+      "district_sections": [
+        {
+          "end_m": 10.0,
+          "start_m": 6.0
+        },
+        {
+          "end_m": 20.0,
+          "start_m": 12.0
+        }
+      ],
+      "mode": "bus",
+      "path": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          20.0,
+          0.0
+        ]
+      ],
+      "portals": [
+        {
+          "distance_m": 6.0,
+          "kind": "entry"
+        },
+        {
+          "distance_m": 10.0,
+          "kind": "exit"
+        },
+        {
+          "distance_m": 12.0,
+          "kind": "entry"
+        }
+      ],
+      "route_id": 7,
+      "stops": [
+        {
+          "distance_m": 4.0,
+          "stop_id": "middle",
+          "stop_sequence": 1
+        },
+        {
+          "distance_m": 20.0,
+          "stop_id": "terminal",
+          "stop_sequence": 2
+        }
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "version": "3464b32d9bccb9ad759803e9a12b79d5a98fe534abbb03263d4118402647e830"
+}
