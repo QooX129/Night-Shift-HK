@@ -816,19 +816,41 @@ test("extended manual steering and reverse never leave the conservative road foo
   }
 });
 
-test("standard and upgraded engines reach exactly 160 km/h, with faster upgraded acceleration", () => {
+test("engine tiers improve acceleration and raise maximum speed to 175 km/h", () => {
   const normal = carAt(), upgraded = carAt();
+  const upgradedDriving = { ...freeDriving, acceleration: 9.1, maxSpeed: 175 / 3.6 };
   for (let i = 0; i < 60; i++) {
     stepCar(normal, { gas: true }, 1 / 60, freeDriving);
-    stepCar(upgraded, { gas: true }, 1 / 60, { ...freeDriving, acceleration: 9.1 });
+    stepCar(upgraded, { gas: true }, 1 / 60, upgradedDriving);
   }
   assert.ok(Math.abs(upgraded.speed / normal.speed - 1.3) < 1e-9);
   for (let i = 0; i < 1200; i++) {
     stepCar(normal, { gas: true }, 1 / 60, freeDriving);
-    stepCar(upgraded, { gas: true }, 1 / 60, { ...freeDriving, acceleration: 9.1 });
+    stepCar(upgraded, { gas: true }, 1 / 60, upgradedDriving);
   }
   assert.equal(normal.speed * 3.6, 160);
-  assert.equal(upgraded.speed * 3.6, 160);
+  assert.equal(upgraded.speed * 3.6, 175);
+});
+
+test("brake upgrades shorten stops while preserving more grip", () => {
+  const normal = { ...carAt(), speed: 20 }, upgraded = { ...carAt(), speed: 20 };
+  for (let frame = 0; frame < 30; frame++) {
+    stepCar(normal, { brake: true }, 1 / 60, freeDriving);
+    stepCar(upgraded, { brake: true }, 1 / 60, {
+      ...freeDriving, brakingPower: 24.7, brakeGrip: .86,
+    });
+  }
+  assert.ok(upgraded.speed < normal.speed);
+  assert.ok(upgraded.grip > normal.grip);
+});
+
+test("durability upgrade reduces speed lost on road-edge contact", () => {
+  const roads = network({ body: true });
+  const standard = { ...carAt(20, 3.7), speed: 8 };
+  const reinforced = { ...standard };
+  stepCar(standard, { gas: true, right: true }, 1 / 60, { roads });
+  stepCar(reinforced, { gas: true, right: true }, 1 / 60, { roads, durability: 3 });
+  assert.ok(reinforced.speed > standard.speed);
 });
 
 test("preview highlights the full road ahead even stopped or beyond the old horizon, without advancing popup timing", () => {

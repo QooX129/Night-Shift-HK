@@ -73,8 +73,12 @@ open the map or zoom.
   to a stop; an onboard passenger leaves without paying and costs a $100
   penalty. Once stopped and the passenger has left, choose recovery manually;
   recovery does not add fuel. Refuel or buy
-  upgrades at the blue rest stop. The arcade speed cap is 160 km/h before
-  traffic and slope limits; it is not a real vehicle specification or speed limit.
+  upgrades at the blue rest stop. The base arcade speed cap is 160 km/h, rising
+  to 175 km/h with the top engine tier before traffic and slope limits; this is
+  not a real vehicle specification or speed limit.
+  Five shift-only upgrade tracks have three sequential tiers: engine tuning raises
+  acceleration and top speed, brakes improve stopping and grip, efficiency lowers
+  fuel use, passenger service adds tips, and durability reduces road-edge slowdown.
 - Taxi stands with usable mapped surface roads have an extra roadside bay,
   up to 30 m long and 3 m wide, with tapered entry/exit and space for up to four
   taxis. Short segments use smaller bays; tiny connectors use a nearby segment
@@ -301,8 +305,18 @@ chipped edges. Signs share a
 texture atlas and streamed batches; they retain each design's proportions and
 use three size variants with a 1.5× largest-to-smallest ratio before fitting to
 available space. Around 70% are selected to project from buildings, falling back
-to wall mounting where height or road clearance is insufficient. Their subtle
-lighting animation stops when reduced motion is enabled. The source package
+to wall mounting where height or road clearance is insufficient. Sign artwork
+uses 4x resolution (512-pixel cells) capped by the GPU texture-size limit.
+Trilinear mipmaps provide automatic texture LOD: sharper nearby signs and
+lower-resolution sampling in the distance, without extra draw batches or
+per-sign updates. The shared 4096x3584 atlas uses about 75 MiB including mipmaps.
+Transparent edge damage is tuned by `EDGE_CHIP_COUNT`, `EDGE_CHIP_MIN_RADIUS`,
+and `EDGE_CHIP_RADIUS_RANGE` in `web/advertisement-signs.mjs`; `FACE_CHIP_COUNT`
+controls transparent wear across each sign face. Radii use logical 128-pixel cell
+units, independent of atlas resolution.
+Signs have a pronounced, staggered brightness pulse with a roughly four-second
+cycle, rather than rapid on/off flashing. The lighting animation stops when
+reduced motion is enabled. The source package
 does not provide individual shop names, so generic mapped businesses retain
 category labels.
 The renderer also skips attachments on buildings with elevated floors, road

@@ -388,13 +388,18 @@ export class RoadNetwork {
 export function stepCar(car, input, dt, {
   roads, maxSpeed = roads.driving.max_speed, acceleration = roads.driving.acceleration,
   traffic = 1, fuel = 100, closed = new Set(), selectedExit = null, selectedJunction = null,
-  steeringSensitivity = STEERING_SENSITIVITY,
+  steeringSensitivity = STEERING_SENSITIVITY, brakingPower = 19, brakeGrip = BRAKE_GRIP,
+  durability = 0,
 } = {}) {
   const step = Math.min(Math.max(dt, 0), 1 / 30);
   const surface = roads?.edges.has(car.edge)
     ? surfacePose(roads, roads.edges.get(car.edge), car, car.heading) : { grade: 0 };
   const gravity = 9.81 * surface.grade / Math.sqrt(1 + surface.grade ** 2);
+  const drivingMaxSpeed = maxSpeed;
   maxSpeed = slopeSpeedLimit(maxSpeed, surface.grade);
+  const brakePower = Math.max(1, brakingPower);
+  const brakeStrength = brakePower / 19;
+  brakeGrip = Math.max(BRAKE_GRIP, Math.min(1, brakeGrip));
   const beforePedal = car.speed;
   const steeringTarget = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const handbrake = Boolean(input.handbrake || input.handbrakePressed);
@@ -404,9 +409,9 @@ export function stepCar(car, input, dt, {
   if (handbrake) {
     car.speed = Math.sign(car.speed) * Math.max(0, Math.abs(car.speed) - 28 * step);
   } else if (input.brake) {
-    car.speed = car.speed > 0 ? Math.max(0, car.speed - 19 * step)
-      : car.speed < 0 ? Math.max(-4 * traffic, car.speed - 3 * step)
-      : fuel > 0 ? -3 * step : 0;
+    car.speed = car.speed > 0 ? Math.max(0, car.speed - brakePower * step)
+      : car.speed < 0 ? Math.max(-4 * traffic, car.speed - 3 * brakeStrength * step)
+      : fuel > 0 ? -3 * brakeStrength * step : 0;
   } else if (input.gas && fuel > 0) {
     car.speed = car.speed < 0 ? Math.min(0, car.speed + 19 * step) : Math.min(maxSpeed * traffic, car.speed + acceleration * step);
   } else {
@@ -427,7 +432,7 @@ export function stepCar(car, input, dt, {
     );
   }
   const brakingAtSpeed = Math.max(0, Math.min(1, (beforePedal - 3) / 5));
-  const pedalGrip = 1 - brakingAtSpeed * (1 - (handbrake ? HANDBRAKE_GRIP : input.brake ? BRAKE_GRIP : 1));
+  const pedalGrip = 1 - brakingAtSpeed * (1 - (handbrake ? HANDBRAKE_GRIP : input.brake ? brakeGrip : 1));
   const slideGrip = 1 - (1 - HANDBRAKE_GRIP) * Math.min(1, Math.abs(car.slip ?? 0) / DRIFT_ENTRY_YAW);
   const targetGrip = Math.min(pedalGrip, slideGrip);
   const grip = car.grip ?? 1;
@@ -549,7 +554,7 @@ export function stepCar(car, input, dt, {
         car.heading = heading;
         car.slip = 0;
         car.driftEntry = 0;
-        car.speed = Math.min(car.speed, slopeSpeedLimit(roads.driving.max_speed,
+        car.speed = Math.min(car.speed, slopeSpeedLimit(drivingMaxSpeed,
           surfacePose(roads, roads.edges.get(car.edge), car, car.heading).grade) * traffic);
         return { ...departure, edge: car.edge, junctionPoint };
       }
@@ -559,12 +564,13 @@ export function stepCar(car, input, dt, {
     ? roads.constrain(old, desired, car.heading, previous, closed, selectedExit, selectedJunction)
     : { ...desired, edge: car.edge, blocked: false, closed: false };
   car.x = constrained.x; car.y = constrained.y; car.edge = constrained.edge;
-  if (roads) car.speed = Math.min(car.speed, slopeSpeedLimit(roads.driving.max_speed,
+  if (roads) car.speed = Math.min(car.speed, slopeSpeedLimit(drivingMaxSpeed,
     surfacePose(roads, roads.edges.get(car.edge), car, car.heading).grade) * traffic);
   const contact = touching || (roads?.driving.taxi_length
     && !roads.bodyFits(car, car.heading, roads.edges.get(car.edge), 0.02));
   if (roads?.driving.taxi_length && !touching && (contact || constrained.blocked) && !constrained.closed) {
-    car.speed *= Math.exp(-BOUNDARY_DRAG * step * (car.speed < 0 ? 2 : 1));
+    const collisionDrag = BOUNDARY_DRAG * (1 - .1 * Math.max(0, Math.min(3, durability)));
+    car.speed *= Math.exp(-collisionDrag * step * (car.speed < 0 ? 2 : 1));
   }
   if (constrained.blocked) {
     car.slip = 0;

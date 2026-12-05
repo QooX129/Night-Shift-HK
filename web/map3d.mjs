@@ -16,7 +16,7 @@ import { visualStream } from "./map-stream.mjs?v=facilities-1";
 import { SpatialGrid, pointBounds } from "./spatial-grid.mjs";
 import { facilityTexture, appendFacilityFacade } from "./facility-facades.mjs";
 import { advertTexture, advertStyle, advertSize, advertProjects, appendAdvertSign }
-  from "./advertisement-signs.mjs?v=advert-signs-3";
+  from "./advertisement-signs.mjs?v=advert-face-wear-1";
 
 const CHASE_PITCH = Math.atan2(.52, .9);
 const MIN_CHASE_PITCH = Math.PI / 10;
@@ -299,7 +299,7 @@ export class Map3DView {
       this.boundaryScene.add(this.overlays);
       this.overlayKey = null;
       this.buildMarkers();
-      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=advert-signs-3", import.meta.url), { type: "module" });
+      this.detailWorker = new Worker(new URL("./map3d-worker.mjs?v=advert-face-wear-1", import.meta.url), { type: "module" });
       this.curbWorkerPending = Boolean(this.roadBuildTask);
       this.detailWorker.postMessage({ type: "init", map: this.data,
         edges: this.elevation ? this.groundMap.unique.filter(isSurfaceRoad)
@@ -324,7 +324,7 @@ export class Map3DView {
         this.canvas.dispatchEvent(new CustomEvent("renderererror", { detail: event.message }));
       };
       if (this.stream) {
-        this.cityWorker = new Worker(new URL("./map3d-worker.mjs?v=advert-signs-3", import.meta.url), { type: "module" });
+        this.cityWorker = new Worker(new URL("./map3d-worker.mjs?v=advert-face-wear-1", import.meta.url), { type: "module" });
         this.cityWorker.onmessage = ({ data }) => this.receiveCityOverlaps(data);
         this.cityWorker.onerror = event => {
           console.error("3D city worker failed", event.message);
@@ -1835,6 +1835,7 @@ export class Map3DView {
     this.boundaryOutline = new THREE.Mesh(new THREE.BufferGeometry(), this.smoothLineMaterial("#f15e5e", 0.8));
     this.boundaryOutline.name = "nearby-collision-boundaries";
     this.boundaryOutline.renderOrder = 3;
+    this.boundaryOutline.visible = false;
     this.boundaryScene.add(this.boundaryOutline);
     this.directionLines = new THREE.Mesh(new THREE.BufferGeometry(), this.smoothLineMaterial("#c2d0bf", 1));
     this.directionLines.name = "road-direction-arrows";
@@ -2270,7 +2271,7 @@ export class Map3DView {
     this.fadedLandmarkMaterial.transparent = true;
     this.fadedLandmarkMaterial.opacity = .12;
     this.fadedLandmarkMaterial.depthWrite = false;
-    const adverts = advertTexture();
+    const adverts = advertTexture(this.renderer.capabilities.maxTextureSize);
     adverts.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     this.resources.push(adverts);
     this.advertMaterial = new THREE.MeshBasicMaterial({ map: adverts, alphaTest: .3 });
@@ -2282,10 +2283,10 @@ export class Map3DView {
         .replace("#include <map_fragment>", `#include <map_fragment>
           if (vMapUv.y > 1.0 / 7.0) {
             float phase = floor(vMapUv.x * 8.0) + floor((1.0 - vMapUv.y) * 7.0) * 8.0;
-            diffuseColor.rgb *= 0.91 + 0.09 * sin(advertTime * 1.6 + phase);
+            diffuseColor.rgb *= 0.85 + 0.40 * sin(advertTime * 1.6 + phase);
           }`);
     };
-    this.advertMaterial.customProgramCacheKey = () => "city-advert-animation";
+    this.advertMaterial.customProgramCacheKey = () => "city-advert-animation-2";
     this.fadedAdvertMaterial = this.advertMaterial.clone();
     this.fadedAdvertMaterial.transparent = true;
     this.fadedAdvertMaterial.opacity = .12;
@@ -4172,13 +4173,12 @@ export class Map3DView {
     this.ground.visible = this.overview || !this.elevation;
     for (const tile of this.terrainTiles) tile.visible = !this.overview;
     this.updateGroundDetail(car);
-    this.boundaryOutline.visible = true;
+    this.boundaryOutline.visible = false;
     this.directionLines.visible = !this.overview && !this.elevation;
     const pose = surfacePose(this, this.edges.get(car.edge), car, car.heading);
     const position = new THREE.Vector3(car.x, pose.height + (this.elevation ? .08 : 0), car.y);
     for (const tile of this.boundaryOutline.children) {
-      const sphere = tile.geometry.boundingSphere;
-      tile.visible = this.overview || sphere.center.distanceTo(position) < 240 + sphere.radius;
+      tile.visible = false;
     }
     this.taxi.position.copy(position);
     this.taxi.rotation.set(0, -car.heading, pose.pitch, "YXZ");

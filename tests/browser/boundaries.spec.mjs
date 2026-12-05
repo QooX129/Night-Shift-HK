@@ -31,7 +31,7 @@ test("Waterloo main-road driving and outlines stay clear across a segmented slip
   expect(result.millisecondsPerStep).toBeLessThan(5);
 });
 
-test("only collider outlines are light red at 80% opacity without tinting the road interior", async ({ page }, testInfo) => {
+test("collider outlines stay hidden while preserving the road interior", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page.locator("#start")).toBeEnabled();
   const result = await page.evaluate(async () => {
@@ -74,8 +74,8 @@ test("only collider outlines are light red at 80% opacity without tinting the ro
     document.body.replaceChildren(outlined.backdrop);
     return result;
   });
-  expect(result.alpha).toEqual([0.8]);
-  expect(result.points).toEqual([[40, 0], [100, 0], [0, 0]]);
+  expect(result.alpha).toEqual([]);
+  expect(result.points).toEqual([]);
   expect(result.centre).toEqual(result.oldCentre);
   expect(result.outside).toEqual(result.oldOutside);
   expect(result.collider[0]).toBeGreaterThan(result.oldCollider[0] + 20);

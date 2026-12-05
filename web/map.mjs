@@ -261,13 +261,7 @@ export class MapView {
     c.moveTo(...this.data.nodes[e.a]); c.lineTo(...this.data.nodes[e.b]);
   }
   drawCollisionLines(c, bounds) {
-    c.save();
-    c.strokeStyle = "#f15e5e"; c.globalAlpha = .8; c.lineWidth = COLLISION_LINE_WIDTH; c.lineCap = "round";
-    c.beginPath();
-    if (!this.collisionIndex) this.collisionIndex = new SpatialGrid(this.collisionLines.all(),
-      line => pointBounds([line.a, line.b], 1));
-    for (const { a, b } of bounds ? this.collisionIndex.query(bounds) : this.collisionLines.all()) { c.moveTo(...a); c.lineTo(...b); }
-    c.stroke(); c.restore();
+    // Collider boundaries remain active for physics but are not drawn.
   }
   drawTransport(c, bounds, zoom) {
     if (!this.transportIndex) return;

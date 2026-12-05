@@ -118,7 +118,7 @@ class SelectRoad(StrictModel):
 
 class Upgrade(StrictModel):
     action: Literal["upgrade"]
-    kind: Literal["efficiency", "engine"]
+    kind: Literal["engine", "brakes", "efficiency", "tips", "durability"]
 
 
 class Simple(StrictModel):

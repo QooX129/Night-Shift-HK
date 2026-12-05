@@ -306,8 +306,38 @@
     <div class="dialog-eyebrow" data-i18n="garage">REST STOP / GARAGE</div><h2 data-i18n="pitstop">A little care goes a long way.</h2>
     <p data-i18n="garagetext">Refuel and install upgrades while stopped at the blue rest-stop marker. Upgrades last for this shift.</p>
     <button id="refuel" class="secondary" data-i18n="refuel">Fill tank · $0.50 per %</button>
-    <button id="efficiency" class="secondary" data-i18n="efficiency">Efficient engine · $100 · 35% less fuel</button>
-    <button id="engine" class="secondary" data-i18n="engine">Engine tune · $160 · 30% faster acceleration · 150 km/h cap</button>
+    <div class="garage-upgrade-cards" role="group" data-i18n-aria="upgradeBoard" aria-label="Taxi upgrade board">
+      <button id="engine" class="garage-upgrade-card">
+        <span class="garage-upgrade-sign" data-i18n="upgradeSignPower" aria-hidden="true">01 / POWER</span>
+        <strong data-i18n="upgradeEngine">Engine & speed</strong>
+        <span data-i18n="upgradeEngineDescription">Acceleration and maximum speed improve by tier.</span>
+        <small id="engine-status" class="garage-upgrade-status"></small>
+      </button>
+      <button id="brakes" class="garage-upgrade-card">
+        <span class="garage-upgrade-sign" data-i18n="upgradeSignControl" aria-hidden="true">02 / CONTROL</span>
+        <strong data-i18n="upgradeBrakes">Brake system</strong>
+        <span data-i18n="upgradeBrakesDescription">Shorter stops and better grip under braking.</span>
+        <small id="brakes-status" class="garage-upgrade-status"></small>
+      </button>
+      <button id="efficiency" class="garage-upgrade-card">
+        <span class="garage-upgrade-sign" data-i18n="upgradeSignRange" aria-hidden="true">03 / RANGE</span>
+        <strong data-i18n="upgradeEfficiency">Fuel efficiency</strong>
+        <span data-i18n="upgradeEfficiencyDescription">Reduce fuel use by 15%, 25%, then 35%.</span>
+        <small id="efficiency-status" class="garage-upgrade-status"></small>
+      </button>
+      <button id="tips" class="garage-upgrade-card">
+        <span class="garage-upgrade-sign" data-i18n="upgradeSignService" aria-hidden="true">04 / SERVICE</span>
+        <strong data-i18n="upgradeTips">Passenger tips</strong>
+        <span data-i18n="upgradeTipsDescription">Earn a 3%, 6%, then 9% tip on completed fares.</span>
+        <small id="tips-status" class="garage-upgrade-status"></small>
+      </button>
+      <button id="durability" class="garage-upgrade-card">
+        <span class="garage-upgrade-sign" data-i18n="upgradeSignBody" aria-hidden="true">05 / BODY</span>
+        <strong data-i18n="upgradeDurability">Reinforced body</strong>
+        <span data-i18n="upgradeDurabilityDescription">Reduce speed lost from road-edge contact.</span>
+        <small id="durability-status" class="garage-upgrade-status"></small>
+      </button>
+    </div>
     <button id="recover" class="secondary" data-i18n="recover">Return to rest stop · up to $20</button>
     <p class="muted" data-i18n="recoveryhelp">Recovery returns you to the rest stop without adding fuel. If you run out of fuel, stop first; an onboard passenger leaves with a $100 penalty and no fare.</p>
     <button id="garage-close" class="primary" data-i18n="resume">Back to the streets</button>
@@ -318,6 +348,6 @@
     <button id="error-close" class="secondary" data-i18n="dismiss">Dismiss and stay paused</button>
     <button id="restart" class="text-button" data-i18n="restart">Start a new shift (lose progress)</button>
   </dialog>
-  <script type="module" src="/app.mjs?v=advert-signs-3"></script>
+  <script type="module" src="/app.mjs?v=advert-face-wear-1"></script>
 </body>
 </html>

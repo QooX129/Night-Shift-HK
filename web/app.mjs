@@ -50,6 +50,13 @@ const queuePickupReady = () => state.phase === "available" && state.taxi_queue?.
 const moneyText = value => Number.isInteger(value) ? String(value) : value.toFixed(1);
 const meterSegments = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgecd", "abc", "abcdefg", "abfgcd"];
 const dialogs = ["welcome", "intro-dialog", "junction", "pause-dialog", "garage-dialog", "error-dialog", "settings-dialog"];
+const UPGRADE_COSTS = {
+  engine: [160, 240, 320], brakes: [140, 210, 280], efficiency: [100, 160, 240],
+  tips: [120, 180, 260], durability: [120, 180, 260],
+};
+const upgradeLevel = kind => Math.max(0, ...state.upgrades
+  .filter(upgrade => upgrade.startsWith(`${kind}-`))
+  .map(upgrade => Number(upgrade.slice(kind.length + 1))));
 let introTimer = null, introRevealFrame = null;
 
 function resetControls() {
@@ -638,8 +645,10 @@ function updateUI() {
     : ["onboard", "complete"].includes(state.phase) ? t("meterFare") : "";
   $("passenger-traits").textContent = describeTraits(state.traits, messages, state.passengers);
   const charges = describeCharges(state.fare_breakdown, state.traits, messages, state.passengers);
+  const tipText = state.phase === "complete" && (state.tip ?? 0) > 0
+    ? `${t("passengerTip")} HK$ ${state.tip.toFixed(1)} · ` : "";
   $("fare-breakdown").textContent = state.phase === "boarding" ? charges
-    : `${charges}${charges ? " · " : ""}${t(state.phase === "pickup" ? "estimatedFare" : "totalFare")} · HK$ ${state.fare.toFixed(1)}`;
+    : `${charges}${charges ? " · " : ""}${tipText}${t(state.phase === "pickup" ? "estimatedFare" : "totalFare")} · HK$ ${state.fare.toFixed(1)}`;
   const queue = state.taxi_queue;
   const queuePosition = queue?.front ? t(state.service_ready ? "taxiQueueFront" : "taxiQueueWaiting")
     : `${t("taxiQueuePosition")} ${queue?.position}/${queue?.capacity}`;
@@ -697,9 +706,15 @@ function updateUI() {
   for (const id of ["recover", "recover-pause"]) {
     $(id).disabled = busy || Boolean(state.boarding) || (state.fuel <= 0 && Math.abs(state.speed) > 0.01);
   }
-  for (const kind of ["efficiency", "engine"]) {
-    $(kind).disabled = busy || !state.depot_ready || state.upgrades.includes(kind) || state.money < (kind === "efficiency" ? 100 : 160);
-    if (state.upgrades.includes(kind)) $(kind).textContent += ` · ${t("installed")}`;
+  for (const [kind, costs] of Object.entries(UPGRADE_COSTS)) {
+    const level = upgradeLevel(kind);
+    const maxed = level >= costs.length;
+    const button = $(kind);
+    button.disabled = busy || !state.depot_ready || maxed || state.money < costs[level];
+    $(`${kind}-status`).textContent = maxed
+      ? `${t("upgradeTier")} 3/3 · ${t("upgradeMaxed")}`
+      : `${t("upgradeTier")} ${level}/3 · ${t("nextTier")} ${level + 1} · $${costs[level]}`;
+    button.setAttribute("aria-label", `${t(`upgrade${kind[0].toUpperCase()}${kind.slice(1)}`)} · ${$(`${kind}-status`).textContent}`);
   }
   let notice = performance.now() < movementRecoveryUntil ? "movementRecovered"
     : boundary ? "boundary" : closureWarning ? "closed" : state.fuel <= 0 ? "empty"
@@ -778,7 +793,7 @@ async function toggleView() {
   await new Promise(resolve => requestAnimationFrame(resolve));
   try {
     if (!map3d) {
-      const { Map3DView } = await import("./map3d.mjs?v=advert-signs-3");
+      const { Map3DView } = await import("./map3d.mjs?v=advert-face-wear-1");
       map3d = new Map3DView($("map-3d"), mapData, stops);
       $("road-notices").prepend(map3d.roadLabel);
       map3d.applyPreferences(preferences);
@@ -815,8 +830,15 @@ function frame(timestamp) {
       const match = localMatch();
       const factor = state.traffic[match.edge.way] || 1;
       if (state.boarding) car.speed = 0;
+      const engineLevel = upgradeLevel("engine");
+      const brakeLevel = upgradeLevel("brakes");
       const result = state.boarding ? { blocked: false, contact: false, closed: false } : stepCar(car, controls, dt, {
-        acceleration: state.upgrades.includes("engine") ? roads.driving.upgraded_acceleration : roads.driving.acceleration,
+        acceleration: roads.driving.acceleration
+          + (roads.driving.upgraded_acceleration - roads.driving.acceleration) * engineLevel / 3,
+        maxSpeed: roads.driving.max_speed + engineLevel * 5 / 3.6,
+        brakingPower: 19 * (1 + brakeLevel * .1),
+        brakeGrip: .65 + brakeLevel * .07,
+        durability: upgradeLevel("durability"),
         steeringSensitivity: preferences.steeringSensitivity / 100,
         traffic: factor,
         fuel: state.fuel, roads, closed,
@@ -1078,7 +1100,7 @@ for (const id of ["recover", "recover-pause"]) $(id).addEventListener("click", (
   await send("recover"); applyState(state, true); junctionLatch = null; openDialog("garage-dialog");
 }));
 $("refuel").addEventListener("click", () => perform(() => send("refuel")));
-for (const kind of ["engine", "efficiency"]) $(kind).addEventListener("click", () => perform(() => send("upgrade", { kind })));
+for (const kind of Object.keys(UPGRADE_COSTS)) $(kind).addEventListener("click", () => perform(() => send("upgrade", { kind })));
 $("restart").addEventListener("click", () => location.reload());
 $("error-close").addEventListener("click", () => {
   $("error-dialog").close();

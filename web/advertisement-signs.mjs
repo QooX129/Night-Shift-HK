@@ -1,6 +1,9 @@
 import * as THREE from "./vendor/three/three.module.min.js";
 
 const GRID = 8, CELL = 128, VARIANTS = 2;
+const EDGE_CHIP_COUNT = 14;
+const EDGE_CHIP_MIN_RADIUS = 1, EDGE_CHIP_RADIUS_RANGE = 6;
+const FACE_CHIP_COUNT = 60;
 const SIGNS = [
   ["深夜茶室", "NIGHT TEA", "#291b2a", "#ff7197", "neon"],
   ["大眾麵家", "NOODLES", "#eee6c9", "#a52229", "vertical"],
@@ -80,11 +83,13 @@ function randomGenerator(seed) {
   };
 }
 
-export function advertTexture() {
+export function advertTexture(maxTextureSize = 4096) {
+  const scale = Math.min(4, maxTextureSize / (GRID * CELL));
   const canvas = document.createElement("canvas");
-  canvas.width = GRID * CELL;
-  canvas.height = 7 * CELL;
+  canvas.width = GRID * CELL * scale;
+  canvas.height = 7 * CELL * scale;
   const ctx = canvas.getContext("2d");
+  ctx.scale(scale, scale);
   for (let style = 0; style < SIGNS.length; style++) for (let variant = 0; variant < VARIANTS; variant++) {
     const index = style * VARIANTS + variant;
     const [title, subtitle, background, accent, shape] = SIGNS[style];
@@ -100,7 +105,7 @@ export function advertTexture() {
     ctx.fillRect(0, 0, width, height);
     ctx.strokeStyle = accent;
     ctx.lineWidth = shape === "neon" ? 5 : 4;
-    if (shape === "neon") { ctx.shadowColor = accent; ctx.shadowBlur = 10; }
+    if (shape === "neon") { ctx.shadowColor = accent; ctx.shadowBlur = 10 * scale; }
     if (shape === "round") {
       ctx.beginPath(); ctx.arc(width / 2, height / 2, width / 2 - 4, 0, Math.PI * 2); ctx.stroke();
     } else ctx.strokeRect(4, 4, width - 8, height - 8);
@@ -124,7 +129,7 @@ export function advertTexture() {
     }
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillStyle = accent;
-    if (shape === "neon") { ctx.shadowColor = accent; ctx.shadowBlur = 8; }
+    if (shape === "neon") { ctx.shadowColor = accent; ctx.shadowBlur = 8 * scale; }
     if (shape === "vertical") {
       ctx.font = `bold ${Math.min(width * .6, height / 5)}px sans-serif`;
       [...title].forEach((character, i) => ctx.fillText(character, width / 2, height * (.16 + i * .225)));
@@ -147,7 +152,8 @@ export function advertTexture() {
       ctx.fillRect(x, y, 1, random() * 12);
     }
     ctx.globalCompositeOperation = "destination-out";
-    for (let i = 0; i < 24; i++) {
+    ctx.fillStyle = "#000000";
+    for (let i = 0; i < EDGE_CHIP_COUNT; i++) {
       let x, y;
       if (shape === "round") {
         const angle = random() * Math.PI * 2;
@@ -160,8 +166,19 @@ export function advertTexture() {
       }
       ctx.beginPath();
       for (let point = 0; point < 7; point++) {
-        const angle = point * Math.PI * 2 / 7, radius = 2 + random() * 5;
+        const angle = point * Math.PI * 2 / 7;
+        const radius = EDGE_CHIP_MIN_RADIUS + random() * EDGE_CHIP_RADIUS_RANGE;
         const px = x + Math.cos(angle) * radius, py = y + Math.sin(angle) * radius;
+        if (!point) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill();
+    }
+    for (let i = 0; i < FACE_CHIP_COUNT; i++) {
+      const x = random() * width, y = random() * height, radius = .6 + random() * 2;
+      ctx.beginPath();
+      for (let point = 0; point < 7; point++) {
+        const angle = point * Math.PI * 2 / 7, length = radius * (.5 + random() * .5);
+        const px = x + Math.cos(angle) * length, py = y + Math.sin(angle) * length;
         if (!point) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       }
       ctx.closePath(); ctx.fill();
@@ -172,6 +189,9 @@ export function advertTexture() {
   ctx.fillRect(FRAME_CELL % GRID * CELL, Math.floor(FRAME_CELL / GRID) * CELL, CELL, CELL);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
   return texture;
 }
 

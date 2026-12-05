@@ -775,7 +775,7 @@ test("Waterloo and Ferry junction clips internal walls at the reported overlap",
     view.render({ ...car, x, y, edge: distant.id }, null, "en", null);
     view.overview = true;
     view.render(car, null, "en", null);
-    const staticOverview = view.boundaryOutline.visible && view.boundaryOutline.geometry === geometry
+    const staticOverview = !view.boundaryOutline.visible && view.boundaryOutline.geometry === geometry
       && view.boundaryLines === lines;
     view.overview = false;
     view.cameraReady = false;

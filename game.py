@@ -45,6 +45,21 @@ ROAD_POPULARITY = {
     "living_street": 0.9,
 }
 
+UPGRADE_COSTS = {
+    "engine": (160, 240, 320),
+    "brakes": (140, 210, 280),
+    "efficiency": (100, 160, 240),
+    "tips": (120, 180, 260),
+    "durability": (120, 180, 260),
+}
+
+
+def upgrade_level(upgrades: list[str], kind: str) -> int:
+    return next(
+        (level for level in range(3, 0, -1) if f"{kind}-{level}" in upgrades),
+        0,
+    )
+
 
 def urban_meter(units: float) -> float:
     increments = max(0, math.floor(units + 1e-9))
@@ -165,6 +180,7 @@ class Session:
     money: float = 120
     trips: int = 0
     upgrades: list[str] = field(default_factory=list)
+    tip: float = 0
     phase: str = "available"
     pickup: str = ""
     destination: str = ""
@@ -515,7 +531,7 @@ class Game:
             }
         )
         for way in rng.sample(ways, min(14, len(ways))):
-            session.traffic[way] = 0.48
+            session.traffic[way] = 77 / (DRIVING["max_speed"] * 3.6)
         self.offer(session)
         session.next_offer = session.rng.uniform(120, 180)
         self.sync_citizens(session)
@@ -659,6 +675,7 @@ class Game:
         )
         session.passenger, session.fare = order.passenger, order.fare
         session.traits, session.extra_fare = order.traits, order.extra_fare
+        session.tip = 0
         session.phase, session.dialogue = phase, dialogue
         if phase == "pickup":
             session.route, session.route_key = order.route, order.route_key
@@ -1325,16 +1342,21 @@ class Game:
         left, top, right, bottom = self.roads.bounds
         if not (left <= point[0] <= right and top <= point[1] <= bottom):
             raise RuleError("Outside the playable district. Use Return to road.")
-        if not -4 <= speed <= DRIVING["max_speed"] or not 0 <= elapsed <= 4:
+        maximum_speed = (
+            DRIVING["max_speed"] + upgrade_level(session.upgrades, "engine") * (5 / 3.6)
+        )
+        if not -4 <= speed <= maximum_speed or not 0 <= elapsed <= 4:
             raise RuleError("Invalid speed or movement interval.")
         if session.paused and (distance > 0.5 or elapsed > 0.01):
             raise RuleError("Resume the game before driving.")
         if session.boarding and (distance > 0.01 or abs(speed) > 0.01):
             raise RuleError("Wait for the passenger to finish boarding before driving.")
-        if distance > elapsed * DRIVING["max_speed"] + 6:
+        if distance > elapsed * maximum_speed + 6:
             raise RuleError("Movement jumped too far. Pause and return to the road.")
         previous = self.roads.edges[session.edge]
-        surface_speed_budget = self.roads.speed_limit(previous, old, session.heading)
+        surface_speed_budget = self.roads.speed_limit(
+            previous, old, session.heading, maximum_speed
+        )
         escaping_closure = previous.way if previous.way in session.closed else None
         history = session.history
         warning = session.warning
@@ -1358,7 +1380,7 @@ class Game:
                 raise RuleError("Movement must contain finite numbers.")
             segment = math.dist(cursor, destination)
             total_distance += segment
-            if total_distance > elapsed * DRIVING["max_speed"] + 6:
+            if total_distance > elapsed * maximum_speed + 6:
                 raise RuleError(
                     "Movement jumped too far. Pause and return to the road."
                 )
@@ -1425,7 +1447,9 @@ class Game:
                     )
                 surface_speed_budget = max(
                     surface_speed_budget,
-                    self.roads.speed_limit(match.edge, sample_point, sample_heading),
+                    self.roads.speed_limit(
+                        match.edge, sample_point, sample_heading, maximum_speed
+                    ),
                 )
                 if match.edge.way != escaping_closure:
                     escaping_closure = None
@@ -1455,7 +1479,7 @@ class Game:
             raise RuleError("Out of fuel. Let the taxi stop before calling recovery.")
         if total_distance > elapsed * surface_speed_budget + 6:
             raise RuleError("Movement exceeds the road's slope speed limit.")
-        if speed > self.roads.speed_limit(previous, point, heading) + 1e-6:
+        if speed > self.roads.speed_limit(previous, point, heading, maximum_speed) + 1e-6:
             raise RuleError("Speed exceeds this road's slope limit.")
         session.edge, session.history, session.warning = previous.id, history, warning
         if session.selected_junction:
@@ -1479,7 +1503,7 @@ class Game:
             )
             session.meter_units += max(distance_units, waiting_units)
             session.fare = urban_meter(session.meter_units) + session.extra_fare
-        efficiency = 0.65 if "efficiency" in session.upgrades else 1
+        efficiency = (1, 0.85, 0.75, 0.65)[upgrade_level(session.upgrades, "efficiency")]
         session.fuel = max(0, session.fuel - total_distance * 0.006 * efficiency)
         if session.fuel <= 0 and session.phase == "onboard" and abs(session.speed) <= 0.01:
             session.money = round(session.money - 100, 1)
@@ -1601,7 +1625,11 @@ class Game:
                 }
             elif session.phase == "onboard":
                 session.speed = 0
-                session.money = round(session.money + session.fare, 1)
+                session.tip = round(
+                    session.fare * upgrade_level(session.upgrades, "tips") * 0.03,
+                    1,
+                )
+                session.money = round(session.money + session.fare + session.tip, 1)
                 session.trips += 1
                 session.phase = "complete"
                 session.dialogue = "arrival"
@@ -1662,15 +1690,18 @@ class Game:
             session.dialogue = "refuel"
         elif action == "upgrade":
             kind = payload["kind"]
-            if kind not in {"efficiency", "engine"}:
+            if kind not in UPGRADE_COSTS:
                 raise RuleError("Unknown upgrade.")
             if not self.stop_valid(session, self.depot):
                 raise RuleError("Stop at the taxi rest stop to install upgrades.")
-            price = {"efficiency": 100, "engine": 160}[kind]
-            if kind in session.upgrades or session.money < price:
-                raise RuleError("Upgrade already installed or insufficient earnings.")
+            level = upgrade_level(session.upgrades, kind)
+            if level >= 3:
+                raise RuleError("Upgrade already at maximum tier.")
+            price = UPGRADE_COSTS[kind][level]
+            if session.money < price:
+                raise RuleError("Not enough earnings for this upgrade tier.")
             session.money -= price
-            session.upgrades.append(kind)
+            session.upgrades.append(f"{kind}-{level + 1}")
             session.dialogue = "upgrade"
         elif action == "select_road":
             self.select_road(session, payload["incoming"], payload["exit"])
@@ -1814,6 +1845,7 @@ class Game:
             "money": session.money,
             "trips": session.trips,
             "upgrades": session.upgrades[:],
+            "tip": session.tip,
             "phase": session.phase,
             "fare": session.fare,
             "extra_fare": session.extra_fare,

@@ -231,8 +231,11 @@ class RoadMap:
                             self.elevation.get("road_junctions") if self.elevation else None,
                             self.elevation.get("tunnel_profiles") if self.elevation else None)
 
-    def speed_limit(self, edge: Edge, point: Point, heading: float) -> float:
-        return slope_speed_limit(DRIVING["max_speed"], self.surface(edge, point, heading)["grade"])
+    def speed_limit(
+        self, edge: Edge, point: Point, heading: float,
+        maximum_speed: float = DRIVING["max_speed"],
+    ) -> float:
+        return slope_speed_limit(maximum_speed, self.surface(edge, point, heading)["grade"])
 
     def radius(self, edge: Edge) -> float:
         return (edge.width if edge.width is not None else DRIVING["widths"].get(edge.kind, 10)) / 2

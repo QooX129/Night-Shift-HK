@@ -195,6 +195,23 @@ class GameTests(unittest.TestCase):
         with self.assertRaisesRegex(RuleError, "speed"):
             self.cmd("move", x=self.session.point[0], y=self.session.point[1],
                      heading=self.session.heading, speed=maximum + 0.01, dt=0)
+        self.session.upgrades = ["engine-3"]
+        upgraded_maximum = 175 / 3.6
+        surface = self.roads.surface
+        with patch.object(
+            self.roads,
+            "surface",
+            side_effect=lambda edge, point, heading: {
+                **surface(edge, point, heading), "grade": 0,
+            },
+        ):
+            self.cmd("move", x=self.session.point[0], y=self.session.point[1],
+                     heading=self.session.heading, speed=upgraded_maximum, dt=0.01)
+        self.assertAlmostEqual(self.session.speed, upgraded_maximum)
+
+    def test_congested_roads_limit_taxi_speed_to_77_kmh(self):
+        factor = next(iter(self.session.traffic.values()))
+        self.assertAlmostEqual(DRIVING["max_speed"] * factor * 3.6, 77)
 
     def test_complete_trip_and_replay_cannot_pay_twice(self):
         self.cmd("accept")
@@ -214,6 +231,23 @@ class GameTests(unittest.TestCase):
             self.game.command(self.session.id, self.session.seq, "recover", {})
         self.cmd("next")
         self.assertEqual(self.session.phase, "available")
+
+    def test_tip_upgrade_adds_one_completed_trip_bonus(self):
+        self.cmd("accept")
+        self.at_stop(self.session.pickup)
+        self.cmd("service")
+        self.session.elapsed += 2
+        self.game.advance_city(self.session, 2)
+        self.at_stop(self.session.destination)
+        self.session.upgrades = ["tips-2"]
+        fare = self.session.fare
+        old_money = self.session.money
+
+        response = self.cmd("service")
+
+        self.assertEqual(self.session.tip, round(fare * 0.06, 1))
+        self.assertEqual(self.session.money, round(old_money + fare + self.session.tip, 1))
+        self.assertEqual(response["tip"], self.session.tip)
 
     def test_full_trip_by_driving_the_real_graph(self):
         self.cmd("accept")
@@ -295,8 +329,19 @@ class GameTests(unittest.TestCase):
         self.cmd("move", x=point[0], y=point[1], speed=0, heading=heading, dt=0)
         self.assertEqual(self.session.elapsed, 1)
 
+    def test_efficiency_tier_reduces_server_fuel_consumption(self):
+        self.session.upgrades = ["efficiency-2"]
+        self.cmd("pause", paused=False)
+        x, y = self.session.point
+        point = (x + math.cos(self.session.heading) * 2, y + math.sin(self.session.heading) * 2)
+        self.cmd("move", x=point[0], y=point[1], speed=2, heading=self.session.heading, dt=1)
+        self.assertAlmostEqual(self.session.fuel, 100 - 2 * 0.006 * 0.75)
+
     def test_upgrades_recovery_refuel(self):
         self.cmd("upgrade", kind="efficiency")
+        self.session.money = 180
+        self.cmd("upgrade", kind="efficiency")
+        self.assertIn("efficiency-2", self.session.upgrades)
         self.assertEqual(self.session.money, 20)
         with self.assertRaises(RuleError):
             self.cmd("upgrade", kind="efficiency")
@@ -310,6 +355,15 @@ class GameTests(unittest.TestCase):
         self.cmd("refuel")
         self.assertEqual(self.session.fuel, 100)
         self.assertEqual(self.session.money, 50)
+
+    def test_upgrade_tiers_cost_more_and_stop_at_three(self):
+        self.session.money = 1000
+        for tier in range(1, 4):
+            self.cmd("upgrade", kind="engine")
+            self.assertIn(f"engine-{tier}", self.session.upgrades)
+        self.assertEqual(self.session.money, 280)
+        with self.assertRaisesRegex(RuleError, "maximum tier"):
+            self.cmd("upgrade", kind="engine")
 
     def test_recovery_preserves_remaining_fuel(self):
         self.session.fuel = 7
